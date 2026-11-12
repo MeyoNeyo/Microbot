@@ -5,91 +5,52 @@ import net.runelite.api.*;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.tileobject.Rs2BankObjects;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
+import net.runelite.client.plugins.microbot.api.playerstate.Rs2PlayerStateCache;
 import net.runelite.client.plugins.microbot.util.antiban.Rs2AntibanSettings;
-import net.runelite.client.plugins.microbot.util.bank.enums.BankLocation;
-import net.runelite.client.plugins.microbot.util.camera.Rs2Camera;
 import net.runelite.client.plugins.microbot.util.coords.Rs2LocalPoint;
+import net.runelite.client.plugins.microbot.util.coords.Rs2WorldPoint;
 import net.runelite.client.plugins.microbot.util.coords.Rs2WorldArea;
-import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
-import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
-import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
 import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
 import javax.annotation.Nullable;
+import java.awt.Rectangle;
 import java.lang.reflect.Field;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 /**
  * TODO: This class should be cleaned up, less methods by passing filters instead of multiple parameters
  */
+@Deprecated(since = "2.1.0 - Use Rs2TileObjectQueryable instead", forRemoval = true)
 public class Rs2GameObject {
-	/**
-	 * Extracts all {@link GameObject}s located on a given {@link Tile}.
-	 *
-	 * @see Tile#getGameObjects()
-	 * @param tile the tile from which to extract game objects
-	 * @return a {@link List} of {@link GameObject} instances on the tile (never null)
-	 */
-	private static final Function<Tile, Collection<? extends GameObject>> GAMEOBJECT_EXTRACTOR =
-		tile -> Arrays.asList(tile.getGameObjects());
+	private static final Map<String, List<Integer>> NAME_TO_IDS_CACHE = new ConcurrentHashMap<>();
 
-	/**
-	 * Extracts the {@link GroundObject} located on a given {@link Tile}.
-	 *
-	 * @see Tile#getGroundObject()
-	 * @param tile the tile from which to extract the ground object
-	 * @return a singleton {@link List} containing the {@link GroundObject},
-	 *         or a list with a single null element if none is present
-	 */
-	private static final Function<Tile, Collection<? extends GroundObject>> GROUNDOBJECT_EXTRACTOR =
-		tile -> Collections.singletonList(tile.getGroundObject());
+	private static final Function<TileObject, GameObject> GAMEOBJECT_EXTRACTOR =
+		o -> o instanceof GameObject ? (GameObject) o : null;
 
-	/**
-	 * Extracts the {@link DecorativeObject} located on a given {@link Tile}.
-	 *
-	 * @see Tile#getDecorativeObject()
-	 * @param tile the tile from which to extract the decorative object
-	 * @return a singleton {@link List} containing the {@link DecorativeObject},
-	 *         or a list with a single null element if none is present
-	 */
-	private static final Function<Tile, Collection<? extends DecorativeObject>> DECORATIVEOBJECT_EXTRACTOR =
-		tile -> Collections.singletonList(tile.getDecorativeObject());
+	private static final Function<TileObject, GroundObject> GROUNDOBJECT_EXTRACTOR =
+		o -> o instanceof GroundObject ? (GroundObject) o : null;
 
-	/**
-	 * Extracts the {@link WallObject} located on a given {@link Tile}.
-	 *
-	 * @see Tile#getWallObject()
-	 * @param tile the tile from which to extract the wall object
-	 * @return a singleton {@link List} containing the {@link WallObject},
-	 *         or a list with a single null element if none is present
-	 */
-	private static final Function<Tile, Collection<? extends WallObject>> WALLOBJECT_EXTRACTOR =
-		tile -> Collections.singletonList(tile.getWallObject());
+	private static final Function<TileObject, DecorativeObject> DECORATIVEOBJECT_EXTRACTOR =
+		o -> o instanceof DecorativeObject ? (DecorativeObject) o : null;
 
-	/**
-	 * Extracts all types of {@link TileObject} (decorative, ground, wall) from a given {@link Tile}.
-	 *
-	 * @param tile the tile from which to extract all tile objects
-	 * @return a {@link List} containing the {@link DecorativeObject}, {@link GroundObject},
-	 *         and {@link WallObject} (some entries may be null if that object is not present)
-	 */
-	private static final Function<Tile, Collection<? extends TileObject>> TILEOBJECT_EXTRACTOR =
-		tile -> Arrays.asList(
-			tile.getDecorativeObject(),
-			tile.getGroundObject(),
-			tile.getWallObject()
-		);
+	private static final Function<TileObject, WallObject> WALLOBJECT_EXTRACTOR =
+		o -> o instanceof WallObject ? (WallObject) o : null;
+
+	private static final Function<TileObject, TileObject> TILEOBJECT_EXTRACTOR =
+		o -> o instanceof GameObject ? null : o;
 
 
     public static boolean interact(WorldPoint worldPoint) {
@@ -133,11 +94,14 @@ public class Rs2GameObject {
         if (tileObject == null) return false;
         if (!checkCanReach) return clickObject(tileObject, action);
 
-        if (checkCanReach && Rs2GameObject.hasLineOfSight(tileObject))
+        // Proactive variant: prove we can stand beside the object BEFORE clicking. The old gate was
+        // line-of-sight — which solid objects fail from everywhere (docs/entity-guides), so callers
+        // deadlocked — and its fallback was a raw canvas click at the object's tile, which opens no
+        // door either. The walker's arrival semantics require a standable adjacent tile and open
+        // any doors on the way, and it returns immediately when already beside the target.
+        if (Rs2Walker.walkTo(tileObject.getWorldLocation(), 2)) {
             return clickObject(tileObject, action);
-
-        Rs2Walker.walkFastCanvas(tileObject.getWorldLocation());
-
+        }
         return false;
     }
 
@@ -226,7 +190,8 @@ public class Rs2GameObject {
 
 	@Deprecated
     public static TileObject findObjectById(int id) {
-        return getAll(o -> o.getId() == id).stream().findFirst().orElse(null);
+        var list = getAll(o -> o.getId() == id);
+        return list.stream().findFirst().orElse(null);
     }
 
     @Deprecated
@@ -304,10 +269,6 @@ public class Rs2GameObject {
         Predicate<TileObject> namePred = nameMatches(objectName, exact);
 
         Predicate<GameObject> filter = o -> {
-            if (!Rs2GameObject.isReachable(o)) {
-                return false;
-            }
-
             if (!namePred.test(o)) {
                 return false;
             }
@@ -320,12 +281,14 @@ public class Rs2GameObject {
             return true;
         };
 
-        return getGameObjects(filter, anchorPoint, distance)
-                .stream()
-                .min(Comparator.comparingInt(o ->
-                        Rs2Player.getRs2WorldPoint()
-                                .distanceToPath(o.getWorldLocation())))
-                .orElse(null);
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            List<GameObject> candidates = getGameObjects(filter, anchorPoint, distance);
+            if (candidates.isEmpty()) {
+                return null;
+            }
+            WorldPoint playerLocation = Rs2Player.getRs2WorldPoint().getWorldPoint();
+            return findNearestReachable(candidates, GameObject::getWorldLocation, playerLocation, Rs2GameObject::isReachable);
+        }).orElse(null);
     }
 
     /**
@@ -340,6 +303,14 @@ public class Rs2GameObject {
     @Deprecated
     public static GameObject findReachableObject(String objectName, boolean exact, int distance, WorldPoint anchorPoint) {
         return findReachableObject(objectName, exact, distance, anchorPoint, false, "");
+    }
+
+    public static boolean hasAction(TileObject tileObject, String action) {
+        return hasAction(tileObject, action, false);
+    }
+
+    public static boolean hasAction(TileObject tileObject, String action, boolean exact) {
+        return hasAction(convertToObjectComposition(tileObject), action, exact);
     }
 
     public static boolean hasAction(ObjectComposition objComp, String action, boolean exact) {
@@ -377,37 +348,16 @@ public class Rs2GameObject {
 
     public static GameObject findBank(int maxSearchRadius) {
         Predicate<GameObject> bankableFilter = gameObject -> {
-            WorldPoint loc = gameObject.getWorldLocation();
-
-            //cooks guild (exception)
-            if ((loc.equals(new WorldPoint(3147, 3449, 0)) || loc.equals(new WorldPoint(3148, 3449, 0))) && !BankLocation.COOKS_GUILD.hasRequirements()) {
+            if (!Rs2BankObjects.isUsableBank(gameObject.getWorldLocation())) {
                 return false;
             }
-
-            //farming guild (exception)
-            //At the farming guild there’s 2 banks, one in the southern half of the guild and one northern part of the guild which requires a certain higher farming level to enter
-            if ((loc.equals(new WorldPoint(1248, 3759, 0)) || loc.equals(new WorldPoint(1249, 3759, 0))) && !Rs2Player.getSkillRequirement(Skill.FARMING, 85, true)) {
-                return false;
-            }
-
-			// Lunar Isle (exception)
-			// There is a bank booth @ Lunar Isle that is only accessible when Dream Mentor is completed
-			if (loc.equals(new WorldPoint(2099, 3920, 0)) && Rs2Player.getQuestState(Quest.DREAM_MENTOR) != QuestState.FINISHED) {
-				return false;
-			}
-
-			// Lunar Isle (additional exception to not use these banks if no seal of passage)
-			if ((loc.equals(new WorldPoint(2098, 3920, 0)) || loc.equals(new WorldPoint(2097, 3920, 0))) &&
-				!(Rs2Inventory.hasItem(ItemID.LUNAR_SEAL_OF_PASSAGE) || Rs2Equipment.isWearing(ItemID.LUNAR_SEAL_OF_PASSAGE))) {
-				return false;
-			}
 
             ObjectComposition comp = convertToObjectComposition(gameObject);
             if (comp == null) return false;
             return hasAction(comp, "Bank", false) || hasAction(comp, "Collect", false);
         };
 
-        return getGameObjects(o -> Arrays.stream(Rs2BankID.bankIds).anyMatch(bid -> o.getId() == bid), maxSearchRadius).stream()
+        return getGameObjects(o -> net.runelite.client.plugins.microbot.api.tileobject.Rs2BankID.BANK_ID_SET.contains(o.getId()), maxSearchRadius).stream()
                 .filter(bankableFilter)
                 .findFirst()
                 .orElse(null);
@@ -432,15 +382,16 @@ public class Rs2GameObject {
             if (comp == null) return false;
             return hasAction(comp, "Deposit", false);
         };
-        return getGameObjects(o -> Arrays.stream(Rs2BankID.bankIds).anyMatch(bid -> o.getId() == bid), maxSearchRadius).stream()
+        return getGameObjects(o -> net.runelite.client.plugins.microbot.api.tileobject.Rs2BankID.BANK_ID_SET.contains(o.getId()), maxSearchRadius).stream()
                 .filter(depositableFilter)
                 .findFirst()
                 .orElse(null);
     }
 
+    private static final Set<Integer> GRAND_EXCHANGE_BOOTH_IDS = new HashSet<>(Arrays.asList(10060, 30389));
+
     public static WallObject findGrandExchangeBooth(int maxSearchRadius) {
-        Integer[] grandExchangeBoothIds = new Integer[]{10060, 30389};
-        return getWallObjects(o -> Arrays.stream(grandExchangeBoothIds).anyMatch(gid -> o.getId() == gid) && Rs2Tile.isTileReachable(o.getWorldLocation()), maxSearchRadius).stream()
+        return getWallObjects(o -> GRAND_EXCHANGE_BOOTH_IDS.contains(o.getId()) && Rs2Tile.isTileReachable(o.getWorldLocation()), maxSearchRadius).stream()
                 .findFirst()
                 .orElse(null);
     }
@@ -516,11 +467,8 @@ public class Rs2GameObject {
     }
 
 	public static <T extends TileObject> List<TileObject> getAll(Predicate<? super T> predicate, int distance) {
-		Player player = Microbot.getClient().getLocalPlayer();
-		if (player == null) {
-			return Collections.emptyList();
-		}
-		return getAll(predicate, player.getWorldLocation(), distance);
+        WorldPoint worldPoint = Rs2Player.getWorldLocation();
+		return getAll(predicate, worldPoint, distance);
 	}
 
 	public static <T extends TileObject> List<TileObject> getAll(Predicate<? super T> predicate, WorldPoint anchor) {
@@ -543,7 +491,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getTileObject(id, player.getWorldLocation(), distance);
+        return getTileObject(id, Rs2Player.getWorldLocation(), distance);
     }
 
     public static TileObject getTileObject(int id, WorldPoint anchor) {
@@ -617,7 +565,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getTileObject(predicate, player.getWorldLocation());
+        return getTileObject(predicate, Rs2Player.getWorldLocation());
     }
 
     public static TileObject getTileObject(WorldPoint anchor) {
@@ -641,7 +589,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getTileObject(predicate, player.getWorldLocation(), distance);
+        return getTileObject(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static TileObject getTileObject(Predicate<TileObject> predicate, WorldPoint anchor) {
@@ -653,13 +601,14 @@ public class Rs2GameObject {
     }
 
     public static TileObject getTileObject(Predicate<TileObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return null;
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return null;
+            // POH fix: see Rs2GameObject.getGameObject(Predicate, WorldPoint, int).
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return null;
         }
         return getTileObject(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -681,7 +630,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getTileObjects(predicate, player.getWorldLocation(), distance);
+        return getTileObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static List<TileObject> getTileObjects(WorldPoint anchor) {
@@ -697,7 +646,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getTileObjects(predicate, player.getWorldLocation());
+        return getTileObjects(predicate, Rs2Player.getWorldLocation());
     }
 
     public static List<TileObject> getTileObjects(Predicate<TileObject> predicate, WorldPoint anchor) {
@@ -709,13 +658,16 @@ public class Rs2GameObject {
     }
 
     public static List<TileObject> getTileObjects(Predicate<TileObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return Collections.emptyList();
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return Collections.emptyList();
+        LocalPoint anchorLocal = LocalPoint.fromWorld(Microbot.getClient().getTopLevelWorldView(), anchor);
         if (anchorLocal == null) {
-            return Collections.emptyList();
+            // POH fix: Rs2Player.getWorldLocation() returns the template tile inside a POH
+            // instance; fall back to the player's real LocalLocation so scene-wide queries
+            // (findObjectById used by handleSpiritTree, etc.) still work.
+            if (Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return Collections.emptyList();
         }
         return getTileObjects(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -733,7 +685,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getGameObject(id, player.getWorldLocation(), distance);
+        return getGameObject(id, Rs2Player.getWorldLocation(), distance);
     }
 
     public static GameObject getGameObject(int id, WorldPoint anchor) {
@@ -813,7 +765,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getGameObject(predicate, player.getWorldLocation());
+        return getGameObject(predicate, Rs2Player.getWorldLocation());
     }
 
     public static GameObject getGameObject(WorldPoint anchor) {
@@ -833,11 +785,7 @@ public class Rs2GameObject {
     }
 
     public static GameObject getGameObject(Predicate<GameObject> predicate, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        return getGameObject(predicate, player.getWorldLocation(), distance);
+        return getGameObject(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static GameObject getGameObject(Predicate<GameObject> predicate, WorldPoint anchor) {
@@ -849,13 +797,20 @@ public class Rs2GameObject {
     }
 
     public static GameObject getGameObject(Predicate<GameObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return null;
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return null;
+            // POH fix: inside a POH instance, the default anchor passed in by the convenience
+            // overloads is Rs2Player.getWorldLocation(), which returns the overworld-template
+            // tile. That tile isn't in the loaded scene so localPointFromWorldSafe yields null
+            // and every callsite (PohTeleports.getSpiritTree, getFairyRings, NexusPortal
+            // detection, JewelleryBoxType.getObject, ExitTilePanel.detectTile, etc.) silently
+            // returns null even when the object is clearly in scene. Fall back to the player's
+            // actual LocalLocation, which is always valid for the current scene.
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return null;
         }
         return getGameObject(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -877,7 +832,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getGameObjects(predicate, player.getWorldLocation(), distance);
+        return getGameObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static List<GameObject> getGameObjects(WorldPoint anchor) {
@@ -893,7 +848,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getGameObjects(predicate, player.getWorldLocation());
+        return getGameObjects(predicate, Rs2Player.getWorldLocation());
     }
 
     public static List<GameObject> getGameObjects(Predicate<GameObject> predicate, WorldPoint anchor) {
@@ -905,13 +860,15 @@ public class Rs2GameObject {
     }
 
     public static List<GameObject> getGameObjects(Predicate<GameObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return Collections.emptyList();
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return Collections.emptyList();
+        LocalPoint anchorLocal = LocalPoint.fromWorld(Microbot.getClient().getTopLevelWorldView(), anchor);
         if (anchorLocal == null) {
-            return Collections.emptyList();
+            // POH fix: fall back to player's real LocalLocation when the world anchor doesn't
+            // map into the current scene (happens inside POH instances).
+            if (Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return Collections.emptyList();
         }
         return getGameObjects(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -925,11 +882,7 @@ public class Rs2GameObject {
     }
 
     public static GroundObject getGroundObject(int id, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        return getGroundObject(id, player.getWorldLocation(), distance);
+        return getGroundObject(id, Rs2Player.getWorldLocation(), distance);
     }
 
     public static GroundObject getGroundObject(int id, WorldPoint anchor) {
@@ -999,11 +952,7 @@ public class Rs2GameObject {
     }
 
     public static GroundObject getGroundObject(Predicate<GroundObject> predicate) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        return getGroundObject(predicate, player.getWorldLocation());
+        return getGroundObject(predicate, Rs2Player.getWorldLocation());
     }
 
     public static GroundObject getGroundObject(WorldPoint anchor) {
@@ -1027,7 +976,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getGroundObject(predicate, player.getWorldLocation(), distance);
+        return getGroundObject(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static GroundObject getGroundObject(Predicate<GroundObject> predicate, WorldPoint anchor) {
@@ -1039,13 +988,13 @@ public class Rs2GameObject {
     }
 
     public static GroundObject getGroundObject(Predicate<GroundObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return null;
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return null;
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return null;
         }
         return getGroundObject(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -1067,7 +1016,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getGroundObjects(predicate, player.getWorldLocation(), distance);
+        return getGroundObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static List<GroundObject> getGroundObjects(WorldPoint anchor) {
@@ -1083,7 +1032,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getGroundObjects(predicate, player.getWorldLocation());
+        return getGroundObjects(predicate, Rs2Player.getWorldLocation());
     }
 
     public static List<GroundObject> getGroundObjects(Predicate<GroundObject> predicate, WorldPoint anchor) {
@@ -1095,19 +1044,19 @@ public class Rs2GameObject {
     }
 
     public static List<GroundObject> getGroundObjects(Predicate<GroundObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return Collections.emptyList();
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return Collections.emptyList();
+        LocalPoint anchorLocal = LocalPoint.fromWorld(Microbot.getClient().getTopLevelWorldView(), anchor);
         if (anchorLocal == null) {
-            return Collections.emptyList();
+            if (Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return Collections.emptyList();
         }
         return getGroundObjects(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
 
     public static List<GroundObject> getGroundObjects(Predicate<GroundObject> predicate, LocalPoint anchorLocal, int distance) {
-        return getSceneObjects(GROUNDOBJECT_EXTRACTOR, predicate, anchorLocal, distance);
+       return getSceneObjects(GROUNDOBJECT_EXTRACTOR, predicate, anchorLocal, distance);
     }
 
     public static WallObject getWallObject(int id) {
@@ -1119,7 +1068,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getWallObject(id, player.getWorldLocation(), distance);
+        return getWallObject(id, Rs2Player.getWorldLocation(), distance);
     }
 
     public static WallObject getWallObject(int id, WorldPoint anchor) {
@@ -1193,7 +1142,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getWallObject(predicate, player.getWorldLocation());
+        return getWallObject(predicate, Rs2Player.getWorldLocation());
     }
 
     public static WallObject getWallObject(WorldPoint anchor) {
@@ -1217,7 +1166,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getWallObject(predicate, player.getWorldLocation(), distance);
+        return getWallObject(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static WallObject getWallObject(Predicate<WallObject> predicate, WorldPoint anchor) {
@@ -1229,13 +1178,13 @@ public class Rs2GameObject {
     }
 
     public static WallObject getWallObject(Predicate<WallObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return null;
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return null;
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return null;
         }
         return getWallObject(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -1257,7 +1206,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getWallObjects(predicate, player.getWorldLocation(), distance);
+        return getWallObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static List<WallObject> getWallObjects(WorldPoint anchor) {
@@ -1273,7 +1222,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getWallObjects(predicate, player.getWorldLocation());
+        return getWallObjects(predicate, Rs2Player.getWorldLocation());
     }
 
     public static List<WallObject> getWallObjects(Predicate<WallObject> predicate, WorldPoint anchor) {
@@ -1285,13 +1234,13 @@ public class Rs2GameObject {
     }
 
     public static List<WallObject> getWallObjects(Predicate<WallObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return Collections.emptyList();
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return Collections.emptyList();
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return Collections.emptyList();
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return Collections.emptyList();
         }
         return getWallObjects(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -1309,7 +1258,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getDecorativeObject(id, player.getWorldLocation(), distance);
+        return getDecorativeObject(id, Rs2Player.getWorldLocation(), distance);
     }
 
     public static DecorativeObject getDecorativeObject(int id, WorldPoint anchor) {
@@ -1383,7 +1332,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getDecorativeObject(predicate, player.getWorldLocation());
+        return getDecorativeObject(predicate, Rs2Player.getWorldLocation());
     }
 
     public static DecorativeObject getDecorativeObject(WorldPoint anchor) {
@@ -1407,7 +1356,7 @@ public class Rs2GameObject {
         if (player == null) {
             return null;
         }
-        return getDecorativeObject(predicate, player.getWorldLocation(), distance);
+        return getDecorativeObject(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static DecorativeObject getDecorativeObject(Predicate<DecorativeObject> predicate, WorldPoint anchor) {
@@ -1419,13 +1368,13 @@ public class Rs2GameObject {
     }
 
     public static DecorativeObject getDecorativeObject(Predicate<DecorativeObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return null;
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return null;
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return null;
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return null;
         }
         return getDecorativeObject(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -1447,7 +1396,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getDecorativeObjects(predicate, player.getWorldLocation(), distance);
+        return getDecorativeObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     public static List<DecorativeObject> getDecorativeObjects(WorldPoint anchor) {
@@ -1463,7 +1412,7 @@ public class Rs2GameObject {
         if (player == null) {
             return Collections.emptyList();
         }
-        return getDecorativeObjects(predicate, player.getWorldLocation());
+        return getDecorativeObjects(predicate, Rs2Player.getWorldLocation());
     }
 
     public static List<DecorativeObject> getDecorativeObjects(Predicate<DecorativeObject> predicate, WorldPoint anchor) {
@@ -1475,13 +1424,13 @@ public class Rs2GameObject {
     }
 
     public static List<DecorativeObject> getDecorativeObjects(Predicate<DecorativeObject> predicate, WorldPoint anchor, int distance) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) {
-            return Collections.emptyList();
-        }
-        LocalPoint anchorLocal = LocalPoint.fromWorld(player.getWorldView(), anchor);
+        if (anchor == null) return Collections.emptyList();
+        LocalPoint anchorLocal = localPointFromWorldSafe(anchor);
         if (anchorLocal == null) {
-            return Collections.emptyList();
+            if (Microbot.getClient() != null && Microbot.getClient().getLocalPlayer() != null) {
+                anchorLocal = Microbot.getClient().getLocalPlayer().getLocalLocation();
+            }
+            if (anchorLocal == null) return Collections.emptyList();
         }
         return getDecorativeObjects(predicate, anchorLocal, Rs2LocalPoint.worldToLocalDistance(distance));
     }
@@ -1517,46 +1466,33 @@ public class Rs2GameObject {
     }
 
     // private methods
-    private static <T extends TileObject> Stream<T> getSceneObjects(Function<Tile, Collection<? extends T>> extractor) {
-        Player player = Microbot.getClient().getLocalPlayer();
-        if (player == null) return Stream.empty();
-
-        Scene scene = player.getWorldView().getScene();
-        Tile[][][] tiles = scene.getTiles();
-        if (tiles == null) return Stream.empty();
-
-        List<T> result = new ArrayList<>();
-        int z = player.getWorldView().getPlane();
-
-        for (int x = 0; x < Constants.SCENE_SIZE; x++) {
-            for (int y = 0; y < Constants.SCENE_SIZE; y++) {
-                Tile tile = tiles[z][x][y];
-                if (tile == null) continue;
-
-                Collection<? extends T> objs = extractor.apply(tile);
-                if (objs != null) {
-                    for (T obj : objs) {
-                        if (obj == null) continue;
-
-                        if (obj instanceof GameObject) {
-                            GameObject gameObject = (GameObject) obj;
-                            if (gameObject.getSceneMinLocation().equals(tile.getSceneLocation())) {
-                                result.add(obj);
-                            }
-                        } else {
-                            if (obj.getLocalLocation().equals(tile.getLocalLocation())) {
-                                result.add(obj);
-                            }
-                        }
-                    }
+    private static <T extends TileObject> Stream<T> getSceneObjects(Function<TileObject, ? extends T> extractor) {
+        List<T> objects = Microbot.getClientThread().invoke(() -> {
+            Player player = Microbot.getClient().getLocalPlayer();
+            WorldView playerWorldView = player != null ? player.getWorldView() : null;
+            if (playerWorldView == null) {
+                return Collections.<T>emptyList();
+            }
+            int worldViewId = playerWorldView.getId();
+            List<T> found = new ArrayList<>();
+            Iterator<Rs2TileObjectModel> models = Microbot.getRs2TileObjectCache().getStream().iterator();
+            while (models.hasNext()) {
+                Rs2TileObjectModel model = models.next();
+                WorldView worldView = model.getWorldView();
+                if (worldView == null || worldView.getId() != worldViewId) {
+                    continue;
+                }
+                T object = extractor.apply(model.getTileObject());
+                if (object != null) {
+                    found.add(object);
                 }
             }
-        }
-
-        return result.stream();
+            return found;
+        });
+        return objects != null ? objects.stream() : Stream.empty();
     }
 
-    private static <T extends TileObject> List<T> getSceneObjects(Function<Tile, Collection<? extends T>> extractor, Predicate<T> predicate, LocalPoint anchorLocal, int distance) {
+    private static <T extends TileObject> List<T> getSceneObjects(Function<TileObject, ? extends T> extractor, Predicate<T> predicate, LocalPoint anchorLocal, int distance) {
         if (distance > Rs2LocalPoint.worldToLocalDistance(Constants.SCENE_SIZE)) {
             distance = Rs2LocalPoint.worldToLocalDistance(Constants.SCENE_SIZE);
         }
@@ -1568,7 +1504,7 @@ public class Rs2GameObject {
                 .collect(Collectors.toList());
     }
 
-    private static <T extends TileObject> T getSceneObject(Function<Tile, Collection<? extends T>> extractor, Predicate<T> predicate, LocalPoint anchorLocal, int distance) {
+    private static <T extends TileObject> T getSceneObject(Function<TileObject, ? extends T> extractor, Predicate<T> predicate, LocalPoint anchorLocal, int distance) {
         return getSceneObjects(extractor, predicate, anchorLocal, distance)
                 .stream()
                 .findFirst()
@@ -1591,6 +1527,14 @@ public class Rs2GameObject {
     private static <T extends TileObject> Predicate<T> withinTilesPredicate(int distance, LocalPoint anchor) {
         return to -> isWithinTiles(anchor, to.getLocalLocation(), distance);
     }
+
+	private static LocalPoint localPointFromWorldSafe(WorldPoint anchor) {
+		WorldView worldView = Microbot.getRs2PlayerStateCache().getLocalPlayerWorldView();
+		if (worldView == null) {
+			return null;
+		}
+		return LocalPoint.fromWorld(worldView, anchor);
+	}
 
     public static Optional<String> getCompositionName(TileObject obj) {
         ObjectComposition comp = convertToObjectComposition(obj);
@@ -1695,7 +1639,7 @@ public class Rs2GameObject {
 
 	@SuppressWarnings("unchecked")
 	private static <T extends TileObject> List<T> fetchGameObjects(Predicate<? super T> predicate, WorldPoint anchor) {
-		return fetchTileObjects(predicate, anchor, Constants.SCENE_SIZE);
+		return fetchGameObjects(predicate, anchor, Constants.SCENE_SIZE);
 	}
 
     @SuppressWarnings("unchecked")
@@ -1704,7 +1648,7 @@ public class Rs2GameObject {
 		if (player == null) {
 			return Collections.emptyList();
 		}
-        return fetchTileObjects(predicate, player.getWorldLocation(), distance);
+        return fetchTileObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     @SuppressWarnings("unchecked")
@@ -1713,7 +1657,7 @@ public class Rs2GameObject {
 		if (player == null) {
 			return Collections.emptyList();
 		}
-        return fetchGameObjects(predicate, player.getWorldLocation(), distance);
+        return fetchGameObjects(predicate, Rs2Player.getWorldLocation(), distance);
     }
 
     @SuppressWarnings("unchecked")
@@ -1739,105 +1683,9 @@ public class Rs2GameObject {
         return clickObject(object, "");
     }
 
-    private static boolean clickObject(TileObject object, String action) {
+    public static boolean clickObject(TileObject object, String action) {
         if (object == null) return false;
-        if (Microbot.getClient().getLocalPlayer().getWorldLocation().distanceTo(object.getWorldLocation()) > 51) {
-            Microbot.log("Object with id " + object.getId() + " is not close enough to interact with. Walking to the object....");
-            Rs2Walker.walkTo(object.getWorldLocation());
-            return false;
-        }
-
-        try {
-
-            int param0;
-            int param1;
-            MenuAction menuAction = MenuAction.WALK;
-
-            ObjectComposition objComp = convertToObjectComposition(object);
-            if (objComp == null) return false;
-
-            Microbot.status = action + " " + objComp.getName();
-
-            if (object instanceof GameObject) {
-                GameObject obj = (GameObject) object;
-                if (obj.sizeX() > 1) {
-                    param0 = obj.getLocalLocation().getSceneX() - obj.sizeX() / 2;
-                } else {
-                    param0 = obj.getLocalLocation().getSceneX();
-                }
-
-                if (obj.sizeY() > 1) {
-                    param1 = obj.getLocalLocation().getSceneY() - obj.sizeY() / 2;
-                } else {
-                    param1 = obj.getLocalLocation().getSceneY();
-                }
-            } else {
-                // Default objects like walls, groundobjects, decorationobjects etc...
-                param0 = object.getLocalLocation().getSceneX();
-                param1 = object.getLocalLocation().getSceneY();
-            }
-
-            int index = 0;
-            if (action != null) {
-                String[] actions;
-                if (objComp.getImpostorIds() != null && objComp.getImpostor() != null) {
-                    actions = objComp.getImpostor().getActions();
-                } else {
-                    actions = objComp.getActions();
-                }
-
-                for (int i = 0; i < actions.length; i++) {
-                    if (actions[i] == null) continue;
-                    if (action.equalsIgnoreCase(Rs2UiHelper.stripColTags(actions[i]))) {
-                        index = i;
-                        break;
-                    }
-                }
-
-                if (index == actions.length)
-                    index = 0;
-            }
-
-            if (index == -1) {
-                Microbot.log("Failed to interact with object " + object.getId() + " " + action);
-            }
-
-
-            if (Microbot.getClient().isWidgetSelected()) {
-                menuAction = MenuAction.WIDGET_TARGET_ON_GAME_OBJECT;
-            } else if (index == 0) {
-                menuAction = MenuAction.GAME_OBJECT_FIRST_OPTION;
-            } else if (index == 1) {
-                menuAction = MenuAction.GAME_OBJECT_SECOND_OPTION;
-            } else if (index == 2) {
-                menuAction = MenuAction.GAME_OBJECT_THIRD_OPTION;
-            } else if (index == 3) {
-                menuAction = MenuAction.GAME_OBJECT_FOURTH_OPTION;
-            } else if (index == 4) {
-                menuAction = MenuAction.GAME_OBJECT_FIFTH_OPTION;
-            }
-
-            if (!Rs2Camera.isTileOnScreen(object.getLocalLocation())) {
-                Rs2Camera.turnTo(object);
-            }
-
-            // both hands must be free before using MINECART
-            if (objComp.getName().toLowerCase().contains("train cart")) {
-                Rs2Equipment.unEquip(EquipmentInventorySlot.WEAPON);
-                Rs2Equipment.unEquip(EquipmentInventorySlot.SHIELD);
-                sleepUntil(() -> Rs2Equipment.get(EquipmentInventorySlot.WEAPON) == null && Rs2Equipment.get(EquipmentInventorySlot.SHIELD) == null);
-            }
-
-
-            Microbot.doInvoke(new NewMenuEntry(param0, param1, menuAction.getId(), object.getId(), -1, action, objComp.getName(), object), Rs2UiHelper.getObjectClickbox(object));
-// MenuEntryImpl(getOption=Use, getTarget=Barrier, getIdentifier=43700, getType=GAME_OBJECT_THIRD_OPTION, getParam0=53, getParam1=51, getItemId=-1, isForceLeftClick=true, getWorldViewId=-1, isDeprioritized=false)
-            //Rs2Reflection.invokeMenu(param0, param1, menuAction.getId(), object.getId(),-1, "", "", -1, -1);
-
-        } catch (Exception ex) {
-            Microbot.log("Failed to interact with object " + ex.getMessage());
-        }
-
-        return true;
+        return new Rs2TileObjectModel(object).clickOrFirstOption(action);
     }
 
     public static boolean hasLineOfSight(TileObject tileObject) {
@@ -1864,28 +1712,32 @@ public class Rs2GameObject {
         }
     }
 
-    @SneakyThrows
     public static List<Integer> getObjectIdsByName(String name) {
-        List<Integer> ids = new ArrayList<>();
-        String lowerName = name.toLowerCase();
+        return NAME_TO_IDS_CACHE.computeIfAbsent(name, k -> {
+            List<Integer> ids = new ArrayList<>();
+            String lowerName = k.toLowerCase();
 
-        Class<?>[] classesToScan = {
-                net.runelite.api.ObjectID.class,
-                net.runelite.api.gameval.ObjectID.class,
-                net.runelite.client.plugins.microbot.util.gameobject.ObjectID.class
-        };
+            Class<?>[] classesToScan = {
+                    net.runelite.api.ObjectID.class,
+                    net.runelite.api.gameval.ObjectID.class,
+                    net.runelite.client.plugins.microbot.api.tileobject.MicrobotObjectID.class
+            };
 
-        for (Class<?> clazz : classesToScan) {
-            for (Field f : clazz.getFields()) {
-                if (f.getType() != int.class) continue;
+            for (Class<?> clazz : classesToScan) {
+                for (Field f : clazz.getFields()) {
+                    if (f.getType() != int.class) continue;
 
-                if (f.getName().toLowerCase().contains(lowerName)) {
-                    f.setAccessible(true);
-                    ids.add(f.getInt(null));
+                    if (f.getName().toLowerCase().contains(lowerName)) {
+                        try {
+                            f.setAccessible(true);
+                            ids.add(f.getInt(null));
+                        } catch (IllegalAccessException ignored) {
+                        }
+                    }
                 }
             }
-        }
-        return ids;
+            return ids;
+        });
     }
 
     @Nullable
@@ -1894,7 +1746,9 @@ public class Rs2GameObject {
         ObjectComposition objectComposition = Microbot.getClientThread().runOnClientThreadOptional(() -> Microbot.getClient().getObjectDefinition(id))
                 .orElse(null);
         if (objectComposition == null) return null;
-        return objectComposition.getImpostorIds() == null ? objectComposition : objectComposition.getImpostor();
+        return objectComposition.getImpostorIds() == null ?
+                objectComposition :
+                Microbot.getClientThread().runOnClientThreadOptional((objectComposition::getImpostor)).orElse(null);
     }
 
     public static boolean canWalkTo(TileObject tileObject, int distance) {
@@ -1991,12 +1845,24 @@ public class Rs2GameObject {
                 Microbot.log("Natural mouse is not enabled, can't hover");
             return false;
         }
-        Point point = Rs2UiHelper.getClickingPoint(Rs2UiHelper.getObjectClickbox(object), true);
-        // if the point is 1,1 then the object is not on screen and we should return false
-        if (point.getX() == 1 && point.getY() == 1) {
+        Rectangle clickbox = Rs2UiHelper.getObjectClickbox(object);
+        // a fallback clickbox means the object is not on screen and we should return false
+        if (Rs2UiHelper.isFallbackRectangle(clickbox)) {
             return false;
         }
+        Point point = Rs2UiHelper.getClickingPoint(clickbox, true);
         Microbot.getNaturalMouse().moveTo(point.getX(), point.getY());
         return true;
+    }
+
+    static <T> T findNearestReachable(List<T> candidates, Function<? super T, WorldPoint> location, WorldPoint from, Predicate<? super T> reachable) {
+        List<T> sorted = new ArrayList<>(candidates);
+        sorted.sort(Comparator.comparingInt(c -> Rs2WorldPoint.quickDistance(from, location.apply(c))));
+        for (T candidate : sorted) {
+            if (reachable.test(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 }

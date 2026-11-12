@@ -1,9 +1,11 @@
 package net.runelite.client.plugins.microbot.util.shop;
 
-import net.runelite.api.ItemComposition;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.MenuAction;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.widgets.ComponentID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetInfo;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.Global;
@@ -16,16 +18,18 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static net.runelite.client.plugins.microbot.Microbot.updateItemContainer;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntilOnClientThread;
 
+@Slf4j
 public class Rs2Shop {
     public static final int SHOP_INVENTORY_ITEM_CONTAINER = 19660800;
     public static final int SHOP_CLOSE_BUTTON = 196960801;
-    public static List<Rs2ItemModel> shopItems = new ArrayList<Rs2ItemModel>();
+    public static volatile List<Rs2ItemModel> shopItems = new ArrayList<Rs2ItemModel>();
 
 
     /**
@@ -51,15 +55,22 @@ public class Rs2Shop {
     /**
      * Opens the shop interface by interacting with the specified NPC.
      *
+     * @param npcName The name of the shop NPC to interact with
+     * @param exact   Whether to match the name exactly or allow partial matches
      * @return true if the shop is successfully opened, false otherwise.
      */
-    public static boolean openShop(String NPC, boolean exact) {
+    public static boolean openShop(String npcName, boolean exact) {
         Microbot.status = "Opening Shop";
         try {
             if (isOpen()) return true;
-            Rs2NpcModel npc = Rs2Npc.getNpc(NPC, exact);
-            if (npc == null) return false;
-            Rs2Npc.interact(npc, "Trade");
+            
+            Rs2NpcModel shopNpc = getNearestShopNpc(npcName, exact);
+            if (shopNpc == null) {
+                log.warn("No shop NPC found with name '{}' and Trade action", npcName);
+                return false;
+            }
+            
+            Rs2Npc.interact(shopNpc, "Trade");
             sleepUntil(Rs2Shop::isOpen, 5000);
             return true;
         } catch (Exception ex) {
@@ -73,6 +84,57 @@ public class Rs2Shop {
     }
 
     /**
+     * Finds the nearest shop NPC with the specified name and "Trade" action.
+     *
+     * @param npcName The name of the shop NPC to find
+     * @param exact   Whether to match the name exactly or allow partial matches
+     * @return The nearest shop NPC with "Trade" action, or null if not found
+     */
+    public static Rs2NpcModel getNearestShopNpc(String npcName, boolean exact) {
+        return Rs2Npc.getNpcs(npcName, exact)
+                .filter(npc -> {
+                    // Check if NPC has "Trade" action
+                    try {
+                        NPCComposition composition = npc.getComposition();
+                        if (composition == null) return false;
+                        
+                        String[] actions = composition.getActions();
+                        if (actions == null) return false;
+                        
+                        // Check both base and transformed compositions for "Trade" action
+                        boolean hasTradeAction = Arrays.stream(actions)
+                                .anyMatch(action -> action != null && action.equals("Trade"));
+                        
+                        // Also check transformed composition if available
+                        if (!hasTradeAction) {
+                            NPCComposition transformedComposition = npc.getTransformedComposition();
+                            if (transformedComposition != null && transformedComposition.getActions() != null) {
+                                hasTradeAction = Arrays.stream(transformedComposition.getActions())
+                                        .anyMatch(action -> action != null && action.equals("Trade"));
+                            }
+                        }
+                        
+                        return hasTradeAction;
+                    } catch (Exception e) {
+                        log.error("Error checking NPC actions for {}: {}", npc.getName(), e.getMessage());
+                        return false;
+                    }
+                })
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Finds the nearest shop NPC with the specified name and "Trade" action (partial name matching).
+     *
+     * @param npcName The name of the shop NPC to find
+     * @return The nearest shop NPC with "Trade" action, or null if not found
+     */
+    public static Rs2NpcModel getNearestShopNpc(String npcName) {
+        return getNearestShopNpc(npcName, false);
+    }
+
+    /**
      * Buy Item from the shop
      *
      * @param itemName The name of the item to buy
@@ -83,20 +145,16 @@ public class Rs2Shop {
         Microbot.status = "Buying " + quantity + " " + itemName;
         try {
             Rs2ItemModel rs2Item = shopItems.stream()
-                    .filter(item -> item.getName().equalsIgnoreCase(itemName))
+                    .filter(item -> item.getName().equalsIgnoreCase(itemName) && item.getQuantity() > 0)
                     .findFirst().orElse(null);
+            if (rs2Item == null) return false;
             String actionAndQuantity = "Buy " + quantity;
-            System.out.println(actionAndQuantity);
-            // Check if the item is in stock
-            if (hasStock(itemName)) {
-                System.out.println("We Have Stock of " + itemName);
-                invokeMenu(rs2Item, actionAndQuantity);
-            } else {
-                return false;
-            }
-
+            log.debug(actionAndQuantity);
+            log.debug("We Have Stock of {}", itemName);
+            invokeMenu(rs2Item, actionAndQuantity);
         } catch (Exception ex) {
             Microbot.logStackTrace("Rs2Shop", ex);
+            return false;
         }
         return true;
     }
@@ -112,20 +170,16 @@ public class Rs2Shop {
         Microbot.status = "Buying " + quantity + " item with ID " + itemId;
         try {
             Rs2ItemModel rs2Item = shopItems.stream()
-                    .filter(item -> item.getId() == itemId)
+                    .filter(item -> item.getId() == itemId && item.getQuantity() > 0)
                     .findFirst().orElse(null);
+            if (rs2Item == null) return false;
             String actionAndQuantity = "Buy " + quantity;
-            System.out.println(actionAndQuantity);
-            // Check if the item is in stock
-            if (hasStock(itemId)) {
-                System.out.println("We Have Stock of item with ID " + itemId);
-                invokeMenu(rs2Item, actionAndQuantity);
-            } else {
-                return false;
-            }
-
+            log.debug(actionAndQuantity);
+            log.debug("We Have Stock of item with ID {}", itemId);
+            invokeMenu(rs2Item, actionAndQuantity);
         } catch (Exception ex) {
             Microbot.logStackTrace("Rs2Shop", ex);
+            return false;
         }
         return true;
     }
@@ -170,8 +224,7 @@ public class Rs2Shop {
      */
     public static boolean hasStock(String itemName) {
         // Iterate through the shop items to find the specified item
-        System.out.println("Checking if item " + itemName + " is in stock in the shop");
-        System.out.println("Amount of items in the shop: " + shopItems.size());
+        log.debug("Checking if item {} is in stock in the shop", itemName);
 
         // Check if the item ID matches the specified item ID
         for (Rs2ItemModel item : shopItems) {
@@ -179,7 +232,7 @@ public class Rs2Shop {
                 return true; // Item found in stock
             }
         }
-        System.out.println(itemName + " isn't in stock in the shop");
+        log.warn("{} isn't in stock in the shop", itemName);
         return false; // Item not found in stock
     }
 
@@ -192,17 +245,16 @@ public class Rs2Shop {
      */
     public static boolean hasStock(int itemId) {
         // Iterate through the shop items to find the specified item
-        System.out.println("Checking if item with ID " + itemId + " is in stock in the shop");
-        System.out.println("Amount of items in the shop: " + shopItems.size());
+        log.debug("Checking if item with ID {} is in stock in the shop", itemId);
 
         for (Rs2ItemModel item : shopItems) {
             // Check if the item ID matches the specified item ID
             if (item.getId() == itemId && item.getQuantity() > 0) {
-                System.out.println("Item with ID " + itemId + " is in stock. Quantity: " + item.getQuantity() + ", Slot: " + item.getSlot());
+                log.debug("Item with ID {} is in stock. Quantity: {}, Slot: {}", itemId, item.getQuantity(), item.getSlot());
                 return true; // Item found in stock
             }
         }
-        System.out.println("Item with ID " + itemId + " isn't in stock in the shop");
+        log.warn("Item with ID {} isn't in stock in the shop", itemId);
         return false; // Item not found in stock
     }
 
@@ -222,7 +274,7 @@ public class Rs2Shop {
                 return true; // Item found in stock with sufficient quantity
             }
         }
-        System.out.println(itemName + " isn't in stock in the shop with minimum quantity of " + minimumQuantity);
+        log.warn("{} isn't in stock in the shop with minimum quantity of {}", itemName, minimumQuantity);
         return false; // Item not found in stock or with sufficient quantity
     }
 
@@ -235,10 +287,10 @@ public class Rs2Shop {
      * @return true if the item is in stock with quantity >= minimumQuantity, false otherwise.
      */
     public static boolean hasMinimumStock(int itemId, int minimumQuantity) {
-        System.out.println("Checking if item with ID " + itemId + " is in stock in the shop");
+        log.debug("Checking if item with ID {} is in stock in the shop", itemId);
 
         if (shopItems == null || shopItems.isEmpty()) {
-            System.out.println("Shop items list is empty or null, cannot check stock for item with ID " + itemId);
+            log.warn("Shop items list is empty or null, cannot check stock for item with ID {}", itemId);
             return false; // No items in the shop to check
         }
 
@@ -250,7 +302,7 @@ public class Rs2Shop {
             }
         }
 
-        System.out.println("Item with ID " + itemId + " isn't in stock in the shop with minimum quantity of " + minimumQuantity);
+        log.warn("Item with ID {} isn't in stock in the shop with minimum quantity of {}", itemId, minimumQuantity);
         return false; // Item not found in stock or with sufficient quantity
     }
 
@@ -262,18 +314,8 @@ public class Rs2Shop {
     public static void storeShopItemsInMemory(ItemContainerChanged e, int id) {
         List<Rs2ItemModel> list = updateItemContainer(id, e);
         if (list != null) {
-            System.out.println("Storing shopItems");
+            log.debug("Storing shopItems");
             shopItems = list;
-
-            /*Print each item's name
-            System.out.println("Shop items:");
-            for (Rs2Item item : shopItems) {
-                System.out.println(item.name);
-                System.out.println(item.quantity);
-                System.out.println(item.slot);
-            }
-            */
-
         }
     }
 
@@ -313,22 +355,9 @@ public class Rs2Shop {
         int param1;
         int identifier = 3;
         MenuAction menuAction = MenuAction.CC_OP;
-        ItemComposition itemComposition = Microbot.getClientThread().runOnClientThreadOptional(() -> Microbot.getClient().getItemDefinition(rs2Item.getId()))
-                .orElse(null);
-        if (!action.isEmpty()) {
-            String[] actions;
-            actions = itemComposition.getInventoryActions();
-
-            for (int i = 0; i < actions.length; i++) {
-                if (action.equalsIgnoreCase(actions[i])) {
-                    identifier = i + 2;
-                    break;
-                }
-            }
-        }
         // Determine param0 (item slot in the shop)
-        param0 = getSlot(rs2Item.getName()) + 1; // Use the getSlot method to get the slot number
-        System.out.println(param0);
+        param0 = rs2Item.getSlot() + 1;
+        log.debug("param0: {}", param0);
 
         // Shop Inventory
         switch (action) {
@@ -336,6 +365,7 @@ public class Rs2Shop {
                 // Logic to check Value of item
                 identifier = 1;
                 param1 = 19660816;
+                break;
             case "Buy 1":
                 // Logic to sell one item
                 identifier = 2;
@@ -357,12 +387,21 @@ public class Rs2Shop {
                 param1 = 19660816;
                 break;
             default:
-                System.out.println(action);
+                log.debug(action);
                 throw new IllegalArgumentException("Invalid action");
 
         }
 
-        Microbot.doInvoke(new NewMenuEntry(param0, param1, menuAction.getId(), identifier, rs2Item.getId(), rs2Item.getName()), (itemBounds(rs2Item) == null) ? new Rectangle(1, 1) : itemBounds(rs2Item));
+        Rectangle bounds = itemBounds(rs2Item);
+        Microbot.doInvoke(new NewMenuEntry()
+                .param0(param0)
+                .param1(param1)
+                .opcode(menuAction.getId())
+                .identifier(identifier)
+                .itemId(rs2Item.getId())
+                .target(rs2Item.getName())
+                ,
+                bounds == null ? new Rectangle(1, 1) : bounds);
         //Rs2Reflection.invokeMenu(param0, param1, menuAction.getId(), identifier, rs2Item.id, action, target, -1, -1);
     }
 
@@ -395,6 +434,11 @@ public class Rs2Shop {
      * @return Rectangle of the item
      */
     private static Rectangle itemBounds(Rs2ItemModel rs2Item) {
-        return Rs2Widget.getWidget(19660816).getDynamicChildren()[getSlot(rs2Item.getName())+1].getBounds();
+        Widget items = Rs2Widget.getWidget(19660816);
+        if (items == null) return null;
+        Widget[] children = items.getDynamicChildren();
+        int index = rs2Item.getSlot() + 1;
+        if (children == null || index < 0 || index >= children.length || children[index] == null) return null;
+        return children[index].getBounds();
     }
 }

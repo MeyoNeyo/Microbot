@@ -3,7 +3,11 @@ package net.runelite.client.plugins.microbot.util.mouse;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Point;
 import net.runelite.client.plugins.microbot.Microbot;
-import net.runelite.client.plugins.microbot.util.antiban.Rs2AntibanSettings;
+import net.runelite.client.plugins.microbot.ScriptPauseController;
+import net.runelite.client.plugins.microbot.util.input.AwtEmitter;
+import net.runelite.client.plugins.microbot.util.input.InputArbiter;
+import net.runelite.client.plugins.microbot.util.input.InputLoop;
+import net.runelite.client.plugins.microbot.util.input.PointerState;
 import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
 import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
@@ -11,7 +15,6 @@ import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
 import javax.inject.Inject;
 import java.awt.*;
 import java.awt.event.MouseEvent;
-import java.awt.event.MouseWheelEvent;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -21,14 +24,19 @@ import static net.runelite.client.plugins.microbot.util.Global.sleep;
 @Slf4j
 public class VirtualMouse extends Mouse {
 
+    public static final int CLICK_HOLD_MIN_MS = 55;
+    public static final int CLICK_HOLD_MAX_MS = 140;
+    public static final int QUICK_CLICK_HOLD_MIN_MS = 30;
+    public static final int QUICK_CLICK_HOLD_MAX_MS = 65;
+    public static final int QUICK_CLICK_SETTLE_MIN_MS = 10;
+    public static final int QUICK_CLICK_SETTLE_MAX_MS = 25;
+
     private final ScheduledExecutorService scheduledExecutorService;
-    private boolean exited = true;
 
     @Inject
     public VirtualMouse() {
         super();
-        this.scheduledExecutorService = Executors.newScheduledThreadPool(10);
-        //getCanvas().setFocusable(false);
+        this.scheduledExecutorService = Executors.newSingleThreadScheduledExecutor();
     }
 
     public void setLastClick(Point point) {
@@ -36,84 +44,122 @@ public class VirtualMouse extends Mouse {
         lastClick = point;
     }
 
-	public void setLastMove(Point point) {
-		lastMove = point;
-		points.add(point);
-		if (points.size() > MAX_POINTS) {
-			points.pollFirst();
-		}
-	}
+    // Feeds the debug overlay's fading trail only; position itself lives in PointerState.
+    private void recordTrailPoint(Point point) {
+        points.add(point);
+        if (points.size() > MAX_POINTS) {
+            points.pollFirst();
+        }
+    }
 
-    private void handleClick(Point point, boolean rightClick) {
-        entered(point);
-        exited(point);
-        moved(point);
-        pressed(point, rightClick ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1);
-        released(point, rightClick ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1);
-        clicked(point, rightClick ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1);
+    private void handleClick(InputLoop.Emit emit, Point point, boolean rightClick) {
+        handleClick(emit, point, rightClick, false, () -> { });
+    }
+
+    private void handleClick(InputLoop.Emit emit, Point point, boolean rightClick, boolean quick, Runnable beforePress) {
+        int button = rightClick ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1;
+        // A human clicking where the pointer already is sends no fresh MOVED, so emit one only
+        // when it is not there, which happens when NaturalMouse was skipped. No ENTERED/EXITED:
+        // no human click sends those, and the EXITED wrote (-1,-1) into the tracked position.
+        if (!PointerState.isAt(point.getX(), point.getY())) {
+            emit.move(point.getX(), point.getY());
+            if (quick) {
+                sleep(Rs2Random.logNormalBounded(QUICK_CLICK_SETTLE_MIN_MS, QUICK_CLICK_SETTLE_MAX_MS));
+            }
+        }
+        beforePress.run();
+        emit.press(point.getX(), point.getY(), button);
+        sleep(quick
+                ? Rs2Random.logNormalBounded(QUICK_CLICK_HOLD_MIN_MS, QUICK_CLICK_HOLD_MAX_MS)
+                : Rs2Random.logNormalBounded(CLICK_HOLD_MIN_MS, CLICK_HOLD_MAX_MS));
+        emit.release(point.getX(), point.getY(), button);
+        emit.click(point.getX(), point.getY(), button);
         setLastClick(point);
     }
+
+    private boolean shouldMoveNaturally(Point point) {
+        return point.getX() >= 0
+                && point.getY() >= 0
+                && Microbot.naturalMouse != null;
+    }
+
+    /**
+     * A gesture takes the {@link InputLoop} lock and sleeps while holding it, and neither may
+     * happen on the client thread. Every gesture goes through here so none can forget.
+     *
+     * <p>The pause generation is taken once, here, when the click, drag or scroll is requested, and
+     * the gesture's turn runs in it however long it waits, so a request made before a pause never
+     * dispatches after it.
+     */
+    private void runGesture(InputLoop.Gesture gesture) {
+        long generation = ScriptPauseController.getGeneration();
+        if (Microbot.getClient().isClientThread()) {
+            scheduledExecutorService.schedule(() -> InputLoop.run(generation, gesture), 0, TimeUnit.MILLISECONDS);
+        } else {
+            InputLoop.run(generation, gesture);
+        }
+    }
+
     public Mouse click(Point point, boolean rightClick) {
         if (point == null) return this;
 
-        Runnable clickAction = () -> {
-            if (Rs2AntibanSettings.naturalMouse && point.getX() > 1 && point.getY() > 1) {
+        runGesture(emit -> {
+            if (shouldMoveNaturally(point)) {
                 Microbot.naturalMouse.moveTo(point.getX(), point.getY());
             }
-            handleClick(point, rightClick);
-        };
-
-        if (Microbot.getClient().isClientThread()) {
-            scheduledExecutorService.schedule(clickAction, 0, TimeUnit.MILLISECONDS);
-        } else {
-            clickAction.run();
-        }
+            handleClick(emit, point, rightClick);
+        });
 
         return this;
     }
 
 
     public Mouse click(Point point, boolean rightClick, NewMenuEntry entry) {
+        return click(point, rightClick, entry, false);
+    }
+
+    @Override
+    public Mouse quickClick(Point point, NewMenuEntry entry) {
+        return click(point, false, entry, true);
+    }
+
+    private Mouse click(Point point, boolean rightClick, NewMenuEntry entry, boolean quick) {
         if (point == null) return this;
 
-        Runnable clickAction = () -> {
+        runGesture(emit -> {
             Point newPoint = point;
-            if (Rs2AntibanSettings.naturalMouse && point.getX() > 1 && point.getY() > 1) {
+            if (!quick && shouldMoveNaturally(point)) {
                 Microbot.naturalMouse.moveTo(point.getX(), point.getY());
 
                 if (Rs2UiHelper.hasActor(entry)) {
-                    log.info("Actor found: " + entry.getActor().getName());
-                    Rectangle rectangle = Rs2UiHelper.getActorClickbox(entry.getActor());
-                    if (!Rs2UiHelper.isMouseWithinRectangle(rectangle)) {
-                        newPoint = Rs2UiHelper.getClickingPoint(rectangle, true);
-                        Microbot.naturalMouse.moveTo(newPoint.getX(), newPoint.getY());
-                    }
+                    newPoint = retarget(Rs2UiHelper.getActorClickbox(entry.getActor()), newPoint);
                 }
 
                 if (Rs2UiHelper.isGameObject(entry)) {
-                    log.info("Game Object found: " + entry.getGameObject().toString());
-                    Rectangle rectangle = Rs2UiHelper.getObjectClickbox(entry.getGameObject());
-                    if (!Rs2UiHelper.isMouseWithinRectangle(rectangle)) {
-                        newPoint = Rs2UiHelper.getClickingPoint(rectangle, true);
-                        Microbot.naturalMouse.moveTo(newPoint.getX(), newPoint.getY());
-
-                    }
+                    newPoint = retarget(Rs2UiHelper.getObjectClickbox(entry.getGameObject()), newPoint);
                 }
             }
 
-            Microbot.targetMenu = entry;
-            handleClick(newPoint, rightClick);
-        };
-
-        if (Microbot.getClient().isClientThread()) {
-            scheduledExecutorService.schedule(clickAction, 0, TimeUnit.MILLISECONDS);
-        } else {
-            clickAction.run();
-        }
+            handleClick(emit, newPoint, rightClick, quick, () -> Microbot.targetMenu = entry);
+        });
 
         return this;
     }
 
+
+    static Point retarget(Rectangle clickbox, Point current) {
+        if (Rs2UiHelper.isFallbackRectangle(clickbox)) {
+            return current;
+        }
+        Rectangle clear = Rs2UiHelper.clearOfInterfaces(clickbox, Rs2UiHelper.sceneViewportBounds(),
+                Rs2UiHelper.visibleSceneOverlayBounds());
+        if (clear == null || clear.contains(Microbot.getMouse().getMousePosition())) {
+            return current;
+        }
+        Point target = Rs2UiHelper.getClickingPoint(clear, true, false);
+        Microbot.naturalMouse.moveTo(target.getX(), target.getY());
+        return target;
+    }
 
     public Mouse click(int x, int y) {
         return click(new Point(x, y), false);
@@ -124,6 +170,9 @@ public class VirtualMouse extends Mouse {
     }
 
     public Mouse click(Rectangle rectangle) {
+        if (Rs2UiHelper.isFallbackRectangle(rectangle)) {
+            return this;
+        }
         return click(Rs2UiHelper.getClickingPoint(rectangle, true), false);
     }
 
@@ -147,64 +196,57 @@ public class VirtualMouse extends Mouse {
         return click(Microbot.getClient().getMouseCanvasPosition());
     }
 
+    // NaturalMouse steps through here. Inside a gesture the emitter decides, and a step it refuses
+    // ends the gesture, trajectory and all. Outside one a move yields to the human and to a held
+    // button here, since no gesture is there to end.
     public Mouse move(Point point) {
-        setLastMove(point);
-        MouseEvent mouseMove = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 0, false);
-        mouseMove.setSource("Microbot");
-        getCanvas().dispatchEvent(mouseMove);
-
+        if (!InputLoop.isInGesture() && (InputArbiter.isHuman() || AwtEmitter.heldMask() != 0)) {
+            return this;
+        }
+        recordTrailPoint(point);
+        AwtEmitter.moved(point.getX(), point.getY());
         return this;
     }
 
     public Mouse move(Rectangle rect) {
-        MouseEvent mouseMove = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, (int) rect.getCenterX(), (int) rect.getCenterY(), 0, false);
-        mouseMove.setSource("Microbot");
-        getCanvas().dispatchEvent(mouseMove);
-
-        return this;
+        return move(new Point((int) rect.getCenterX(), (int) rect.getCenterY()));
     }
 
     public Mouse move(Polygon polygon) {
-        Point point = new Point((int) polygon.getBounds().getCenterX(), (int) polygon.getBounds().getCenterY());
-
-        MouseEvent mouseMove = new MouseEvent(getCanvas(), MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 0, false);
-        mouseMove.setSource("Microbot");
-        getCanvas().dispatchEvent(mouseMove);
-
-        return this;
+        return move(new Point((int) polygon.getBounds().getCenterX(), (int) polygon.getBounds().getCenterY()));
     }
 
     public Mouse scrollDown(Point point) {
-        long time = System.currentTimeMillis();
-
-        move(point);
-
-        scheduledExecutorService.schedule(() -> {
-            MouseEvent mouseScroll = new MouseWheelEvent(getCanvas(), MouseEvent.MOUSE_WHEEL, time, 0, point.getX(), point.getY(), 0, false,
-                    0, 10, 2);
-            mouseScroll.setSource("Microbot");
-            getCanvas().dispatchEvent(mouseScroll);
-        }, Rs2Random.between(40,100), TimeUnit.MILLISECONDS);
-        return this;
+        return scroll(point, 2, 10);
     }
 
     public Mouse scrollUp(Point point) {
-        long time = System.currentTimeMillis();
+        return scroll(point, -2, -10);
+    }
 
-        move(point);
+    /**
+     * One gesture covering both the move and the wheel, so another script's click cannot land
+     * between them and leave the wheel firing at a point the cursor has left.
+     *
+     * <p>The pause stays: a human turns the wheel a moment after arriving, not in the same
+     * instant. A takeover during it ends the gesture at the wheel, which is refused.
+     */
+    private Mouse scroll(Point point, int wheelRotation, int unitsToScroll) {
+        if (point == null) return this;
 
-        scheduledExecutorService.schedule(() -> {
-            MouseEvent mouseScroll = new MouseWheelEvent(getCanvas(), MouseEvent.MOUSE_WHEEL, time, 0, point.getX(), point.getY(), 0, false,
-                    0, -10, -2);
-            mouseScroll.setSource("Microbot");
-            getCanvas().dispatchEvent(mouseScroll);
-        }, Rs2Random.between(40,100), TimeUnit.MILLISECONDS);
+        runGesture(emit -> {
+            emit.move(point.getX(), point.getY());
+            recordTrailPoint(point);
+            sleep(Rs2Random.logNormalBounded(40, 100));
+            emit.wheel(point.getX(), point.getY(), wheelRotation, unitsToScroll);
+        });
+
         return this;
     }
 
     @Override
     public java.awt.Point getMousePosition() {
-        Point point = lastMove;
+        Point point = PointerState.get();
         return new java.awt.Point(point.getX(), point.getY());
     }
 
@@ -218,71 +260,32 @@ public class VirtualMouse extends Mouse {
         return move(new Point((int) x, (int) y));
     }
 
-    @Deprecated
-    private void mouseEvent(int id, Point point, boolean rightClick) {
-        int button = rightClick ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1;
-        MouseEvent e = new MouseEvent(Microbot.getClient().getCanvas(), id, System.currentTimeMillis(), 0, point.getX(), point.getY(), 1, false, button);
-        getCanvas().dispatchEvent(e);
+    public void shutdown() {
+        scheduledExecutorService.shutdownNow();
     }
 
-    private synchronized void pressed(Point point, int button) {
-        MouseEvent event = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 1, false, button);
-        event.setSource("Microbot");
-        getCanvas().dispatchEvent(event);
+    private void moveTowards(Point point) {
+        if (shouldMoveNaturally(point))
+            Microbot.naturalMouse.moveTo(point.getX(), point.getY());
+        else
+            move(point);
     }
 
-    private synchronized void released(Point point, int button) {
-        MouseEvent event = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 1, false, button);
-        event.setSource("Microbot");
-        getCanvas().dispatchEvent(event);
-    }
-
-    private synchronized void clicked(Point point, int button) {
-        MouseEvent event = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 1, false, button);
-        event.setSource("Microbot");
-        getCanvas().dispatchEvent(event);
-    }
-
-    private synchronized void exited(Point point) {
-        MouseEvent event = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_EXITED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 0, false);
-        event.setSource("Microbot");
-        getCanvas().dispatchEvent(event);
-        exited = true;
-    }
-
-    private synchronized void entered(Point point) {
-        MouseEvent event = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_ENTERED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 0, false);
-        event.setSource("Microbot");
-        getCanvas().dispatchEvent(event);
-        exited = false;
-    }
-
-    private synchronized void moved(Point point) {
-        MouseEvent event = new MouseEvent(Microbot.getClient().getCanvas(), MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, point.getX(), point.getY(), 0, false);
-        event.setSource("Microbot");
-        getCanvas().dispatchEvent(event);
-    }
-
-    // New drag method
+    // The one gesture holding a button across time, and the reason the held-button set exists.
+    // The sleeps return immediately under a takeover and the next emit aborts, releasing at the
+    // human's point rather than falling through to a RELEASED at the stale end point.
     public Mouse drag(Point startPoint, Point endPoint) {
         if (startPoint == null || endPoint == null) return this;
 
-        if (Rs2AntibanSettings.naturalMouse && (startPoint.getX() > 1 && startPoint.getY() > 1))
-            Microbot.naturalMouse.moveTo(startPoint.getX(), startPoint.getY());
-        else
-            move(startPoint);
-        sleep(50, 80);
-        // Press the mouse button at the start point
-        pressed(startPoint, MouseEvent.BUTTON1);
-        sleep(80, 120);
-        // Move to the end point while holding the button down
-        if (Rs2AntibanSettings.naturalMouse && (endPoint.getX() > 1 && endPoint.getY() > 1))
-            Microbot.naturalMouse.moveTo(endPoint.getX(), endPoint.getY());
-        else
-            move(endPoint);
-        sleep(80, 120);
-        // Release the mouse button at the end point
-        released(endPoint, MouseEvent.BUTTON1);
+        runGesture(emit -> {
+            moveTowards(startPoint);
+            sleep(Rs2Random.logNormalBounded(50, 80));
+            emit.press(startPoint.getX(), startPoint.getY(), MouseEvent.BUTTON1);
+            sleep(Rs2Random.logNormalBounded(80, 120));
+            moveTowards(endPoint);
+            sleep(Rs2Random.logNormalBounded(80, 120));
+            emit.release(endPoint.getX(), endPoint.getY(), MouseEvent.BUTTON1);
+        });
 
         return this;
     }

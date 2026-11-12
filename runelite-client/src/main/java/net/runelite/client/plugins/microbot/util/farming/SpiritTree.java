@@ -14,7 +14,6 @@ import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.questhelper.helpers.mischelpers.farmruns.CropState;
 import net.runelite.client.plugins.microbot.questhelper.helpers.mischelpers.farmruns.FarmingPatch;
-import net.runelite.client.plugins.microbot.util.cache.Rs2SpiritTreeCache;
 import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.poh.PohTeleports;
@@ -23,6 +22,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -199,9 +199,9 @@ public enum SpiritTree {
             null, // Location is dynamic based on player's house
             SpiritTreeType.POH,
             List.of(Quest.TREE_GNOME_VILLAGE, Quest.THE_GRAND_TREE, Quest.FAIRYTALE_II__CURE_A_QUEEN),
-            75, // Requires 75 Construction
+            95, // Requires 95 Construction
             VarbitID.POH_SPIRIT_TREE_UPROOTED, // TODO Must be checkedPOH Spirit Tree varbit (combined tree/ring uses same varbit)
-            List.of(ObjectID.POH_SPIRIT_RING), // TODO Must be checked Spirit Ring object ID // we must update it. here are also variations for it.. leauge skins
+            List.of(),
             new int[] {-1}, // Region must be player's own house 
             "Your house"
     );
@@ -247,16 +247,6 @@ public enum SpiritTree {
 
             // For farmable trees, check if they are planted and healthy
             return isPatchHealthyAndGrown();
-        }
-
-        // Check construction level for POH trees
-        if (type == SpiritTreeType.POH) {
-            if (Rs2Player.getRealSkillLevel(Skill.CONSTRUCTION) < requiredSkillLevel || !Rs2Farming.hasRequiredFarmingLevel(75)) {
-                return false;
-            }
-
-            // For POH trees, check if they are built and player is in their house
-            return isPOHTreeAvailable();
         }
 
         // Built-in trees are always available if quest requirements are met
@@ -320,10 +310,6 @@ public enum SpiritTree {
         // Check if we are in the player's house
         // Check if player is in their own house (POH)
         if (!PohTeleports.isInHouse()) {
-            // Check if this POH spirit tree is present in the spirit tree cache
-            if (Rs2SpiritTreeCache.getInstance().containsKey(this)) {
-                return Rs2SpiritTreeCache.getInstance().get(this).isAvailableForTravel();
-            }
             return false;
         }
         
@@ -409,8 +395,31 @@ public enum SpiritTree {
      * @return List of spirit trees available for transportation
      */
     public static List<SpiritTree> getAvailableForTravel() {
+        List<FarmingPatch> patches = Rs2Farming.getSpiritTreePatches();
+        Map<FarmingPatch, CropState> states = Rs2Farming.batchPredictAll(patches);
         return Arrays.stream(values())
-                .filter(SpiritTree::isAvailableForTravel)
+                .filter(tree -> {
+                    if (!tree.requiredQuests.stream().allMatch(q -> Rs2Player.getQuestState(q) == QuestState.FINISHED)) {
+                        return false;
+                    }
+                    if (tree.type != SpiritTreeType.FARMABLE) {
+                        return true;
+                    }
+                    if (!Rs2Farming.hasRequiredFarmingLevel(tree.requiredSkillLevel)) {
+                        return false;
+                    }
+                    if (tree.varbitId == -1) {
+                        return false;
+                    }
+                    Optional<FarmingPatch> patch = patches.stream()
+                            .filter(p -> p.getLocation().distanceTo(tree.location) < 10)
+                            .findFirst();
+                    if (patch.isEmpty()) {
+                        return false;
+                    }
+                    CropState state = states.get(patch.get());
+                    return state == CropState.HARVESTABLE;
+                })
                 .collect(Collectors.toList());
     }
 

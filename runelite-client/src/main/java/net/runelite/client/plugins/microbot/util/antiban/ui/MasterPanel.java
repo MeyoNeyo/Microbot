@@ -3,6 +3,8 @@ package net.runelite.client.plugins.microbot.util.antiban.ui;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.antiban.AntibanPlugin;
 import net.runelite.client.plugins.microbot.util.antiban.Rs2Antiban;
+import net.runelite.client.plugins.microbot.util.antiban.Rs2AntibanSettings;
+import net.runelite.client.plugins.microbot.util.antiban.enums.Category;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.util.ImageUtil;
@@ -51,7 +53,8 @@ public class MasterPanel extends PluginPanel {
     private final JLabel profileLabel = new JLabel("Category: " + (Rs2Antiban.getCategory() != null ? Rs2Antiban.getCategory().getName() : "null"));
     private final JLabel activityLabel = new JLabel("Activity: " + (Rs2Antiban.getActivity() != null ? Rs2Antiban.getActivity().getMethod() : "null"));
     private final JLabel activityIntensityLabel = new JLabel("Activity Intensity: " + (Rs2Antiban.getActivityIntensity() != null ? Rs2Antiban.getActivityIntensity().getName() : "null"));
-    private final JLabel busyLabel = new JLabel("Busy: " + (Rs2Antiban.getCategory() != null ? Rs2Antiban.getCategory().isBusy() : "null"));
+    private final JLabel busyLabel = new JLabel("Busy: null");
+    private volatile String busyText = "Busy: null";
     private final boolean isFlipped = false; // Track if the image is flipped
     private final FlippableLabel label;
     private final JLayeredPane layeredPane; // Use a layered pane for positioning the GIF
@@ -180,6 +183,7 @@ public class MasterPanel extends PluginPanel {
     public void setupResetButton() {
         resetButton.addActionListener(e -> {
             Rs2Antiban.resetAntibanSettings(true);
+            Rs2AntibanSettings.saveToProfile();
             loadSettings();
         });
     }
@@ -201,7 +205,12 @@ public class MasterPanel extends PluginPanel {
         profileLabel.setText("Category: " + (Rs2Antiban.getCategory() != null ? Rs2Antiban.getCategory().getName() : "null"));
         activityLabel.setText("Activity: " + (Rs2Antiban.getActivity() != null ? Rs2Antiban.getActivity().getMethod() : "null"));
         activityIntensityLabel.setText("Activity Intensity: " + (Rs2Antiban.getActivityIntensity() != null ? Rs2Antiban.getActivityIntensity().getName() : "null"));
-        busyLabel.setText("Busy: " + (Rs2Antiban.getCategory() != null ? Rs2Antiban.getCategory().isBusy() : "null"));
+        busyLabel.setText(busyText);
+    }
+
+    public void refreshBusyState() {
+        Category category = Rs2Antiban.getCategory();
+        busyText = "Busy: " + (category != null ? category.isBusy() : "null");
     }
 
     private JPanel createInfoPanel() {

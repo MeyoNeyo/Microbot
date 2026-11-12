@@ -24,6 +24,11 @@
  */
 package net.runelite.client.plugins.microbot.questhelper.playerquests.cookshelper;
 
+import net.runelite.api.QuestState;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.NpcID;
+import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.plugins.microbot.questhelper.panel.PanelDetails;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.PlayerMadeQuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
@@ -48,11 +53,6 @@ import net.runelite.client.plugins.microbot.questhelper.steps.DetailedQuestStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.TileStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.playermadesteps.RuneliteObjectStep;
-import net.runelite.api.QuestState;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.gameval.ItemID;
-import net.runelite.api.gameval.NpcID;
-import net.runelite.api.gameval.ObjectID;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -204,7 +204,7 @@ public class CooksHelper extends PlayerMadeQuestHelper
 			.addContinueDialog(new RunelitePlayerDialogStep(client, "I have! Here you go, why do you need it?"))
 			.addContinueDialog(hopleez.createDialogStepForNpc("Nice! Now let's sort out this crasher..."))
 			.addContinueDialog(hopleez.createDialogStepForNpc("Oi noob, take this!"))
-			.addContinueDialog(new RuneliteObjectDialogStep("Hatius Cosaintus", "What on earth?", NpcID.HATIUS_LUMBRIDGE_DIARY).setStateProgression(endQuest));
+			.addContinueDialog(new RuneliteObjectDialogStep("Hatius Cosaintus", "What on earth?", NpcID.HATIUS_COSAINTUS).setStateProgression(endQuest));
 		hopleez.addDialogTree(pickedCabbage, hopleezGiveCabbageDialog);
 	}
 

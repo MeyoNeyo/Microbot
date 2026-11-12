@@ -1,12 +1,7 @@
 package net.runelite.client.plugins.microbot.util.inventory;
 
-import net.runelite.api.Item;
-import net.runelite.api.ItemComposition;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.MenuAction;
-import net.runelite.api.NPC;
 import net.runelite.api.Point;
-import net.runelite.api.TileObject;
+import net.runelite.api.*;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
@@ -14,11 +9,11 @@ import net.runelite.api.widgets.ComponentID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.globval.enums.InterfaceTab;
-import net.runelite.client.plugins.microbot.qualityoflife.scripts.pouch.Pouch;
+import net.runelite.client.plugins.microbot.pouch.Pouch;
 import net.runelite.client.plugins.microbot.util.antiban.Rs2AntibanSettings;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
-import net.runelite.client.plugins.microbot.util.gameobject.Rs2GameObject;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
@@ -32,26 +27,17 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.shop.Rs2Shop;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
-import org.apache.commons.lang3.NotImplementedException;
 import org.slf4j.event.Level;
 
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
+import java.awt.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static net.runelite.client.plugins.microbot.Microbot.log;
@@ -64,7 +50,7 @@ public class Rs2Inventory {
     private static final int CAPACITY = COLUMNS * ROWS;
     private static final String[] EMPTY_ARRAY = new String[0];
 
-    private static List<Rs2ItemModel> inventoryItems = Collections.emptyList();
+    private static volatile List<Rs2ItemModel> inventoryItems = Collections.emptyList();
 
     public static ItemContainer inventory() {
         return Microbot.getClient().getItemContainer(InventoryID.INV);
@@ -88,6 +74,21 @@ public class Rs2Inventory {
     }
 
     public static Stream<Rs2ItemModel> items() {
+        if (inventoryItems.isEmpty() && Microbot.isLoggedIn()) {
+            Microbot.getClientThread().runOnClientThreadOptional(() -> {
+                final ItemContainer itemContainer = Microbot.getClient().getItemContainer(InventoryID.INV);
+                if (itemContainer == null) return null;
+                List<Rs2ItemModel> _inventoryItems = new ArrayList<>();
+                for (int i = 0; i < itemContainer.getItems().length; i++) {
+                    final Item item = itemContainer.getItems()[i];
+                    if (item.getId() == -1) continue;
+                    final ItemComposition itemComposition = Microbot.getClient().getItemDefinition(item.getId());
+                    _inventoryItems.add(new Rs2ItemModel(item, itemComposition, i));
+                }
+                inventoryItems = Collections.unmodifiableList(_inventoryItems);
+                return null;
+            });
+        }
         return inventoryItems.stream();
     }
 
@@ -296,7 +297,20 @@ public class Rs2Inventory {
      * @return True if the inventory contains all the specified names, false otherwise.
      */
     public static boolean contains(String... names) {
-        return contains(item -> Arrays.stream(names).anyMatch(name -> name.equalsIgnoreCase(item.getName())));
+        return contains(true, names);
+    }
+
+    public static boolean contains(boolean exact, String... names) {
+        if(exact) {
+            return contains(item -> Arrays.stream(names).anyMatch(name -> name.equalsIgnoreCase(item.getName())));
+        }
+        else {
+            return contains(item -> Arrays.stream(names).map(String::toLowerCase).anyMatch(name -> item.getName().toLowerCase().contains(name)));
+        }
+    }
+
+    public static boolean contains(String name, boolean exact) {
+        return contains(exact, name);
     }
 
     /**
@@ -307,7 +321,8 @@ public class Rs2Inventory {
      * @return True if the inventory contains all the specified IDs, false otherwise.
      */
     public static boolean containsAll(int... ids) {
-        return Arrays.stream(ids).allMatch(Rs2Inventory::contains);
+        Set<Integer> present = inventoryItems.stream().map(Rs2ItemModel::getId).collect(Collectors.toSet());
+        return Arrays.stream(ids).allMatch(present::contains);
     }
 
     /**
@@ -318,7 +333,12 @@ public class Rs2Inventory {
      * @return True if the inventory contains all the specified names, false otherwise.
      */
     public static boolean containsAll(String... names) {
-        return Arrays.stream(names).allMatch(Rs2Inventory::contains);
+        Set<String> present = inventoryItems.stream()
+                .map(Rs2ItemModel::getName)
+                .filter(Objects::nonNull)
+                .map(String::toLowerCase)
+                .collect(Collectors.toSet());
+        return Arrays.stream(names).allMatch(name -> present.contains(name.toLowerCase()));
     }
 
     /**
@@ -443,7 +463,7 @@ public class Rs2Inventory {
     public static boolean dropAll(Predicate<Rs2ItemModel> predicate) {
         items(predicate).forEachOrdered(item -> {
             drop(item);
-            if (!Rs2AntibanSettings.naturalMouse) sleep(150, 300);
+            sleep(150, 300);
         });
         return true;
     }
@@ -496,8 +516,7 @@ public class Rs2Inventory {
         for (Rs2ItemModel item : itemsToDrop) {
             if (item == null) continue;
             invokeMenu(item, "Drop");
-            if (!Rs2AntibanSettings.naturalMouse)
-                sleep(150, 300);
+            sleep(150, 300);
         }
         return true;
     }
@@ -566,6 +585,85 @@ public class Rs2Inventory {
     }
 
     /**
+     * Drops a specific number of items matching the given name with the specified drop order.
+     *
+     * @param itemName The name of the items to drop
+     * @param quantity The number of items to drop
+     * @param dropOrder The order in which to drop the items
+     * @return actual number of items dropped
+     */
+    public static int dropAmount(String itemName, int quantity, InteractOrder dropOrder) {
+        return dropAmount(itemName, quantity, dropOrder, false);
+    }
+
+    /**
+     * Drops a specific number of items matching the given name with the specified drop order.
+     *
+     * @param itemName The name of the items to drop
+     * @param quantity The number of items to drop
+     * @param dropOrder The order in which to drop the items
+     * @param exact Whether to use exact name matching
+     * @return actual number of items dropped
+     */
+    public static int dropAmount(String itemName, int quantity, InteractOrder dropOrder, boolean exact) {
+        if (quantity <= 0) return 0;
+        
+        List<Rs2ItemModel> matchingItems = items(Rs2ItemModel.matches(exact, itemName))
+                .collect(Collectors.toList());
+        
+        if (matchingItems.isEmpty()) return 0;
+        
+        int itemsToDrop = Math.min(quantity, matchingItems.size());
+        List<Rs2ItemModel> sortedItems = calculateInteractOrder(matchingItems, dropOrder);
+        
+        int droppedCount = 0;
+        for (Rs2ItemModel item : sortedItems) {
+            if (droppedCount >= itemsToDrop) break;
+            if (item == null) continue;
+            
+            invokeMenu(item, "Drop");
+            droppedCount++;
+
+            sleep(150, 300);
+        }
+
+        return droppedCount;
+    }
+
+    /**
+     * Drops a specific number of items matching the given item ID with the specified drop order.
+     *
+     * @param itemId The ID of the items to drop
+     * @param quantity The number of items to drop
+     * @param dropOrder The order in which to drop the items
+     * @return actual number of items dropped
+     */
+    public static int dropAmount(int itemId, int quantity, InteractOrder dropOrder) {
+        if (quantity <= 0) return 0;
+        
+        List<Rs2ItemModel> matchingItems = items(Rs2ItemModel.matches(itemId))
+                .collect(Collectors.toList());
+        
+        if (matchingItems.isEmpty()) return 0;
+        
+        int itemsToDrop = Math.min(quantity, matchingItems.size());
+        List<Rs2ItemModel> sortedItems = calculateInteractOrder(matchingItems, dropOrder);
+        
+        int droppedCount = 0;
+        for (Rs2ItemModel item : sortedItems) {
+            if (droppedCount >= itemsToDrop) break;
+            if (item == null) continue;
+            
+            invokeMenu(item, "Drop");
+            droppedCount++;
+
+            sleep(150, 300);
+        }
+
+        return droppedCount;
+    }
+
+    /**
      * Drop all items that fall under the gpValue
      *
      * @param gpValue minimum amount of gp required to not drop the item
@@ -586,8 +684,15 @@ public class Rs2Inventory {
      */
     public static boolean dropAllExcept(int gpValue, String[] ignoreItems) {
         final Predicate<Rs2ItemModel> ignore = item -> Arrays.stream(ignoreItems).anyMatch(x -> x.equalsIgnoreCase(item.getName()));
-        final Predicate<Rs2ItemModel> price = item -> (long) Microbot.getClientThread().runOnClientThreadOptional(() ->
-                Microbot.getItemManager().getItemPrice(item.getId()) * item.getQuantity()).orElse(0) >= gpValue;
+        final List<Rs2ItemModel> inventorySnapshot = items().collect(Collectors.toList());
+        final Map<Integer, Long> priceMap = Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            Map<Integer, Long> map = new HashMap<>();
+            for (Rs2ItemModel item : inventorySnapshot) {
+                map.put(item.getSlot(), (long) Microbot.getItemManager().getItemPrice(item.getId()) * item.getQuantity());
+            }
+            return map;
+        }).orElse(Collections.emptyMap());
+        final Predicate<Rs2ItemModel> price = item -> priceMap.getOrDefault(item.getSlot(), 0L) >= gpValue;
         return dropAllExcept(ignore.or(price));
     }
 
@@ -628,8 +733,7 @@ public class Rs2Inventory {
      * @return The last item that matches the ID, or null if not found.
      */
     public static Rs2ItemModel getLast(int id) {
-        final Rs2ItemModel[] items = items(item -> item.getId() == id).toArray(Rs2ItemModel[]::new);
-        return items.length == 0 ? null : items[items.length-1];
+        return items(item -> item.getId() == id).reduce((a, b) -> b).orElse(null);
     }
 
     /**
@@ -953,12 +1057,7 @@ public class Rs2Inventory {
      * @return The index of the first empty slot, or -1 if none are found.
      */
     public static int getFirstEmptySlot() {
-        // TODO: might be broken
-        if (isFull()) return -1;
-        for (int i = 0; i < inventory().getItems().length; i++) {
-            if (inventory().getItems()[i].getId() == -1) return i;
-        }
-        return -1;
+        return IntStream.range(0, CAPACITY).filter(i -> inventoryItems.stream().noneMatch(x -> x.getSlot() == i)).findFirst().orElse(-1);
     }
 
     /**
@@ -1100,8 +1199,7 @@ public class Rs2Inventory {
      */
     public static boolean interact(Rs2ItemModel item, String action) {
         if (item == null) return false;
-        invokeMenu(item, action);
-        return true;
+        return invokeMenu(item, action);
     }
 
     /**
@@ -1125,20 +1223,6 @@ public class Rs2Inventory {
      */
     public static boolean interact(int id, String action) {
         return interact(get(id), action);
-    }
-    /**
-     * Interacts with an item with the specified ID in the inventory using the specified action.
-     *
-     * @param id     The ID of the item to interact with.
-     * @param action The action to perform on the item.
-     *
-     * @return True if the interaction was successful, false otherwise.
-     */
-    public static boolean interact(int id, String action, int identifier) {
-        final Rs2ItemModel rs2Item = get(id);
-        if (rs2Item == null) return false;
-        invokeMenu(rs2Item, action, identifier);
-        return true;
     }
 
     /**
@@ -1242,15 +1326,6 @@ public class Rs2Inventory {
      */
     public static boolean isEmpty() {
         return items().findAny().isEmpty();
-    }
-
-    /**
-     * Checks whether the inventory is configured to ignore whether shift interactions are enabled or not.
-     *
-     * @return True if the inventory ignores shift interactions, false otherwise.
-     */
-    public static boolean isForceNoShift() {
-        throw new NotImplementedException("TODO");
     }
 
     /**
@@ -1641,7 +1716,7 @@ public class Rs2Inventory {
     public static boolean useUnNotedItemOnObject(String item, int objectID) {
         if (Rs2Bank.isOpen()) return false;
         useUnNoted(item);
-        Rs2GameObject.interact(objectID);
+        Microbot.getRs2TileObjectCache().query().fromWorldView().withId(objectID).interact();
         return true;
     }
 
@@ -1657,7 +1732,7 @@ public class Rs2Inventory {
         if (Rs2Bank.isOpen()) return false;
         if (!useUnNoted(item)) return false;
         sleep(100);
-        return isItemSelected() && Rs2GameObject.interact(object);
+        return isItemSelected() && object != null && new Rs2TileObjectModel(object).click();
     }
 
     /**
@@ -1672,7 +1747,7 @@ public class Rs2Inventory {
         if (Rs2Bank.isOpen()) return false;
         if (!use(item)) return false;
         sleep(100);
-        return isItemSelected() && Rs2GameObject.interact(objectID);
+        return isItemSelected() && Microbot.getRs2TileObjectCache().query().fromWorldView().withId(objectID).interact();
     }
 
     /**
@@ -1808,17 +1883,17 @@ public class Rs2Inventory {
      *
      * @param rs2Item            The current item to interact with.
      * @param action             The action to be used on the item.
-     * @param providedIdentifier The identifier to use; if -1, compute using the old logic.
+     * @return false if the menu could not be sent or a Destroy was not confirmed, true otherwise.
      */
-    private static void invokeMenu(Rs2ItemModel rs2Item, String action, int providedIdentifier) {
-        if (rs2Item == null) return;
-
+    private static boolean invokeMenu(Rs2ItemModel rs2Item, String action) {
+        if (rs2Item == null) return false;
         Rs2Tab.switchToInventoryTab();
         Microbot.status = action + " " + rs2Item.getName();
 
         int param0;
         int param1;
         int identifier = -1;
+        String target = rs2Item.getName();
         MenuAction menuAction = MenuAction.CC_OP;
         Widget[] inventoryWidgets;
         param0 = rs2Item.getSlot();
@@ -1850,18 +1925,34 @@ public class Rs2Inventory {
             inventoryWidgets = null;
         }
 
-        if (inventoryWidgets == null) return;
+        if (inventoryWidgets == null) return false;
 
         if (!action.isEmpty()) {
-            var itemWidget = Arrays.stream(inventoryWidgets).filter(x -> x != null && x.getIndex() == rs2Item.getSlot()).findFirst().orElseGet(null);
+            var itemWidget = Arrays.stream(inventoryWidgets).filter(x -> x != null && x.getIndex() == rs2Item.getSlot()).findFirst().orElse(null);
 
             String[] actions = itemWidget != null && itemWidget.getActions() != null ?
                     itemWidget.getActions() :
                     rs2Item.getInventoryActions();
 
-            identifier = providedIdentifier == -1 ? indexOfIgnoreCase(stripColTags(actions), action) + 1 : providedIdentifier;
+            int simpleIndex = indexOfIgnoreCase(stripColTags(actions), action);
+            if (simpleIndex != -1) {
+                identifier = simpleIndex + 1;
+            } else {
+                // We could not find the action in the item widget's actions, so we try to find it in the sub-menu actions
+                Map.Entry<String, Integer> subActionMap = rs2Item.getIndexOfSubAction(action);
+                if (subActionMap != null) {
+                    // The main menu index depends on the inventory interface from which this item is interacted with
+                    int mainMenuIndex = java.util.Arrays.asList(actions).indexOf(subActionMap.getKey());
+                    identifier = NewMenuEntry.findIdentifier(subActionMap.getValue() + 1, mainMenuIndex + 1);
+                    target = "";
+                }
+            }
         }
 
+
+  /*      if (identifier > 5) {
+            menuAction = MenuAction.CC_OP_LOW_PRIORITY;
+        }*/
 
         if (isItemSelected()) {
             menuAction = MenuAction.WIDGET_TARGET_ON_WIDGET;
@@ -1871,24 +1962,34 @@ public class Rs2Inventory {
             menuAction = MenuAction.WIDGET_TARGET_ON_WIDGET;
         }
 
-        Microbot.doInvoke(new NewMenuEntry(action, param0, param1, menuAction.getId(), identifier, rs2Item.getId(), rs2Item.getName()), (itemBounds(rs2Item) == null) ? new Rectangle(1, 1) : itemBounds(rs2Item));
+        Microbot.doInvoke(new NewMenuEntry()
+                .option(action)
+                .param0(param0)
+                .param1(param1)
+                .opcode(menuAction.getId())
+                .identifier(identifier)
+                .itemId(rs2Item.getId())
+                .target(target)
+                ,
+                (itemBounds(rs2Item) == null) ? new Rectangle(1, 1) : itemBounds(rs2Item));
 
         if (action.equalsIgnoreCase("destroy")) {
-            sleepUntil(() -> Rs2Widget.isWidgetVisible(584, 0));
-            Rs2Widget.clickWidget(Rs2Widget.getWidget(584, 1).getId());
+            if (!sleepUntil(() -> Rs2Widget.isWidgetVisible(584, 0))) {
+                Microbot.status = action + " " + rs2Item.getName() + " not confirmed";
+                Microbot.log("Could not confirm destroying " + rs2Item.getName() + ": the destroy confirmation did not appear in time. If it is open, click Yes. If not, right-click " + rs2Item.getName() + " and choose Destroy yourself.", Level.WARN);
+                return false;
+            }
+            Widget confirmWidget = Rs2Widget.getWidget(584, 1);
+            if (confirmWidget == null) {
+                Microbot.status = action + " " + rs2Item.getName() + " not confirmed";
+                Microbot.log("Could not confirm destroying " + rs2Item.getName() + ": the Yes button was not found. Click Yes on the dialog yourself.", Level.WARN);
+                return false;
+            }
+            Rs2Widget.clickWidget(confirmWidget.getId());
         }
+        return true;
     }
 
-
-    /**
-     * Method executes menu actions
-     *
-     * @param rs2Item Current item to interact with
-     * @param action  Action used on the item
-     */
-    private static void invokeMenu(Rs2ItemModel rs2Item, String action) {
-        invokeMenu(rs2Item, action, -1);
-    }
 
     public static Widget getInventory() {
         final int BANK_PIN_INVENTORY_ITEM_CONTAINER = 17563648;
@@ -2233,11 +2334,12 @@ public class Rs2Inventory {
                 Microbot.log("Natural mouse is not enabled, can't hover");
             return false;
         }
-        Point point = Rs2UiHelper.getClickingPoint(itemBounds(item), true);
-        // if the point is 1,1 then the object is not on screen and we should return false
-        if (point.getX() == 1 && point.getY() == 1) {
+        Rectangle bounds = itemBounds(item);
+        // a fallback rectangle means the item is not on screen and we should return false
+        if (Rs2UiHelper.isFallbackRectangle(bounds)) {
             return false;
         }
+        Point point = Rs2UiHelper.getClickingPoint(bounds, true);
         Microbot.getNaturalMouse().moveTo(point.getX(), point.getY());
         return true;
     }

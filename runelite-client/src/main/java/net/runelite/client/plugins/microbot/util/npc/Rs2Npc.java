@@ -17,8 +17,10 @@ import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
+import net.runelite.client.plugins.microbot.util.walker.recovery.CantReachTargetRecovery;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.Rectangle;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -28,6 +30,7 @@ import java.util.stream.Stream;
 import static net.runelite.api.Perspective.LOCAL_TILE_SIZE;
 
 @Slf4j
+@Deprecated(since = "2.1.0 - Use Rs2NpcCache/Rs2NpcQuery instead", forRemoval = true)
 public class Rs2Npc {
     /**
      * Retrieves an NPC by its index, returning an {@link Rs2NpcModel}.
@@ -162,14 +165,11 @@ public class Rs2Npc {
             return Collections.emptyList();
         }
         
-        LocalPoint playerLocation = localPlayer.getLocalLocation();
-        
         return getNpcsForPlayer(x -> {
             String npcName = x.getName();
             if (npcName == null || npcName.isEmpty()) return false;
             return (exact ? npcName.equalsIgnoreCase(name) : npcName.toLowerCase().contains(name.toLowerCase()));
-        }).sorted(Comparator.comparingInt(value -> value.getLocalLocation().distanceTo(playerLocation)))
-          .collect(Collectors.toList());
+        }).collect(Collectors.toList());
     }
 
     /**
@@ -205,6 +205,8 @@ public class Rs2Npc {
         return (double) ratio / (double) scale * 100;
     }
 
+    private static final Rs2NpcModel[] EMPTY_ARRAY = new Rs2NpcModel[0];
+
     /**
      * Retrieves a stream of NPCs filtered by a given condition.
      *
@@ -216,88 +218,92 @@ public class Rs2Npc {
      */
     public static Stream<Rs2NpcModel> getNpcs(Predicate<Rs2NpcModel> predicate) {
         try {
-            // Defensive null checks for client and world view
-            if (Microbot.getClient() == null) {
-                log.warn("Client is null, returning empty NPC stream");
-                return Stream.empty();
-            }
-            
-            if (Microbot.getClient().getTopLevelWorldView() == null) {
-                log.warn("TopLevelWorldView is null, returning empty NPC stream");
-                return Stream.empty();
-            }
-            
-            if (Microbot.getClient().getTopLevelWorldView().npcs() == null) {
-                log.warn("NPCs collection is null, returning empty NPC stream");
-                return Stream.empty();
-            }
-            
-            if (Microbot.getClient().getLocalPlayer() == null) {
-                log.warn("Local player is null, returning empty NPC stream");
-                return Stream.empty();
-            }
-            
-            if (Microbot.getClient().getLocalPlayer().getLocalLocation() == null) {
-                log.warn("Local player location is null, returning empty NPC stream");
-                return Stream.empty();
-            }
-            
-            // Make local copies to avoid null issues during stream processing
-            final Stream<? extends NPC> npcStream = Microbot.getClient().getTopLevelWorldView().npcs().stream();
-            final LocalPoint playerLocation = Microbot.getClient().getLocalPlayer().getLocalLocation();
-            
-            // Safe predicate wrapper to prevent null issues
-            Predicate<Rs2NpcModel> safePredicate = predicate != null ? predicate : (npc -> true);            
-            List<Rs2NpcModel> npcList = npcStream
-                    .filter(Objects::nonNull) // Filter out null NPCs                  
-                    .map(npc -> {
-                        try {
-                            return new Rs2NpcModel(npc);
-                        } catch (Exception e) {
-                            log.debug("Error creating Rs2NpcModel: {}", e.getMessage());
-                            return null;
-                        }
-                    })
-                    .filter(Objects::nonNull) // Filter out failed model creations
-                    .filter(npcModel -> {
-                        try {
-                            // Additional safety checks for Rs2NpcModel
-                            return npcModel.getName() != null && 
-                                   npcModel.getLocalLocation() != null;
-                        } catch (Exception e) {
-                            log.debug("Error accessing Rs2NpcModel properties: {}", e.getMessage());
-                            return false;
-                        }
-                    })
-                    .filter(npcModel -> {
-                        try {
-                            return safePredicate.test(npcModel);
-                        } catch (Exception e) {
-                            log.debug("Error in predicate test: {}", e.getMessage());
-                            return false;
-                        }
-                    })
-                    .sorted(Comparator.comparingInt(value -> {
-                        try {
-                            if (value != null && value.getLocalLocation() != null && playerLocation != null) {
-                                return value.getLocalLocation().distanceTo(playerLocation);
+            // Execute all game object access on client thread to prevent race conditions
+            Rs2NpcModel[] npcArray = Microbot.getClientThread().runOnClientThreadOptional(() -> {
+                // Defensive null checks for client and world view
+                if (Microbot.getClient() == null) {
+                    log.warn("Client is null, returning empty NPC stream");
+                    return EMPTY_ARRAY;
+                }
+
+                if (Microbot.getClient().getTopLevelWorldView() == null) {
+                    log.warn("TopLevelWorldView is null, returning empty NPC stream");
+                    return EMPTY_ARRAY;
+                }
+
+                if (Microbot.getClient().getTopLevelWorldView().npcs() == null) {
+                    log.warn("NPCs collection is null, returning empty NPC stream");
+                    return EMPTY_ARRAY;
+                }
+
+                if (Microbot.getClient().getLocalPlayer() == null) {
+                    log.warn("Local player is null, returning empty NPC stream");
+                    return EMPTY_ARRAY;
+                }
+
+                if (Microbot.getClient().getLocalPlayer().getLocalLocation() == null) {
+                    log.warn("Local player location is null, returning empty NPC stream");
+                    return EMPTY_ARRAY;
+                }
+
+                // Make local copies to avoid null issues during stream processing
+                final Stream<? extends NPC> npcStream = Microbot.getClient().getTopLevelWorldView().npcs().stream();
+                final LocalPoint playerLocation = Microbot.getClient().getLocalPlayer().getLocalLocation();
+
+                // Safe predicate wrapper to prevent null issues
+                Predicate<Rs2NpcModel> safePredicate = predicate != null ? predicate : (npc -> true);
+                return npcStream
+                        .filter(Objects::nonNull) // Filter out null NPCs
+                        .map(npc -> {
+                            try {
+                                return new Rs2NpcModel(npc);
+                            } catch (Exception e) {
+                                log.debug("Error creating Rs2NpcModel: {}", e.getMessage());
+                                return null;
                             }
-                            return Integer.MAX_VALUE; // Put problematic NPCs at the end
-                        } catch (Exception e) {
-                            log.debug("Error calculating distance: {}", e.getMessage());
-                            return Integer.MAX_VALUE;
-                        }
-                    }))
-                    .collect(Collectors.toList());
-            
-            return npcList.stream();
-            
+                        })
+                        .filter(Objects::nonNull) // Filter out failed model creations
+                        .filter(npcModel -> {
+                            try {
+                                // Additional safety checks for Rs2NpcModel
+                                return npcModel.getName() != null &&
+                                       npcModel.getLocalLocation() != null;
+                            } catch (Exception e) {
+                                log.debug("Error accessing Rs2NpcModel properties: {}", e.getMessage());
+                                return false;
+                            }
+                        })
+                        .filter(npcModel -> {
+                            try {
+                                return safePredicate.test(npcModel);
+                            } catch (Exception e) {
+                                log.debug("Error in predicate test: {}", e.getMessage());
+                                return false;
+                            }
+                        })
+                        .sorted(Comparator.comparingInt(value -> {
+                            try {
+                                if (value != null && value.getLocalLocation() != null && playerLocation != null) {
+                                    return value.getLocalLocation().distanceTo(playerLocation);
+                                }
+                                return Integer.MAX_VALUE; // Put problematic NPCs at the end
+                            } catch (Exception e) {
+                                log.debug("Error calculating distance: {}", e.getMessage());
+                                return Integer.MAX_VALUE;
+                            }
+                        }))
+                        .toArray(Rs2NpcModel[]::new);
+            }).orElse(EMPTY_ARRAY);
+
+            // Convert array back to stream for API compatibility
+            return Arrays.stream(npcArray);
+
         } catch (Exception e) {
             log.debug("Unexpected error in getNpcs: {}", e.getMessage(), e);
             return Stream.empty();
         }
     }
-
+    
     /**
      * Retrieves a stream of all NPCs in the game world.
      *
@@ -373,10 +379,7 @@ public class Rs2Npc {
      */
     public static Stream<Rs2NpcModel> getAttackableNpcs() {
         return getNpcs(npc -> npc.getCombatLevel() > 0 && !npc.isDead())
-                .filter(npc -> Rs2Player.isInMulti() || !npc.isInteracting())
-                .sorted(Comparator.comparingInt(value ->
-                        value.getLocalLocation().distanceTo(
-                                Microbot.getClient().getLocalPlayer().getLocalLocation())));
+                .filter(npc -> Rs2Player.isInMulti() || !npc.isInteracting());
     }
 
     /**
@@ -397,15 +400,17 @@ public class Rs2Npc {
      * @return A sorted {@link Stream} of {@link Rs2NpcModel} objects that the player can attack.
      */
     public static Stream<Rs2NpcModel> getAttackableNpcs(boolean reachable) {
-        Rs2WorldPoint playerLocation = new Rs2WorldPoint(Microbot.getClient().getLocalPlayer().getWorldLocation());
+        Rs2WorldPoint playerLocation = new Rs2WorldPoint(Rs2Player.getWorldLocation());
 
-        return getNpcs(npc -> npc.getCombatLevel() > 0
+        Stream<Rs2NpcModel> npcs = getNpcs(npc -> npc.getCombatLevel() > 0
                 && !npc.isDead()
-                && (!reachable || playerLocation.distanceToPath(npc.getWorldLocation()) < Integer.MAX_VALUE)
-                && (!npc.isInteracting() || Objects.equals(npc.getInteracting(), Microbot.getClient().getLocalPlayer())))
-                .sorted(Comparator.comparingInt(value ->
-                        value.getLocalLocation().distanceTo(
-                                Microbot.getClient().getLocalPlayer().getLocalLocation())));
+                && (!npc.isInteracting() || Objects.equals(npc.getInteracting(), Microbot.getClient().getLocalPlayer())));
+
+        if (reachable) {
+            npcs = npcs.filter(npc -> playerLocation.distanceToPath(npc.getWorldLocation()) < Integer.MAX_VALUE);
+        }
+
+        return npcs;
     }
 
     /**
@@ -609,6 +614,7 @@ public class Rs2Npc {
      */
     @Deprecated(since = "1.7.2", forRemoval = true)
     public static boolean interact(NPC npc, String action) {
+        if (npc == null) return false;
         return interact(new Rs2NpcModel(npc), action);
     }
 
@@ -638,27 +644,38 @@ public class Rs2Npc {
 
         Microbot.status = action + " " + npc.getName();
         try {
-            if (Microbot.isCantReachTargetDetectionEnabled && Microbot.cantReachTarget) {
-                if (!hasLineOfSight(npc)) {
-                    if (Microbot.cantReachTargetRetries >= Rs2Random.between(3, 5)) {
-						Microbot.pauseAllScripts.compareAndSet(false, true);
-                        Microbot.showMessage("Your bot tried to interact with an NPC for "
-                                + Microbot.cantReachTargetRetries + " times but failed. Please take a look at what is happening.");
-                        return false;
-                    }
-                    final WorldPoint npcWorldPoint = npc.getWorldLocation();
-                    if (npcWorldPoint == null) {
-                        log.error("Error interacting with NPC '{}' for action '{}': WorldPoint is null", npc.getName(), action);
-                        return false;
-                    }
-                    Rs2Walker.walkTo(Rs2Tile.getNearestWalkableTileWithLineOfSight(npcWorldPoint), 0);
-                    Microbot.pauseAllScripts.compareAndSet(true, false);
-                    Microbot.cantReachTargetRetries++;
+            if (CantReachTargetRecovery.shouldStart(
+                    Microbot.isCantReachTargetDetectionEnabled, Microbot.cantReachTarget)) {
+                // The game itself said "I can't reach that!" on the previous interaction — a shut
+                // door or wall sits between us and the target. The walker is the only recovery that
+                // OPENS doors, so walk to the NPC (doors handled en route) and re-click on arrival.
+                // The old branch selected a line-of-sight tile instead, which for an NPC behind a
+                // door picks tiles on the unreachable side — and its LOS "all clear" path cleared
+                // the flag without ever walking, so a through-window NPC clicked forever without
+                // escalating. LOS is deliberately not consulted: a ranged attack through a fence
+                // never prints can't-reach, so every trigger here genuinely needs adjacency.
+                if (CantReachTargetRecovery.retryExhausted(
+                        CantReachTargetRecovery.retries(), Rs2Random.between(3, 5))) {
+                    int retries = CantReachTargetRecovery.giveUp();
+                    Microbot.pauseAllScripts.compareAndSet(false, true);
+                    Microbot.showMessage("Your bot tried to interact with an NPC for "
+                            + retries + " times but failed. Please take a look at what is happening.");
                     return false;
+                }
+                final WorldPoint npcWorldPoint = CantReachTargetRecovery.templateLocation(npc.getWorldLocation());
+                if (npcWorldPoint == null) {
+                    log.error("Error interacting with NPC '{}' for action '{}': WorldPoint is null", npc.getName(), action);
+                    return false;
+                }
+                int attempt = CantReachTargetRecovery.countAttempt();
+                log.info("[Interact] can't-reach recovery: walking to NPC '{}' at {} (attempt {})",
+                        npc.getName(), npcWorldPoint, attempt);
+                if (CantReachTargetRecovery.walkTo(npcWorldPoint, 2)) {
+                    Microbot.pauseAllScripts.compareAndSet(true, false);
+                    CantReachTargetRecovery.reset();
+                    // fall through and click from beside it
                 } else {
-					Microbot.pauseAllScripts.compareAndSet(true, false);
-                    Microbot.cantReachTarget = false;
-                    Microbot.cantReachTargetRetries = 0;
+                    return false;
                 }
             }
 
@@ -707,8 +724,17 @@ public class Rs2Npc {
                 Rs2Camera.turnTo(npc);
             }
 
-            Microbot.doInvoke(new NewMenuEntry(0, 0, menuAction.getId(), npc.getIndex(), -1, npc.getName(), npc, action),
-                    Rs2UiHelper.getActorClickbox(npc));
+            Microbot.doInvoke(new NewMenuEntry()
+                    .param0(0)
+                    .param1(0)
+                    .opcode(menuAction.getId())
+                    .identifier(npc.getIndex())
+                    .itemId(-1)
+                    .target(npc.getName())
+                    .actor(npc)
+                    .option(action)
+                    ,
+                Rs2UiHelper.getActorClickbox(npc));
             return true;
 
         } catch (Exception ex) {
@@ -766,6 +792,7 @@ public class Rs2Npc {
      */
     @Deprecated(since = "1.7.2", forRemoval = true)
     public static boolean interact(NPC npc) {
+        if (npc == null) return false;
         return interact(new Rs2NpcModel(npc), "");
     }
 
@@ -954,6 +981,7 @@ public class Rs2Npc {
      */
     public static boolean pickpocket(Map<NPC, HighlightedNpc> highlightedNpcs) {
         for (NPC npc : highlightedNpcs.keySet()) {
+            if (npc == null) return false;
             return interact(new Rs2NpcModel(npc), "pickpocket");
         }
         return false;
@@ -968,6 +996,7 @@ public class Rs2Npc {
      * @return {@code true} if the pickpocket action was successfully executed, {@code false} otherwise.
      */
     public static boolean pickpocket(NPC npc) {
+        if (npc == null) return false;
         return interact(npc instanceof Rs2NpcModel ? (Rs2NpcModel) npc : new Rs2NpcModel(npc), "pickpocket");
     }
 
@@ -1099,7 +1128,7 @@ public class Rs2Npc {
      */
     @Deprecated(since = "1.7.2", forRemoval = true)
     public static List<Rs2NpcModel> getNpcsAttackingPlayer(Player player) {
-        return getNpcs(x -> x.getInteracting() != null && Objects.equals(x.getInteracting(), player) && x.isDead())
+        return getNpcs(x -> x.getInteracting() != null && Objects.equals(x.getInteracting(), player) && !x.isDead())
                 .collect(Collectors.toList());
     }
 
@@ -1202,13 +1231,16 @@ public class Rs2Npc {
      * @return The nearest {@link Rs2NpcModel} that has the specified action, or {@code null} if none are found.
      */
     public static Rs2NpcModel getNearestNpcWithAction(String action) {
-        Rs2WorldPoint playerLocation = new Rs2WorldPoint(Microbot.getClient().getLocalPlayer().getWorldLocation());
+        Rs2WorldPoint playerLocation = new Rs2WorldPoint(Rs2Player.getWorldLocation());
         boolean isInstance = Microbot.getClient().getTopLevelWorldView().getScene().isInstance();
         return getNpcs()
                 .filter(value -> value.getComposition() != null
                         && value.getComposition().getActions() != null
                         && Arrays.asList(value.getComposition().getActions()).contains(action))
-                .min(Comparator.comparingInt(value -> playerLocation.distanceToPath(isInstance ? Rs2WorldPoint.toLocalInstance(value.getWorldLocation()) : value.getWorldLocation())))
+                .min(Comparator.comparingInt(value -> {
+                    WorldPoint wp = isInstance ? Rs2WorldPoint.toLocalInstance(value.getWorldLocation()) : value.getWorldLocation();
+                    return wp == null ? Integer.MAX_VALUE : Rs2WorldPoint.quickDistance(playerLocation.getWorldPoint(), wp);
+                }))
                 .orElse(null);
     }
 
@@ -1289,17 +1321,22 @@ public class Rs2Npc {
                 Microbot.log("Natural mouse is not enabled, can't hover");
             return false;
         }
-        Point point = Rs2UiHelper.getClickingPoint(Rs2UiHelper.getActorClickbox(actor), true);
-        if (point.getX() == 1 && point.getY() == 1) {
+        Rectangle clickbox = Rs2UiHelper.getActorClickbox(actor);
+        if (Rs2UiHelper.isFallbackRectangle(clickbox)) {
             return false;
         }
+        Point point = Rs2UiHelper.getClickingPoint(clickbox, true);
         Microbot.getNaturalMouse().moveTo(point.getX(), point.getY());
         return true;
     }
 
     // Walks to the nearest NPC location with the given name
     public static boolean walkToNearestMonster(String name, int minClustering, boolean avoidWilderness) {
-        WorldPoint nearestNpcLocation = Rs2NpcManager.getClosestLocation(name,minClustering,avoidWilderness).getClosestToCenter();
+        MonsterLocation nearestLocation = Rs2NpcManager.getClosestLocation(name, minClustering, avoidWilderness);
+        if (nearestLocation == null) {
+            return false;
+        }
+        WorldPoint nearestNpcLocation = nearestLocation.getClosestToCenter();
         if (nearestNpcLocation == null) {
             return false;
         }

@@ -3,7 +3,6 @@ package net.runelite.client.plugins.microbot.util.security;
 import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.keyboard.Rs2Keyboard;
-import net.runelite.client.util.WorldUtil;
 import net.runelite.http.api.worlds.World;
 import net.runelite.http.api.worlds.WorldRegion;
 import net.runelite.http.api.worlds.WorldResult;
@@ -16,17 +15,17 @@ import java.util.stream.Collectors;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleep;
 
+@Deprecated
 public class Login {
 
-    public static ConfigProfile activeProfile = null;
     private static final int MAX_PLAYER_COUNT = 1950;
 
     public Login() {
-        this(Microbot.getClient().getWorld() > 300 ? Microbot.getClient().getWorld() : getRandomWorld(activeProfile.isMember()));
+        this(Microbot.getClient().getWorld() > 300 ? Microbot.getClient().getWorld() : getRandomWorld(LoginManager.getActiveProfile().isMember()));
     }
 
     public Login(int world) {
-        this(activeProfile.getName(), activeProfile.getPassword(), world);
+        this(LoginManager.getActiveProfile().getName(), LoginManager.getActiveProfile().getPassword(), world);
     }
 
     public Login(String username, String password) {
@@ -110,6 +109,10 @@ public class Login {
                     .collect(Collectors.toList());
         }
 
+        if (filteredWorlds.isEmpty()) {
+            return isMembers ? 360 : 383;
+        }
+
         Random random = new Random();
         World world = filteredWorlds.stream()
                 .skip(random.nextInt(filteredWorlds.size()))
@@ -189,18 +192,6 @@ public class Login {
     }
 
     public void setWorld(int worldNumber) {
-        try {
-            net.runelite.http.api.worlds.World world = Microbot.getWorldService().getWorlds().findWorld(worldNumber);
-            final net.runelite.api.World rsWorld = Microbot.getClient().createWorld();
-            rsWorld.setActivity(world.getActivity());
-            rsWorld.setAddress(world.getAddress());
-            rsWorld.setId(world.getId());
-            rsWorld.setPlayerCount(world.getPlayers());
-            rsWorld.setLocation(world.getLocation());
-            rsWorld.setTypes(WorldUtil.toWorldTypes(world.getTypes()));
-            Microbot.getClient().changeWorld(rsWorld);
-        } catch (Exception ex) {
-            System.out.println("Failed to find world");
-        }
+        LoginManager.setWorld(worldNumber);
     }
 }

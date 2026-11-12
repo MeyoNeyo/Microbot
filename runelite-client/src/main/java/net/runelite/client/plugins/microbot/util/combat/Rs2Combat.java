@@ -1,30 +1,34 @@
 package net.runelite.client.plugins.microbot.util.combat;
 
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetInfo;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.globval.enums.InterfaceTab;
-import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.combat.weapons.*;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.magic.Rs2CombatSpells;
 import net.runelite.client.plugins.microbot.util.magic.Rs2Magic;
-import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
+import java.awt.Rectangle;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.Callable;
 
 import static net.runelite.client.plugins.microbot.Microbot.log;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntilTrue;
 
+@Slf4j
 public class Rs2Combat {
+
+    private static final Map<Integer, Weapon> WEAPONS_MAP = WeaponsGenerator.generate();
 
     /**
      * Sets the attack style
@@ -38,7 +42,8 @@ public class Rs2Combat {
 //        if (isSelected(widget.getId() + 1)) {
 //            return true;
 //        }
-        log("Setting attack style to " + Rs2Widget.getWidget(widget.getId() + 3).getText());
+        Widget label = Rs2Widget.getWidget(widget.getId() + 3);
+        log("Setting attack style to " + (label != null ? label.getText() : style.name()));
         Rs2Widget.clickWidget(widget);
         return true;
     }
@@ -55,7 +60,7 @@ public class Rs2Combat {
         if (!Rs2Magic.canCast(combatSpell.getMagicAction())) return false;
         if (Rs2Magic.getCurrentAutoCastSpell() == combatSpell && Microbot.getVarbitValue(Varbits.DEFENSIVE_CASTING_MODE) == (useDefensiveCast ? 1 : 0)) return true;
         
-        Rs2Tab.switchToCombatOptionsTab();
+        Rs2Tab.switchTo(InterfaceTab.COMBAT);
         sleepUntil(() -> Rs2Tab.getCurrentTab() == InterfaceTab.COMBAT);
 
         Widget autoCastWidget = useDefensiveCast
@@ -79,17 +84,21 @@ public class Rs2Combat {
     /**
      * Sets the auto retaliate state
      *
-     * @param state boolean, true for enabled, false for disabled
+     * @param enable boolean, true for enabled, false for disabled
      * @return boolean, whether the action succeeded
      */
-    public static boolean setAutoRetaliate(boolean state) {
-        Widget widget = Microbot.getClient().getWidget(WidgetInfo.COMBAT_AUTO_RETALIATE);
-        if (widget == null) return false;
-        if (state == isSelected(widget.getId() + 2)) return true;
+    public static boolean setAutoRetaliate(boolean enable) {
+        final int expectedVarPlayerValue = enable ? 0 : 1;
+        if (Microbot.getVarbitPlayerValue(VarPlayerID.OPTION_NODEF) == expectedVarPlayerValue) return true;
 
-        Microbot.getMouse().click(widget.getBounds());
-        Global.sleep(600, 1000);
-        return true;
+        Rs2Tab.switchTo(InterfaceTab.COMBAT);
+        if (!sleepUntil(() -> Rs2Tab.getCurrentTab() == InterfaceTab.COMBAT && Rs2Widget.getWidget(InterfaceID.CombatInterface.RETALIATE) != null, 2_000)) {
+            log.warn("Failed to {} auto retaliate could not find widget", enable ? "enable" : "disable");
+            return false;
+        }
+        Rs2Widget.clickWidget(InterfaceID.CombatInterface.RETALIATE);
+
+        return sleepUntil(() -> Microbot.getVarbitPlayerValue(VarPlayerID.OPTION_NODEF) == expectedVarPlayerValue, 2_000);
     }
 
     /**
@@ -100,12 +109,19 @@ public class Rs2Combat {
      * @return boolean, whether the action succeeded
      */
     public static boolean setSpecState(boolean state, int specialAttackEnergyRequired) {
-        int currentSpecEnergy = Microbot.getClient().getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT);
-        if (Rs2Widget.isHidden(10485795)) return false;
+        int currentSpecEnergy = Microbot.getClientThread().runOnClientThreadOptional(
+                () -> Microbot.getClient().getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT)
+        ).orElse(0);
+        Rectangle specBounds = Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            Widget widget = Microbot.getClient().getWidget(10485795);
+            if (widget == null || widget.isHidden()) return null;
+            return widget.getBounds();
+        }).orElse(null);
+        if (specBounds == null) return false;
         if (currentSpecEnergy < specialAttackEnergyRequired) return false;
         if (state == getSpecState()) return true;
 
-        Microbot.getMouse().click(Rs2Widget.getWidget(10485795).getBounds());
+        Microbot.getMouse().click(specBounds);
 
         log("Used special attack");
 
@@ -120,8 +136,7 @@ public class Rs2Combat {
      * @return
      */
     public static int getSpecEnergy() {
-        int currentSpecEnergy = Microbot.getClient().getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT);
-        return currentSpecEnergy;
+        return Microbot.getVarbitPlayerValue(VarPlayerID.SA_ENERGY);
     }
 
     /**
@@ -140,10 +155,11 @@ public class Rs2Combat {
      * @return boolean, whether the spec is enabled
      */
     public static boolean getSpecState() {
-        Widget widget = Microbot.getClient().getWidget(WidgetInfo.MINIMAP_SPEC_ORB.getId() + 4);
-        if (widget == null) throw new RuntimeException("Somehow the spec orb is null!");
-
-        return widget.getSpriteId() == 1608;
+        return Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            Widget widget = Microbot.getClient().getWidget(WidgetInfo.MINIMAP_SPEC_ORB.getId() + 4);
+            if (widget == null) return false;
+            return widget.getSpriteId() == 1608;
+        }).orElse(false);
     }
 
     /**
@@ -156,14 +172,9 @@ public class Rs2Combat {
         return Rs2Widget.getChildWidgetSpriteID(widgetId, 0) == 1150;
     }
 
+    @Deprecated(since = "use setAutoRetaliate")
     public static boolean enableAutoRetialiate() {
-        if (Microbot.getVarbitPlayerValue(172) == 1) {
-            Rs2Tab.switchToCombatOptionsTab();
-            sleepUntil(() -> Rs2Tab.getCurrentTab() == InterfaceTab.COMBAT, 2000);
-            Rs2Widget.clickWidget(38862879);
-        }
-
-        return Microbot.getVarbitPlayerValue(172) == 0;
+        return setAutoRetaliate(true);
     }
 
     public static boolean inCombat() {
@@ -172,12 +183,9 @@ public class Rs2Combat {
         Player player = Microbot.getClient().getLocalPlayer();
         if (player == null) return false;
 
-        Actor interactingActor = Microbot.getClientThread().runOnClientThreadOptional(player::getInteracting).orElse(null);
-        if (interactingActor == null) return false;
-
         return Microbot.getClientThread().runOnClientThreadOptional(() -> {
-                    if (interactingActor.getCombatLevel() < 1) return false;
-
+                    Actor interactingActor = player.getInteracting();
+                    if (interactingActor == null || interactingActor.getCombatLevel() < 1) return false;
                     return player.getAnimation() != -1 || player.isInteracting();
                 })
                 .orElse(false);
@@ -195,7 +203,7 @@ public class Rs2Combat {
      */
     public static int getAttackRange(boolean includeManualCast, boolean includeSpecialAttack) {
         final Rs2ItemModel equippedWeapon = Rs2Equipment.get(EquipmentInventorySlot.WEAPON);
-        final Map<Integer, Weapon> weaponsMap = WeaponsGenerator.generate();
+        final Map<Integer, Weapon> weaponsMap = WEAPONS_MAP;
 
         if (equippedWeapon == null || !weaponsMap.containsKey(equippedWeapon.getId())) {
             return 1;
@@ -231,14 +239,20 @@ public class Rs2Combat {
      * <p>
      * It looks up the weapon-styles enum to map varbit indices to style names.
      *
-     * @return the human-readable attack style name (e.g., "Slash", "Magic")
+     * @return the human-readable attack style name (e.g., "Slash", "Magic"), or {@code null} if it cannot be resolved
      */
     public static String getWeaponAttackStyle() {
-        final int attackStyleVarbit = Microbot.getVarbitPlayerValue(VarPlayer.ATTACK_STYLE);
-        final int weaponTypeVarbit = Microbot.getVarbitValue(Varbits.EQUIPPED_WEAPON_TYPE);
-        int weaponStyleEnum = Microbot.getEnum(EnumID.WEAPON_STYLES).getIntValue(weaponTypeVarbit);
-        int[] weaponStyleStructs = Microbot.getEnum(weaponStyleEnum).getIntVals();
+        final int attackStyleVarbit = Microbot.getVarbitPlayerValue(VarPlayerID.COM_MODE);
+        final int weaponTypeVarbit = Microbot.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY);
+        EnumComposition weaponStyles = Microbot.getEnum(EnumID.WEAPON_STYLES);
+        if (weaponStyles == null) return null;
+        int weaponStyleEnum = weaponStyles.getIntValue(weaponTypeVarbit);
+        if (weaponStyleEnum == -1) return null;
+        EnumComposition weaponStyleComposition = Microbot.getEnum(weaponStyleEnum);
+        if (weaponStyleComposition == null) return null;
+        int[] weaponStyleStructs = weaponStyleComposition.getIntVals();
+        if (weaponStyleStructs == null || attackStyleVarbit < 0 || attackStyleVarbit >= weaponStyleStructs.length) return null;
         StructComposition attackStylesStruct = Microbot.getStructComposition(weaponStyleStructs[attackStyleVarbit]);
-        return attackStylesStruct.getStringValue(ParamID.ATTACK_STYLE_NAME);
+        return attackStylesStruct == null ? null : attackStylesStruct.getStringValue(ParamID.ATTACK_STYLE_NAME);
     }
 }

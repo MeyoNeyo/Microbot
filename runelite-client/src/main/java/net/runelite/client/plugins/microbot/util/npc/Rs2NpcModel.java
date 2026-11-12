@@ -2,17 +2,19 @@ package net.runelite.client.plugins.microbot.util.npc;
 
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import net.runelite.api.HeadIcon;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.NpcOverrides;
+import net.runelite.api.Player;
+import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.IEntity;
 import net.runelite.client.plugins.microbot.util.ActorModel;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
-import java.util.Objects;
-import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 @Getter
@@ -34,7 +36,8 @@ public class Rs2NpcModel extends ActorModel implements NPC
 		return runeliteNpc.getId();
 	}
 
-	@Override
+
+    @Override
 	public int getIndex()
 	{
 		return runeliteNpc.getIndex();
@@ -87,8 +90,13 @@ public class Rs2NpcModel extends ActorModel implements NPC
 	 */
 	public boolean isWithinDistanceFromPlayer(int maxDistance) {
 		return Microbot.getClientThread().runOnClientThreadOptional(() -> {
-			return this.getLocalLocation().distanceTo(
-					Microbot.getClient().getLocalPlayer().getLocalLocation()) <= maxDistance;
+			Player localPlayer = Microbot.getClient().getLocalPlayer();
+			LocalPoint playerLocation = localPlayer == null ? null : localPlayer.getLocalLocation();
+			LocalPoint npcLocation = this.getLocalLocation();
+			if (playerLocation == null || npcLocation == null) {
+				return false;
+			}
+			return npcLocation.distanceTo(playerLocation) <= maxDistance;
 		}).orElse(false);
 	}
 
@@ -100,8 +108,13 @@ public class Rs2NpcModel extends ActorModel implements NPC
 	 */
 	public int getDistanceFromPlayer() {
 		return Microbot.getClientThread().runOnClientThreadOptional(() -> {
-			return this.getLocalLocation().distanceTo(
-					Microbot.getClient().getLocalPlayer().getLocalLocation());
+			Player localPlayer = Microbot.getClient().getLocalPlayer();
+			LocalPoint playerLocation = localPlayer == null ? null : localPlayer.getLocalLocation();
+			LocalPoint npcLocation = this.getLocalLocation();
+			if (playerLocation == null || npcLocation == null) {
+				return Integer.MAX_VALUE;
+			}
+			return npcLocation.distanceTo(playerLocation);
 		}).orElse(Integer.MAX_VALUE);
 	}
 
@@ -163,5 +176,32 @@ public class Rs2NpcModel extends ActorModel implements NPC
 			return exact ? Arrays.stream(names).anyMatch(name::equalsIgnoreCase) :
 					Arrays.stream(names).anyMatch(s -> name.contains(s.toLowerCase()));
 		};
+	}
+
+	/**
+	 * Gets the overhead prayer icon of the NPC, if any.
+	 * @return
+	 */
+	public HeadIcon getHeadIcon() {
+		if (runeliteNpc == null) {
+			return null;
+		}
+
+		if (runeliteNpc.getOverheadSpriteIds() == null) {
+			Microbot.log("Failed to find the correct overhead prayer.");
+			return null;
+		}
+
+		for (int i = 0; i < runeliteNpc.getOverheadSpriteIds().length; i++) {
+			int overheadSpriteId = runeliteNpc.getOverheadSpriteIds()[i];
+
+			if (overheadSpriteId == -1) continue;
+
+			return HeadIcon.values()[overheadSpriteId];
+		}
+
+		Microbot.log("Found overheadSpriteIds: " + Arrays.toString(runeliteNpc.getOverheadSpriteIds()) + " but failed to find valid overhead prayer.");
+
+		return null;
 	}
 }

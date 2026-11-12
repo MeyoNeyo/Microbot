@@ -32,7 +32,6 @@ import com.google.inject.Provides;
 import com.google.inject.binder.ConstantBindingBuilder;
 import com.google.inject.name.Names;
 import com.google.inject.util.Providers;
-import java.applet.Applet;
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
@@ -75,6 +74,7 @@ public class RuneLiteModule extends AbstractModule
 	private final boolean disableWalkerUpdate;
 	private final File sessionfile;
 	private final String profile;
+	private final String character;
 	private final boolean insecureWriteCredentials;
 	private final boolean noupdate;
 
@@ -124,6 +124,7 @@ public class RuneLiteModule extends AbstractModule
 		bindConstant().annotatedWith(Names.named("disableWalkerUpdate")).to(disableWalkerUpdate);
 		bind(File.class).annotatedWith(Names.named("sessionfile")).toInstance(sessionfile);
 		bind(String.class).annotatedWith(Names.named("profile")).toProvider(Providers.of(profile));
+		bind(String.class).annotatedWith(Names.named("character")).toProvider(Providers.of(character));
 		bindConstant().annotatedWith(Names.named("insecureWriteCredentials")).to(insecureWriteCredentials);
 		bindConstant().annotatedWith(Names.named("noupdate")).to(noupdate);
 		bind(File.class).annotatedWith(Names.named("runeLiteDir")).toInstance(RuneLite.RUNELITE_DIR);
@@ -150,13 +151,6 @@ public class RuneLiteModule extends AbstractModule
 				.to(DeferredEventBus.class);
 
 		requestStaticInjection(Microbot.class);
-	}
-
-	@Provides
-	@Singleton
-	Applet provideApplet(Client client)
-	{
-		return (Applet) client;
 	}
 
 	@Provides

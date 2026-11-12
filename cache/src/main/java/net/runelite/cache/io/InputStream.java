@@ -26,6 +26,8 @@ package net.runelite.cache.io;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
 
 public class InputStream extends java.io.InputStream
 {
@@ -56,11 +58,6 @@ public class InputStream extends java.io.InputStream
 	public String toString()
 	{
 		return "InputStream{" + "buffer=" + buffer + '}';
-	}
-
-	public int read24BitInt()
-	{
-		return (this.readUnsignedByte() << 16) + (this.readUnsignedByte() << 8) + this.readUnsignedByte();
 	}
 
 	public void skip(int length)
@@ -118,6 +115,22 @@ public class InputStream extends java.io.InputStream
 	public short readShort()
 	{
 		return buffer.getShort();
+	}
+
+	public int readUnsigned24BitInt()
+	{
+		return (this.readUnsignedByte() << 16) + (this.readUnsignedByte() << 8) + this.readUnsignedByte();
+	}
+
+	public int readSigned24BitInt()
+	{
+		int i = readUnsigned24BitInt();
+		if (i > 8388607)
+		{
+			i -= 16777216;
+		}
+
+		return i;
 	}
 
 	public int readInt()
@@ -261,6 +274,35 @@ public class InputStream extends java.io.InputStream
 			bits += 7;
 		} while (read > 127);
 		return value;
+	}
+
+	public Map<Integer, Object> readParams()
+	{
+		var out = new HashMap<Integer, Object>();
+		int size = this.readUnsignedByte();
+
+		for (int i = 0; i < size; ++i)
+		{
+			int var4 = this.readUnsignedByte();
+			int paramID = this.readUnsigned24BitInt();
+			Object value;
+			if (var4 == 1)
+			{
+				value = this.readString();
+			}
+			else if (var4 == 2)
+			{
+				value = this.readLong();
+			}
+			else
+			{
+				value = this.readInt();
+			}
+
+			out.put(paramID, value);
+		}
+
+		return out;
 	}
 
 	public byte[] getRemaining()

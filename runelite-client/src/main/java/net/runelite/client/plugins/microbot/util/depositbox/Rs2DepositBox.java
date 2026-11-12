@@ -1,16 +1,13 @@
 package net.runelite.client.plugins.microbot.util.depositbox;
 
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.GameObject;
 import net.runelite.api.MenuAction;
-import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
-import net.runelite.client.plugins.microbot.shortestpath.ShortestPathPlugin;
-import net.runelite.client.plugins.microbot.shortestpath.pathfinder.Pathfinder;
-import net.runelite.client.plugins.microbot.util.gameobject.Rs2BankID;
-import net.runelite.client.plugins.microbot.util.gameobject.Rs2GameObject;
+import net.runelite.client.plugins.microbot.api.tileobject.Rs2BankID;
+import net.runelite.client.plugins.microbot.api.tileobject.Rs2BankObjects;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.keyboard.Rs2Keyboard;
@@ -18,6 +15,9 @@ import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
+import net.runelite.client.plugins.microbot.util.walker.Rs2PathApi;
+import net.runelite.client.plugins.microbot.util.walker.Rs2RouteRequest;
+import net.runelite.client.plugins.microbot.util.walker.Rs2RouteResult;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
@@ -33,7 +33,7 @@ import static net.runelite.client.plugins.microbot.util.Global.*;
 public class Rs2DepositBox {
 
     private static final int DEPOSITBOX_PARENT_WIDGET_ID = 192;
-    private static final int DEPOSITBOX_INVENTORY_ITEM_CONTAINER_COMPONENT_ID = 12582935;
+    private static final int DEPOSITBOX_INVENTORY_ITEM_CONTAINER_COMPONENT_ID = 12582936;
 
     /**
      * Checks if the deposit box interface is open.
@@ -71,8 +71,9 @@ public class Rs2DepositBox {
      * @return true if the deposit box interface was successfully closed, false otherwise.
      */
     public static boolean closeDepositBox() {
-        if (!isOpen()) return false;
-        Widget closeDepositBox = Rs2Widget.findWidget("Close", List.of(getDepositBoxWidget()), false);
+        Widget depositBoxWidget = getDepositBoxWidget();
+        if (depositBoxWidget == null) return false;
+        Widget closeDepositBox = Rs2Widget.findWidget("Close", List.of(depositBoxWidget), false);
         if (closeDepositBox == null) return false;
         Rs2Widget.clickWidget(closeDepositBox);
         return sleepUntil(() -> !isOpen());
@@ -90,10 +91,10 @@ public class Rs2DepositBox {
                 Microbot.getMouse().click();
             // Assuming interaction logic with a nearby deposit box
             if (isOpen()) return true;
-            GameObject depositBox = Rs2GameObject.findDepositBox();
+            Rs2TileObjectModel depositBox = Rs2BankObjects.findDepositBox();
             boolean action = false;
             if (depositBox != null) {
-                action = Rs2GameObject.interact(depositBox, "Deposit");
+                action = depositBox.click(Rs2BankObjects.actionFor(depositBox, "Deposit"));
             }
             if (action) {
                 sleepUntil(Rs2DepositBox::isOpen, 2500);
@@ -111,8 +112,9 @@ public class Rs2DepositBox {
     public static void depositAll() {
         Microbot.status = "Depositing all items";
         if (Rs2Inventory.isEmpty()) return;
-        if (!isOpen()) return;
-        Widget depositAllWidget = Rs2Widget.findWidget("Deposit Inventory", List.of(getDepositBoxWidget()), false);
+        Widget depositBoxWidget = getDepositBoxWidget();
+        if (depositBoxWidget == null) return;
+        Widget depositAllWidget = Rs2Widget.findWidget("Deposit Inventory", List.of(depositBoxWidget), false);
         if (depositAllWidget == null) return;
 
         Rs2Widget.clickWidget(depositAllWidget);
@@ -132,6 +134,7 @@ public class Rs2DepositBox {
         for (Rs2ItemModel item : items) {
             if (item == null) continue;
             invokeMenu(6, item);
+            sleepUntil(() -> !Rs2Inventory.hasItem(item.getId()), 2500);
             result = true;
         }
         return result;
@@ -144,7 +147,8 @@ public class Rs2DepositBox {
      * @return {@code true} if at least one item was deposited, {@code false} otherwise
      */
     public static boolean depositAllExcept(Integer... ids) {
-        return depositAll(x -> Arrays.stream(ids).noneMatch(id -> id == x.getId()));
+        Set<Integer> idSet = new HashSet<>(Arrays.asList(ids));
+        return depositAll(x -> !idSet.contains(x.getId()));
     }
 
 
@@ -155,7 +159,8 @@ public class Rs2DepositBox {
      * @return {@code true} if at least one item was deposited, {@code false} otherwise
      */
     public static boolean depositAllExcept(String... names) {
-        return depositAll(x -> Arrays.stream(names).noneMatch(name -> x.getName().equalsIgnoreCase(name)));
+        Set<String> nameSet = Arrays.stream(names).map(String::toLowerCase).collect(Collectors.toSet());
+        return depositAll(x -> !nameSet.contains(x.getName().toLowerCase()));
     }
 
     /**
@@ -211,7 +216,8 @@ public class Rs2DepositBox {
      * @return {@code true} if any items were deposited, {@code false} otherwise
      */
     public static boolean depositAll(Integer... ids) {
-        return depositAll(x -> Arrays.stream(ids).anyMatch(id -> id == x.getId()));
+        Set<Integer> idSet = new HashSet<>(Arrays.asList(ids));
+        return depositAll(x -> idSet.contains(x.getId()));
     }
 
 
@@ -222,7 +228,8 @@ public class Rs2DepositBox {
      * @return {@code true} if any items were deposited, {@code false} otherwise
      */
     public static boolean depositAll(String... names) {
-        return depositAll(x -> Arrays.stream(names).anyMatch(name -> x.getName().equalsIgnoreCase(name)));
+        Set<String> nameSet = Arrays.stream(names).map(String::toLowerCase).collect(Collectors.toSet());
+        return depositAll(x -> nameSet.contains(x.getName().toLowerCase()));
     }
 
     /**
@@ -327,8 +334,9 @@ public class Rs2DepositBox {
      * Deposits all equipment into the deposit box.
      */
     public static void depositEquipment() {
-        if (!isOpen()) return;
-        Widget depositWornItems = Rs2Widget.findWidget("Deposit worn items", List.of(getDepositBoxWidget()), false);
+        Widget depositBoxWidget = getDepositBoxWidget();
+        if (depositBoxWidget == null) return;
+        Widget depositWornItems = Rs2Widget.findWidget("Deposit worn items", List.of(depositBoxWidget), false);
         if (depositWornItems == null) return;
 
         Rs2Widget.clickWidget(depositWornItems);
@@ -360,7 +368,15 @@ public class Rs2DepositBox {
         
         Rectangle itemBoundingBox = itemBounds(item);
         
-        Microbot.doInvoke(new NewMenuEntry(item.getSlot(), DEPOSITBOX_INVENTORY_ITEM_CONTAINER_COMPONENT_ID, action.getId(), identifier, item.getId(), option),  (itemBoundingBox == null) ? new Rectangle(1, 1) : itemBoundingBox);
+        Microbot.doInvoke(new NewMenuEntry()
+                .param0(item.getSlot())
+                .param1(DEPOSITBOX_INVENTORY_ITEM_CONTAINER_COMPONENT_ID)
+                .opcode(action.getId())
+                .identifier(identifier)
+                .itemId(item.getId())
+                .option(option)
+                ,
+                (itemBoundingBox == null) ? new Rectangle(1, 1) : itemBoundingBox);
     }
 
     /**
@@ -408,7 +424,7 @@ public class Rs2DepositBox {
      * @return the nearest {@link DepositBoxLocation}, or {@code null} if no accessible deposit box was found
      */
     public static DepositBoxLocation getNearestDepositBox() {
-        return getNearestDepositBox(Microbot.getClient().getLocalPlayer().getWorldLocation());
+        return getNearestDepositBox(Rs2Player.getWorldLocation());
     }
 
     /**
@@ -438,29 +454,68 @@ public class Rs2DepositBox {
      * @return the nearest {@link DepositBoxLocation}, or {@code null} if no accessible deposit box could be reached
      */
     public static DepositBoxLocation getNearestDepositBox(WorldPoint worldPoint, int maxObjectSearchRadius) {
-        Microbot.log("Finding nearest deposit box...");
+        return getNearestDepositBox(worldPoint, maxObjectSearchRadius, false);
+    }
+
+    private static volatile WorldPoint lastWalkBackFallbackLocation;
+
+    private static DepositBoxLocation getNearestDepositBoxForWalkBack() {
+        WorldPoint playerLocation = Rs2Player.getWorldLocation();
+        if (playerLocation == null) return null;
+        DepositBoxLocation walkable = getNearestDepositBox(playerLocation, 15, true);
+        if (walkable != null) {
+            lastWalkBackFallbackLocation = null;
+            return walkable;
+        }
+        if (!playerLocation.equals(lastWalkBackFallbackLocation)) {
+            lastWalkBackFallbackLocation = playerLocation;
+            Microbot.log("No deposit box within walking distance, choosing one you can reach with teleports.");
+        }
+        return getNearestDepositBox(playerLocation);
+    }
+
+    private static void logDepositBoxSearchFailure(String message, boolean ignoreTeleports) {
+        if (ignoreTeleports) {
+            log.debug(message);
+        } else {
+            Microbot.log(message);
+        }
+    }
+
+    private static String foundDepositBoxMessage(DepositBoxLocation depositBox, String method, boolean ignoreTeleports) {
+        return ignoreTeleports
+                ? "Using deposit box at " + depositBox + " (closest on foot, so the walk back stays short)"
+                : "Found nearest deposit box (" + method + "): " + depositBox;
+    }
+
+    private static DepositBoxLocation getNearestDepositBox(WorldPoint worldPoint, int maxObjectSearchRadius, boolean ignoreTeleports) {
+        if (!ignoreTeleports) {
+            Microbot.log("Finding nearest deposit box...");
+        }
 
         Set<DepositBoxLocation> accessibleDepositBoxes = Arrays.stream(DepositBoxLocation.values())
                 .filter(DepositBoxLocation::hasRequirements)
                 .collect(Collectors.toSet());
 
         if (accessibleDepositBoxes.isEmpty()) {
-            Microbot.log("No accessible deposit boxes found");
+            logDepositBoxSearchFailure("No accessible deposit boxes found", ignoreTeleports);
             return null;
         }
 
-        if (Objects.equals(Microbot.getClient().getLocalPlayer().getWorldLocation(), worldPoint)) {
-            List<TileObject> bankObjs = List.of(Rs2GameObject.findDepositBox(maxObjectSearchRadius));
+        if (Objects.equals(Rs2Player.getWorldLocation(), worldPoint)) {
+            Rs2TileObjectModel depositBoxObj = Rs2BankObjects.findDepositBox(maxObjectSearchRadius);
+            WorldPoint depositBoxLocation = depositBoxObj != null ? depositBoxObj.getRuneLiteWorldLocation() : null;
+            List<WorldPoint> bankObjs = depositBoxLocation != null ? List.of(depositBoxLocation) : List.of();
 
             Optional<DepositBoxLocation> byObject = bankObjs.stream()
                     .map(obj -> {
                         DepositBoxLocation closest = accessibleDepositBoxes.stream()
-                                .min(Comparator.comparingInt(b -> obj.getWorldLocation().distanceTo(b.getWorldPoint())))
+                                .min(Comparator.comparingInt(b -> obj.distanceTo(b.getWorldPoint())))
                                 .orElse(null);
 
                         int dist = closest == null
                                 ? Integer.MAX_VALUE
-                                : obj.getWorldLocation().distanceTo(closest.getWorldPoint());
+                                : obj.distanceTo(closest.getWorldPoint());
 
                         return new AbstractMap.SimpleEntry<>(closest, dist);
                     })
@@ -469,7 +524,7 @@ public class Rs2DepositBox {
                     .map(Map.Entry::getKey);
 
             if (byObject.isPresent()) {
-                Microbot.log("Found nearest deposit box (object): " + byObject.get());
+                Microbot.log(foundDepositBoxMessage(byObject.get(), "object", ignoreTeleports));
                 return byObject.get();
             }
         }
@@ -478,16 +533,14 @@ public class Rs2DepositBox {
                 .map(DepositBoxLocation::getWorldPoint)
                 .collect(Collectors.toSet());
 
-        if (ShortestPathPlugin.getPathfinderConfig().getTransports().isEmpty()) {
-            ShortestPathPlugin.getPathfinderConfig().refresh();
+        Rs2RouteRequest request = Rs2RouteRequest.toAny(worldPoint, targets);
+        if (ignoreTeleports) {
+            request = request.withoutTeleports();
         }
-
-        Pathfinder pf = new Pathfinder(ShortestPathPlugin.getPathfinderConfig(), worldPoint, targets);
-        pf.run();
-
-        List<WorldPoint> path = pf.getPath();
+        Rs2RouteResult route = Rs2PathApi.plan(request);
+        List<WorldPoint> path = route.getPath();
         if (path.isEmpty()) {
-            Microbot.log("Unable to find path to any deposit box");
+            logDepositBoxSearchFailure("Unable to find path to any deposit box", ignoreTeleports);
             return null;
         }
 
@@ -497,11 +550,11 @@ public class Rs2DepositBox {
                 .findFirst();
 
         if (byPath.isPresent()) {
-            Microbot.log("Found nearest deposit box (shortest path): " + byPath.get());
+            Microbot.log(foundDepositBoxMessage(byPath.get(), "shortest path", ignoreTeleports));
             return byPath.get();
         }
 
-        Microbot.log("Nearest deposit box point " + nearestTile + " did not match any DepositBoxLocation");
+        logDepositBoxSearchFailure("Nearest deposit box point " + nearestTile + " did not match any DepositBoxLocation", ignoreTeleports);
         return null;
     }
 
@@ -516,7 +569,7 @@ public class Rs2DepositBox {
         Rs2Player.toggleRunEnergy(true);
         Microbot.status = "Walking to nearest deposit box " + depositBoxLocation.name();
         Rs2Walker.walkTo(depositBoxLocation.getWorldPoint(), 4);
-        return depositBoxLocation.getWorldPoint().distanceTo2D(Microbot.getClient().getLocalPlayer().getWorldLocation()) <= 4;
+        return depositBoxLocation.getWorldPoint().distanceTo2D(Rs2Player.getWorldLocation()) <= 4;
     }
     
     /**
@@ -547,7 +600,7 @@ public class Rs2DepositBox {
         if (isOpen()) return true;
         Rs2Player.toggleRunEnergy(true);
         Microbot.status = "Walking to nearest deposit box " + depositBoxLocation.name();
-        boolean result = depositBoxLocation.getWorldPoint().distanceTo(Microbot.getClient().getLocalPlayer().getWorldLocation()) <= 8;
+        boolean result = depositBoxLocation.getWorldPoint().distanceTo(Rs2Player.getWorldLocation()) <= 8;
         if (result) {
             return openDepositBox();
         } else {
@@ -593,7 +646,7 @@ public class Rs2DepositBox {
      */
     public static boolean bankItemsAndWalkBackToOriginalPosition(List<String> itemNames, boolean exactItemNames, WorldPoint initialPlayerLocation, int emptySlotCount, int distance) {
         if (Rs2Inventory.getEmptySlots() <= emptySlotCount) {
-            boolean isDepositBoxOpen = Rs2DepositBox.walkToAndUseDepositBox();
+            boolean isDepositBoxOpen = Rs2DepositBox.walkToAndUseDepositBox(getNearestDepositBoxForWalkBack());
             if (isDepositBoxOpen) {
                 depositAll(itemNames, exactItemNames);
             }

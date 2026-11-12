@@ -24,743 +24,792 @@
  */
 package net.runelite.client.plugins.microbot.externalplugins;
 
-import com.google.common.annotations.VisibleForTesting;
-import com.google.common.graph.Graph;
-import com.google.common.graph.GraphBuilder;
-import com.google.common.graph.Graphs;
-import com.google.common.graph.MutableGraph;
+import com.google.common.base.Strings;
 import com.google.common.io.Files;
-import com.google.gson.Gson;
-import com.google.gson.JsonSyntaxException;
-import com.google.gson.reflect.TypeToken;
-import com.google.inject.Binder;
-import com.google.inject.CreationException;
-import com.google.inject.Injector;
-import com.google.inject.Module;
-import java.util.concurrent.TimeUnit;
-import lombok.Getter;
+import com.google.common.reflect.ClassPath;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.RuneLite;
 import net.runelite.client.RuneLiteProperties;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ClientShutdown;
 import net.runelite.client.events.ExternalPluginsChanged;
-import net.runelite.client.plugins.*;
-import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginInstantiationException;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.microbot.MicrobotApi;
+import net.runelite.client.plugins.microbot.recovery.StartupRecovery;
+import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
 import net.runelite.client.ui.SplashScreen;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
+import javax.annotation.Nullable;
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.inject.Singleton;
-import javax.swing.*;
+import javax.swing.SwingUtilities;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.*;
+import java.io.InputStream;
+import java.net.Proxy;
+import java.net.ProxySelector;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Singleton
-public class MicrobotPluginManager
-{
+public class MicrobotPluginManager {
     private static final File PLUGIN_DIR = new File(RuneLite.RUNELITE_DIR, "microbot-plugins");
-    private static final File PLUGIN_LIST = new File(PLUGIN_DIR, "plugins.json");
+    private static final String INSTALLED_VERSION_GROUP = "microbotPluginVersions";
+    private static final String INSTALLED_VERSION_KEY_PREFIX = "plugin.";
 
     private final OkHttpClient okHttpClient;
     private final MicrobotPluginClient microbotPluginClient;
     private final EventBus eventBus;
-    private final ScheduledExecutorService executor;
     private final PluginManager pluginManager;
-    private final Gson gson;
+    private final ConfigManager configManager;
+    private final MicrobotApi microbotApi;
+
+    private final LivePluginManager livePlugins;
+    private final ExecutorService downloads = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "microbot-plugin-downloads");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    @Inject
+    @Named("safeMode")
+    private boolean safeMode;
 
     private final Map<String, MicrobotPluginManifest> manifestMap = new ConcurrentHashMap<>();
+    private final Map<String, String> blockedPlugins = new ConcurrentHashMap<>();
+    private final Map<String, String> notifiedBlockedPlugins = new HashMap<>();
 
-	public Map<String, MicrobotPluginManifest> getManifestMap() {
-		return Collections.unmodifiableMap(manifestMap);
-	}
+    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
+    private volatile boolean localPluginsLoaded;
+    private static final String PLUGIN_PACKAGE = "net.runelite.client.plugins.microbot";
 
-	private void loadManifest()
-	{
-		try
-		{
-			List<MicrobotPluginManifest> manifests = microbotPluginClient.downloadManifest();
-			Map<String, MicrobotPluginManifest> next = new HashMap<>(manifests.size());
-			for (MicrobotPluginManifest m : manifests)
-			{
-				next.put(m.getInternalName(), m);
-			}
-			boolean changed = !next.keySet().equals(manifestMap.keySet())
-				|| next.entrySet().stream().anyMatch(e -> {
-				MicrobotPluginManifest cur = manifestMap.get(e.getKey());
-				return cur == null || !Objects.equals(cur.getSha256(), e.getValue().getSha256());
-			});
-			if (changed)
-			{
-				manifestMap.clear();
-				manifestMap.putAll(next);
-				log.info("Loaded {} plugin manifests.", manifestMap.size());
-				eventBus.post(new ExternalPluginsChanged());
-			}
-			else
-			{
-				log.debug("Plugin manifests unchanged ({} entries), skipping event.", manifestMap.size());
-			}
-		}
-		catch (Exception e)
-		{
-			log.error("Failed to fetch plugin manifests", e);
-		}
-	}
-
-	@Inject
-	private MicrobotPluginManager(
-		OkHttpClient okHttpClient,
-		MicrobotPluginClient microbotPluginClient,
-		EventBus eventBus,
-		ScheduledExecutorService executor,
-		PluginManager pluginManager,
-		Gson gson)
-	{
-		this.okHttpClient = okHttpClient;
-		this.microbotPluginClient = microbotPluginClient;
-		this.eventBus = eventBus;
-		this.executor = executor;
-		this.pluginManager = pluginManager;
-		this.gson = gson;
-
-		PLUGIN_DIR.mkdirs();
-
-		if (!PLUGIN_LIST.exists())
-		{
-			try
-			{
-				PLUGIN_LIST.createNewFile();
-				Files.asCharSink(PLUGIN_LIST, StandardCharsets.UTF_8).write("[]");
-			}
-			catch (IOException e)
-			{
-				log.error("Unable to create Microbot plugin list", e);
-			}
-		}
-
-		loadManifest();
-		executor.scheduleWithFixedDelay(this::loadManifest, 10, 10, TimeUnit.MINUTES);
-	}
-
-	public List<String> getInstalledPlugins()
-	{
-		List<String> plugins = new ArrayList<>();
-		try (FileReader reader = new FileReader(PLUGIN_LIST))
-		{
-			plugins = gson.fromJson(reader, new TypeToken<List<String>>() {}.getType());
-			if (plugins == null)
-			{
-				plugins = new ArrayList<>();
-			}
-		}
-		catch (IOException | JsonSyntaxException e)
-		{
-			log.error("Error reading Microbot plugin list", e);
-			// Auto-heal corrupt file to reduce repeated failures
-			try
-			{
-				Files.asCharSink(PLUGIN_LIST, StandardCharsets.UTF_8).write("[]");
-			}
-			catch (IOException ioEx)
-			{
-				log.warn("Failed to auto-heal plugins.json", ioEx);
-			}
-		}
-		return plugins;
-	}
-
-    public void saveInstalledPlugins(List<String> plugins)
-    {
-        try
-        {
-            Files.asCharSink(PLUGIN_LIST, StandardCharsets.UTF_8).write(gson.toJson(plugins));
-        }
-        catch (IOException e)
-        {
-            log.error("Error writing Microbot plugin list", e);
-        }
-    }
-
-    private File getPluginJarFile(String internalName)
-    {
-        return new File(PLUGIN_DIR, internalName + ".jar");
-    }
-
-	public void install(MicrobotPluginManifest manifest)
-	{
-		executor.execute(() -> {
-			// Check if plugin is disabled
-			if (manifest.isDisable())
-			{
-				log.error("Plugin {} is disabled and cannot be installed.", manifest.getInternalName());
-				return;
-			}
-
-			// Check version compatibility before installing
-			if (!isClientVersionCompatible(manifest.getMinClientVersion()))
-			{
-				log.error("Plugin {} requires client version {} or higher, but current version is {}. Installation aborted.",
-					manifest.getInternalName(), manifest.getMinClientVersion(), RuneLiteProperties.getMicrobotVersion());
-				return;
-			}
-
-			try
-			{
-				HttpUrl url = microbotPluginClient.getJarURL(manifest);
-				if (url == null)
-				{
-
-					log.error("Invalid URL for plugin: {}", manifest.getInternalName());
-					return;
-				}
-
-				Request request = new Request.Builder()
-					.url(url)
-					.build();
-
-				try (Response response = okHttpClient.newCall(request).execute())
-				{
-					if (!response.isSuccessful())
-					{
-						log.error("Error downloading plugin: {}, code: {}", manifest.getInternalName(), response.code());
-						return;
-					}
-
-					byte[] jarData = response.body().bytes();
-
-					// Verify the SHA-256 hash
-					if (!verifyHash(jarData, manifest.getSha256()))
-					{
-						log.error("Plugin hash verification failed for: {}", manifest.getInternalName());
-						return;
-					}
-
-					manifestMap.put(manifest.getInternalName(), manifest);
-					// Save the jar file
-					File pluginFile = getPluginJarFile(manifest.getInternalName());
-					Files.write(jarData, pluginFile);
-					List<String> plugins = getInstalledPlugins();
-					if (!plugins.contains(manifest.getInternalName()))
-					{
-						plugins.add(manifest.getInternalName());
-						saveInstalledPlugins(plugins);
-					}
-					loadSideLoadPlugin(manifest.getInternalName());
-				}
-			}
-			catch (IOException e)
-			{
-				log.error("Error installing plugin: {}", manifest.getInternalName(), e);
-			}
-		});
-	}
-
-    public void remove(String internalName)
-    {
-        executor.execute(() -> {
-            List<Plugin> pluginsToRemove = pluginManager.getPlugins().stream()
-                    .filter(plugin -> {
-                        PluginDescriptor descriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
-                        if (descriptor == null) {
-                            return false;
-                        }
-
-                        boolean isExternal = descriptor.isExternal();
-                        String className = plugin.getClass().getSimpleName();
-                        String descriptorName = descriptor.name();
-
-                        boolean nameMatches = className.equals(internalName) ||
-                                            descriptorName.equals(internalName) ||
-                                            className.toLowerCase().equals(internalName.toLowerCase()) ||
-                                            descriptorName.toLowerCase().equals(internalName.toLowerCase());
-
-                        return isExternal && nameMatches;
-                    })
-                    .collect(Collectors.toList());
-
-            for (Plugin plugin : pluginsToRemove) {
-                if (pluginManager.isPluginEnabled(plugin)) {
-                    try {
-                        pluginManager.setPluginEnabled(plugin, false);
-
-                        if (pluginManager.isPluginActive(plugin)) {
-                            SwingUtilities.invokeLater(() -> {
-                                try {
-                                    pluginManager.stopPlugin(plugin);
-                                } catch (PluginInstantiationException e) {
-                                    log.warn("Error stopping plugin {}: {}", plugin.getClass().getSimpleName(), e.getMessage());
-                                }
-                            });
-                        }
-                    } catch (Exception e) {
-                        log.warn("Error stopping plugin {}: {}", plugin.getClass().getSimpleName(), e.getMessage());
-                    }
-                }
-
-                pluginManager.remove(plugin);
+    @Inject
+    MicrobotPluginManager(
+            OkHttpClient okHttpClient,
+            MicrobotPluginClient microbotPluginClient,
+            EventBus eventBus,
+            PluginManager pluginManager,
+            ConfigManager configManager,
+            MicrobotApi microbotApi,
+            LivePluginManager livePlugins
+    ) {
+        this.okHttpClient = okHttpClient;
+        this.microbotPluginClient = microbotPluginClient;
+        this.eventBus = eventBus;
+        this.pluginManager = pluginManager;
+        this.configManager = configManager;
+        this.microbotApi = microbotApi;
+        this.livePlugins = livePlugins;
+        livePlugins.setLoadPolicy(new LivePluginManager.LoadPolicy() {
+            @Override
+            public String blockReason(String internalName, PluginDescriptor descriptor) {
+                return getLoadBlockReason(internalName, descriptor);
             }
 
-            File pluginFile = getPluginJarFile(internalName);
-            if (pluginFile.exists()) {
-                pluginFile.delete();
+            @Override
+            public void blocked(String internalName, String version, String phase, String reason) {
+                blockedPlugins.put(internalName, reason);
+                StartupRecovery.pluginFailed(internalName, version, phase, reason);
             }
 
-            List<String> plugins = getInstalledPlugins();
-            if (plugins.contains(internalName))
-            {
-                plugins.remove(internalName);
-                saveInstalledPlugins(plugins);
+            @Override
+            public void loaded(String internalName) {
+                blockedPlugins.remove(internalName);
             }
-
-            eventBus.post(new ExternalPluginsChanged());
         });
     }
 
-    private boolean verifyHash(byte[] jarData, String expectedHash)
-    {
-        if ((expectedHash == null || expectedHash.isEmpty()) || (jarData == null || jarData.length == 0))
-        {
-            throw new IllegalArgumentException("Hash or jar data is null/empty");
-        }
-
-        String computedHash = calculateSHA256Hash(jarData);
-        return computedHash.equals(expectedHash);
+    /**
+     * Initializes the MicrobotPluginManager
+     */
+    public void init() {
+        loadManifest();
     }
 
     /**
-     * Calculate SHA-256 hash for byte array data and return as hex string
+     * Loads the plugin manifest list from the remote server and updates the local manifest map.
+     * If the manifest has changed, posts an ExternalPluginsChanged event.
      */
-    private String calculateSHA256Hash(byte[] data)
-    {
-        try
-        {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+    private void loadManifest() {
+        try {
+            List<MicrobotPluginManifest> manifests = microbotPluginClient.downloadManifest();
+            Map<String, MicrobotPluginManifest> next = new HashMap<>(manifests.size());
 
-            int offset = 0;
-            int bufferSize = 8192;
-
-            while (offset < data.length)
-            {
-                int bytesToProcess = Math.min(bufferSize, data.length - offset);
-                digest.update(data, offset, bytesToProcess);
-                offset += bytesToProcess;
+            com.google.gson.JsonArray allReleases = null;
+            try {
+                allReleases = microbotPluginClient.fetchAllReleases();
+                log.debug("Fetched {} releases from GitHub", allReleases.size());
+            } catch (IOException ex) {
+                log.warn("Failed to fetch GitHub releases: {}", ex.getMessage());
+                log.debug("Releases fetch error", ex);
             }
 
-            byte[] hash = digest.digest();
-
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hash)
-            {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1)
-                {
-                    hexString.append('0');
+            for (MicrobotPluginManifest m : manifests) {
+                next.put(m.getInternalName(), m);
+                if (allReleases != null) {
+                    try {
+                        List<String> versions = microbotPluginClient.parseVersionsFromReleases(m, allReleases);
+                        m.setAvailableVersions(versions);
+                    } catch (IOException ex) {
+                        log.warn("Failed to parse available versions for {}: {}", m.getInternalName(), ex.getMessage());
+                        log.debug("Version parse error", ex);
+                    }
                 }
-                hexString.append(hex);
             }
-            return hexString.toString();
+            boolean changed = !next.keySet().equals(manifestMap.keySet())
+                    || next.entrySet().stream().anyMatch(e -> {
+                MicrobotPluginManifest cur = manifestMap.get(e.getKey());
+                return cur == null || !Objects.equals(cur.getSha256(), e.getValue().getSha256());
+            });
+            if (changed) {
+                manifestMap.clear();
+                manifestMap.putAll(next);
+                log.info("Loaded {} plugin manifests.", manifestMap.size());
+                eventBus.post(new ExternalPluginsChanged());
+            } else {
+                log.debug("Plugin manifests unchanged ({} entries), skipping event.", manifestMap.size());
+            }
+        } catch (Exception e) {
+            log.error("Failed to fetch plugin manifests", e);
         }
-        catch (NoSuchAlgorithmException e)
-        {
-            log.trace("Error computing SHA-256 hash", e);
-			throw new RuntimeException("SHA-256 algorithm not found", e);
+    }
+
+    public Map<String, MicrobotPluginManifest> getManifestMap() {
+        return Collections.unmodifiableMap(manifestMap);
+    }
+
+    public File getPluginDirectory() {
+        return livePlugins.getPluginDirectory().toFile();
+    }
+
+    public Optional<MicrobotPluginManifest> findManifest(String name) {
+        return manifestMap.values().stream()
+                .filter(manifest -> name.equalsIgnoreCase(manifest.getInternalName())
+                        || name.equalsIgnoreCase(manifest.getDisplayName()))
+                .findFirst();
+    }
+
+    public boolean isLoaded(String internalName) {
+        return getInstalledPlugins().stream()
+                .anyMatch(plugin -> plugin.getClass().getSimpleName().equalsIgnoreCase(internalName));
+    }
+
+    public boolean isLoadedFromHub(String internalName) {
+        if (Strings.isNullOrEmpty(internalName)) {
+            return false;
         }
+        Optional<LivePluginManager.PluginEntry> live = liveEntry(internalName);
+        return live.isPresent() ? live.get().getHubId() != null : hasInstalledVersionRecord(internalName);
+    }
+
+    public boolean isHubInstalled(String internalName) {
+        if (Strings.isNullOrEmpty(internalName)) {
+            return false;
+        }
+        Optional<LivePluginManager.PluginEntry> live = liveEntry(internalName);
+        return live.isPresent() ? live.get().getHubId() != null : hasInstalledVersionRecord(internalName);
+    }
+
+    private Optional<LivePluginManager.PluginEntry> liveEntry(String internalName) {
+        List<LivePluginManager.PluginEntry> entries = livePlugins.getInstalledPlugins();
+        Optional<LivePluginManager.PluginEntry> byHub = entries.stream()
+                .filter(entry -> internalName.equalsIgnoreCase(entry.getHubId()))
+                .findFirst();
+        if (byHub.isPresent()) {
+            return byHub;
+        }
+        return entries.stream()
+                .filter(entry -> entry.getClassNames().stream().anyMatch(name -> internalName.equalsIgnoreCase(simpleName(name))))
+                .findFirst();
+    }
+
+    private boolean hasInstalledVersionRecord(String internalName) {
+        return !Strings.isNullOrEmpty(configManager.getConfiguration(INSTALLED_VERSION_GROUP,
+                INSTALLED_VERSION_KEY_PREFIX + internalName));
+    }
+
+    private static String simpleName(String className) {
+        return className.substring(className.lastIndexOf('.') + 1);
+    }
+
+    /**
+     * Creates an OkHttpClient instance that does not use any proxy settings.
+     *
+     * @param base
+     * @return
+     */
+    private static OkHttpClient noProxy(OkHttpClient base) {
+        return base.newBuilder()
+                .proxy(Proxy.NO_PROXY)
+                .proxySelector(ProxySelector.of(null))
+                .followSslRedirects(false)
+                .build();
     }
 
     public static File[] createSideloadingFolder() {
-        final File MICROBOT_PLUGINS = new File(RuneLite.RUNELITE_DIR, "microbot-plugins");
-        if (!java.nio.file.Files.exists(MICROBOT_PLUGINS.toPath())) {
-            try {
-                java.nio.file.Files.createDirectories(MICROBOT_PLUGINS.toPath());
+        try {
+            Files.createParentDirs(PLUGIN_DIR);
+
+            if (!PLUGIN_DIR.exists() && PLUGIN_DIR.mkdir()) {
                 log.debug("Directory for sideloading was created successfully.");
-                return MICROBOT_PLUGINS.listFiles();
-            } catch (IOException e) {
-                log.trace("Error creating directory for sideloading!", e);
             }
+        } catch (IOException e) {
+            log.trace("Error creating directory for microbot-plugins!", e);
         }
-        return MICROBOT_PLUGINS.listFiles();
+
+        return PLUGIN_DIR.listFiles();
     }
 
     /**
-     * Loads a single plugin from the sideload folder if not already loaded.
+     * Loads managed local plugins before the normal client startup pass.
      */
-	private void loadSideLoadPlugin(String internalName)
-	{
-		File pluginFile = getPluginJarFile(internalName);
-		if (!pluginFile.exists())
-		{
-			log.debug("Plugin file {} does not exist", pluginFile);
-			return;
-		}
-		List<String> installedPlugins = getInstalledPlugins();
-		if (!installedPlugins.contains(internalName))
-		{
-			return; // Not installed
-		}
-		Set<String> loadedInternalNames = pluginManager.getPlugins().stream()
-			.filter(p -> p.getClass().isAnnotationPresent(PluginDescriptor.class))
-			.filter(p -> p.getClass().getAnnotation(PluginDescriptor.class).isExternal())
-			.map(p -> p.getClass().getAnnotation(PluginDescriptor.class).name())
-			.collect(Collectors.toSet());
-		if (loadedInternalNames.contains(internalName))
-		{
-			return; // Already loaded
-		}
-		MicrobotPluginManifest manifest = manifestMap.get(internalName);
-		if (manifest == null)
-		{
-			log.warn("No manifest found for plugin {}. Skipping hash validation and load.", internalName);
-			return;
-		}
-		try
-		{
-			byte[] fileBytes = Files.toByteArray(pluginFile);
-			// Validate hash before loading
-			if (!verifyHash(fileBytes, manifest.getSha256()))
-			{
-				log.error("Hash mismatch for plugin {}. Skipping load.", internalName);
-				pluginFile.delete();
-				List<String> plugins = getInstalledPlugins();
-				plugins.remove(internalName);
-				saveInstalledPlugins(plugins);
-				eventBus.post(new ExternalPluginsChanged());
-				return;
-			}
-			List<Class<?>> plugins = new ArrayList<>();
-			MicrobotPluginClassLoader classLoader = new MicrobotPluginClassLoader(getClass().getClassLoader(), pluginFile.getName(), fileBytes);
-			Set<String> classNamesToLoad = classLoader.getLoadedClassNames();
-			for (String className : classNamesToLoad)
-			{
-				try
-				{
-					Class<?> clazz = classLoader.loadClass(className);
-					plugins.add(clazz);
-				}
-				catch (ClassNotFoundException e)
-				{
-					log.trace("Class not found during sideloading: {}", className, e);
-				}
-			}
-			loadPlugins(plugins, null);
-			eventBus.post(new ExternalPluginsChanged());
-		}
-		catch (PluginInstantiationException | IOException e)
-		{
-			log.trace("Error loading side-loaded plugin!", e);
-		}
-	}
+    public void loadSideLoadPlugins() {
+        livePlugins.loadAtStartup();
+        localPluginsLoaded = true;
+    }
 
-	public void loadSideLoadPlugins()
-	{
-		File[] files = createSideloadingFolder();
-		if (files == null)
-		{
-			return;
-		}
-		List<String> installedPlugins = getInstalledPlugins();
-		Set<String> loadedInternalNames = pluginManager.getPlugins().stream()
-			.filter(p -> p.getClass().isAnnotationPresent(PluginDescriptor.class))
-			.filter(p -> p.getClass().getAnnotation(PluginDescriptor.class).isExternal())
-			.map(p -> p.getClass().getAnnotation(PluginDescriptor.class).name())
-			.collect(Collectors.toSet());
-		for (File f : files)
-		{
-			if (!f.getName().endsWith(".jar"))
-			{
-				continue;
-			}
-			String internalName = f.getName().replace(".jar", "");
-			if (!installedPlugins.contains(internalName))
-			{
-				continue; // Skip if not in installed list
-			}
-			if (loadedInternalNames.contains(internalName))
-			{
-				continue; // Already loaded
-			}
-			loadSideLoadPlugin(internalName);
-		}
-	}
+    private List<Plugin> loadPlugins(List<Class<?>> types, BiConsumer<Integer, Integer> onPluginLoaded)
+            throws PluginInstantiationException {
+        List<Class<?>> accepted = new ArrayList<>();
+        for (Class<?> type : types) {
+            PluginDescriptor descriptor = type.getAnnotation(PluginDescriptor.class);
+            if (descriptor == null || pluginManager.getPlugins().stream()
+                    .anyMatch(plugin -> plugin.getClass() == type)) {
+                continue;
+            }
 
+            if (descriptor.isExternal()) {
+                String blockReason = getLoadBlockReason(type.getSimpleName(), descriptor);
+                if (blockReason != null) {
+                    blockedPlugins.put(type.getSimpleName(), blockReason);
+                    StartupRecovery.pluginFailed(type.getSimpleName(), descriptor.version(),
+                            "compatibility check", blockReason);
+                    continue;
+                }
+                blockedPlugins.remove(type.getSimpleName());
+            } else if (descriptor.disable()) {
+                StartupRecovery.pluginFailed(type.getSimpleName(), descriptor.version(),
+                        "compatibility check", "turned off by its author");
+                continue;
+            }
+            accepted.add(type);
+        }
+        return pluginManager.loadPlugins(accepted, onPluginLoaded);
+    }
     /**
-     * Topologically sort a graph. Uses Kahn's algorithm.
+     * Determines if a class is a Microbot-related Plugin that should be loaded.
+     * This includes plugins from utility packages, UI components, and specific Microbot systems.
      *
-     * @param graph - A directed graph
-     * @param <T>   - The type of the item contained in the nodes of the graph
-     * @return - A topologically sorted list corresponding to graph.
-     * <p>
-     * Multiple invocations with the same arguments may return lists that are not equal.
+     * @param clazz the class to check
+     * @return true if the class should be included in Microbot plugin loading
      */
-    @VisibleForTesting
-    static <T> List<T> topologicalSort(Graph<T> graph) {
-        MutableGraph<T> graphCopy = Graphs.copyOf(graph);
-        List<T> l = new ArrayList<>();
-        Set<T> s = graphCopy.nodes().stream()
-                .filter(node -> graphCopy.inDegree(node) == 0)
-                .collect(Collectors.toSet());
-        while (!s.isEmpty()) {
-            Iterator<T> it = s.iterator();
-            T n = it.next();
-            it.remove();
-
-            l.add(n);
-
-            for (T m : new HashSet<>(graphCopy.successors(n))) {
-                graphCopy.removeEdge(n, m);
-                if (graphCopy.inDegree(m) == 0) {
-                    s.add(m);
-                }
-            }
-        }
-        if (!graphCopy.edges().isEmpty()) {
-            throw new RuntimeException("Graph has at least one cycle");
-        }
-        return l;
-    }
-
-	public List<Plugin> loadPlugins(List<Class<?>> plugins, BiConsumer<Integer, Integer> onPluginLoaded) throws PluginInstantiationException
-	{
-		MutableGraph<Class<? extends Plugin>> graph = GraphBuilder
-			.directed()
-			.build();
-
-		Set<Class<?>> alreadyLoaded = pluginManager.getPlugins().stream()
-			.map(Object::getClass)
-			.collect(Collectors.toSet());
-
-		for (Class<?> clazz : plugins)
-		{
-			if (alreadyLoaded.contains(clazz))
-			{
-				log.debug("Plugin {} is already loaded, skipping duplicate.", clazz.getSimpleName());
-				continue;
-			}
-			PluginDescriptor pluginDescriptor = clazz.getAnnotation(PluginDescriptor.class);
-
-			if (pluginDescriptor == null)
-			{
-				if (clazz.getSuperclass() == Plugin.class)
-				{
-					log.error("Class {} is a plugin, but has no plugin descriptor", clazz);
-				}
-				continue;
-			}
-
-			if (clazz.getSuperclass() != Plugin.class)
-			{
-				log.error("Class {} has plugin descriptor, but is not a plugin", clazz);
-				continue;
-			}
-
-			// Check version compatibility for external plugins
-			if (pluginDescriptor.isExternal() && !isClientVersionCompatible(pluginDescriptor.minClientVersion()))
-			{
-				log.error("Plugin {} requires client version {} or higher, but current version is {}. Skipping plugin loading.",
-					clazz.getSimpleName(), pluginDescriptor.minClientVersion(), RuneLiteProperties.getMicrobotVersion());
-				continue;
-			}
-
-			// Check if the plugin is disabled
-			if (pluginDescriptor.disable())
-			{
-				log.error("Plugin {} has been disabled upstream", clazz.getSimpleName());
-				continue;
-			}
-
-			graph.addNode((Class<Plugin>) clazz);
-		}
-
-		// Build plugin graph
-		for (Class<? extends Plugin> pluginClazz : graph.nodes())
-		{
-			PluginDependency[] pluginDependencies = pluginClazz.getAnnotationsByType(PluginDependency.class);
-
-			for (PluginDependency pluginDependency : pluginDependencies)
-			{
-				if (graph.nodes().contains(pluginDependency.value()))
-				{
-					graph.putEdge(pluginDependency.value(), pluginClazz);
-				}
-			}
-		}
-
-		if (Graphs.hasCycle(graph))
-		{
-			throw new PluginInstantiationException("Plugin dependency graph contains a cycle!");
-		}
-
-		List<Class<? extends Plugin>> sortedPlugins = topologicalSort(graph);
-
-		int loaded = 0;
-		List<Plugin> newPlugins = new ArrayList<>();
-		for (Class<? extends Plugin> pluginClazz : sortedPlugins)
-		{
-			Plugin plugin;
-			try
-			{
-				plugin = instantiate(pluginManager.getPlugins(), (Class<Plugin>) pluginClazz);
-				log.info("Plugin loaded {}", plugin.getClass().getSimpleName());
-				newPlugins.add(plugin);
-				pluginManager.addPlugin(plugin);
-				loaded++;
-			}
-			catch (PluginInstantiationException ex)
-			{
-				log.error("Error instantiating plugin!", ex);
-			}
-
-			if (onPluginLoaded != null)
-			{
-				onPluginLoaded.accept(loaded, sortedPlugins.size());
-			}
-		}
-
-		return newPlugins;
-	}
-
-    private Plugin instantiate(Collection<Plugin> scannedPlugins, Class<Plugin> clazz) throws PluginInstantiationException {
-        PluginDependency[] pluginDependencies = clazz.getAnnotationsByType(PluginDependency.class);
-        List<Plugin> deps = new ArrayList<>();
-        for (PluginDependency pluginDependency : pluginDependencies) {
-            Optional<Plugin> dependency = scannedPlugins.stream().filter(p -> p.getClass() == pluginDependency.value()).findFirst();
-            if (!dependency.isPresent()) {
-                throw new PluginInstantiationException("Unmet dependency for " + clazz.getSimpleName() + ": " + pluginDependency.value().getSimpleName());
-            }
-            deps.add(dependency.get());
-        }
-
-        Plugin plugin;
-        try {
-            plugin = clazz.getDeclaredConstructor().newInstance();
-        } catch (ThreadDeath e) {
-            throw e;
-        } catch (Throwable ex) {
-            throw new PluginInstantiationException(ex);
-        }
-
-        try {
-            Injector parent = Microbot.getInjector();
-
-            if (deps.size() > 1) {
-                List<com.google.inject.Module> modules = new ArrayList<>(deps.size());
-                for (Plugin p : deps) {
-                    // Create a module for each dependency
-                    com.google.inject.Module module = (Binder binder) ->
-                    {
-                        binder.bind((Class<Plugin>) p.getClass()).toInstance(p);
-                        binder.install(p);
-                    };
-                    modules.add(module);
-                }
-
-                // Create a parent injector containing all of the dependencies
-                parent = parent.createChildInjector(modules);
-            } else if (!deps.isEmpty()) {
-                // With only one dependency we can simply use its injector
-                parent = deps.get(0).getInjector();
-            }
-
-            // Create injector for the module
-            Module pluginModule = (Binder binder) ->
-            {
-                // Since the plugin itself is a module, it won't bind itself, so we'll bind it here
-                binder.bind(clazz).toInstance(plugin);
-                binder.install(plugin);
-            };
-            Injector pluginInjector = parent.createChildInjector(pluginModule);
-            plugin.setInjector(pluginInjector);
-        } catch (CreationException ex) {
-            throw new PluginInstantiationException(ex);
-        }
-
-        log.debug("Loaded plugin {}", clazz.getSimpleName());
-        return plugin;
-    }
-
-    /**
-     * Check if the current client version is compatible with the required minimum version
-     */
-    public boolean isClientVersionCompatible(String minClientVersion) {
-        if (minClientVersion == null || minClientVersion.isEmpty()) {
-            return true;
-        }
-
-        String currentVersion = RuneLiteProperties.getMicrobotVersion();
-        if (currentVersion == null) {
-            log.warn("Unable to determine current Microbot version");
+    private static boolean isMicrobotRelatedPlugin(Class<?> clazz) {
+        if (clazz == null || clazz.getPackage() == null) {
             return false;
         }
 
-        return compareVersions(currentVersion, minClientVersion) >= 0;
+        if (!Plugin.class.isAssignableFrom(clazz) || clazz == Plugin.class) {
+            return false;
+        }
+
+        PluginDescriptor descriptor = clazz.getAnnotation(PluginDescriptor.class);
+        if (descriptor == null) {
+            return false;
+        }
+
+        String pkg = clazz.getPackage().getName();
+
+        if (pkg.startsWith(PLUGIN_PACKAGE)) {
+            return pkg.equals(PLUGIN_PACKAGE)
+                    || pkg.contains(".ui")
+                    || pkg.contains(".util")
+                    || pkg.contains(".shortestpath")
+                    || pkg.contains(".questhelper")
+                    || pkg.contains("inventorysetups")
+                    || pkg.contains("breakhandler");
+        }
+
+        return false;
     }
 
     /**
-     * Compare two version strings using semantic versioning with support for 4-part versions
-     * Supports formats like: 1.9.7, 1.9.7.1, 1.9.8, 1.9.8.1
-     * @param version1 The first version to compare
-     * @param version2 The second version to compare
-     * @return -1 if version1 < version2, 0 if equal, 1 if version1 > version2
+     * Scans the classpath for Microbot-related Plugin classes and returns them.
+     * This includes plugin classes from utility packages, UI components, and specific Microbot systems.
+     *
+     * @return list of Microbot-related Plugin classes found on the classpath
      */
-    @VisibleForTesting
-    static int compareVersions(String version1, String version2) {
-        if (version1 == null && version2 == null) return 0;
-        if (version1 == null) return -1;
-        if (version2 == null) return 1;
-
-        // Split versions by dots and handle up to 4 parts (major.minor.patch.build)
-        String[] v1Parts = version1.split("\\.");
-        String[] v2Parts = version2.split("\\.");
-
-        int maxLength = Math.max(v1Parts.length, v2Parts.length);
-
-        for (int i = 0; i < maxLength; i++) {
-            int v1Part = i < v1Parts.length ? parseVersionPart(v1Parts[i]) : 0;
-            int v2Part = i < v2Parts.length ? parseVersionPart(v2Parts[i]) : 0;
-
-            if (v1Part < v2Part) return -1;
-            if (v1Part > v2Part) return 1;
-        }
-
-        return 0;
-    }
-
-    /**
-     * Parse a version part, extracting only the numeric portion
-     */
-    private static int parseVersionPart(String part) {
-        if (part == null || part.isEmpty()) return 0;
-
-        StringBuilder numericPart = new StringBuilder();
-        for (char c : part.toCharArray()) {
-            if (!Character.isDigit(c)) break;
-			numericPart.append(c);
-        }
+    private List<Class<?>> scanForMicrobotPlugins() {
+        List<Class<?>> microbotPlugins = new ArrayList<>();
 
         try {
-            return numericPart.length() > 0 ? Integer.parseInt(numericPart.toString()) : 0;
-        } catch (NumberFormatException e) {
-            return 0;
+            ClassPath classPath = ClassPath.from(getClass().getClassLoader());
+
+            for (ClassPath.ClassInfo classInfo : classPath.getAllClasses()) {
+                if (!classInfo.getPackageName().startsWith(PLUGIN_PACKAGE)) {
+                    continue;
+                }
+
+                try {
+                    Class<?> clazz = classInfo.load();
+                    if (isMicrobotRelatedPlugin(clazz)) {
+                        microbotPlugins.add(clazz);
+                        log.debug("Found Microbot plugin class: {}", clazz.getName());
+                    }
+                } catch (Throwable e) {
+                    log.trace("Could not load class during Microbot scan: {}", classInfo.getName(), e);
+                }
+            }
+
+            log.info("Found {} additional Microbot plugin classes during classpath scan", microbotPlugins.size());
+        } catch (IOException e) {
+            log.error("Failed to scan classpath for Microbot plugin classes", e);
+        }
+
+        return microbotPlugins;
+    }
+
+    public void loadCorePlugins(List<Class<?>> plugins) throws PluginInstantiationException {
+        SplashScreen.stage(.59, null, "Loading plugins");
+        List<Class<?>> combinedPlugins = new ArrayList<>(plugins);
+
+        List<Class<?>> additionalMicrobotPlugins = scanForMicrobotPlugins();
+
+        Set<Class<?>> existingPlugins = new HashSet<>(plugins);
+
+        List<Class<?>> newMicrobotPlugins = additionalMicrobotPlugins.stream()
+                .filter(clazz -> !existingPlugins.contains(clazz))
+                .collect(Collectors.toList());
+
+        combinedPlugins.addAll(newMicrobotPlugins);
+
+        log.info("Loading core plugins: {} passed in + {} core Microbot plugins = {} total",
+                plugins.size(), newMicrobotPlugins.size(), combinedPlugins.size());
+
+        if (!combinedPlugins.isEmpty()) {
+            loadPlugins(combinedPlugins, (loaded, total) ->
+                    SplashScreen.stage(.60, .70, null, "Loading Microbot plugins", loaded, total, false));
         }
     }
 
-    public void loadCorePlugins(List<Class<?>> plugins) throws IOException, PluginInstantiationException
-    {
-        SplashScreen.stage(.59, null, "Loading plugins");
+    @Subscribe
+    public void onClientShutdown(ClientShutdown shutdown) {
+        if (isShuttingDown.compareAndSet(false, true)) {
+            downloads.shutdown();
+            shutdown.waitFor(livePlugins.shutdown().whenComplete((result, failure) -> StartupRecovery.cleanExit()));
+        }
+    }
 
-        loadPlugins(plugins, (loaded, total) ->
-                SplashScreen.stage(.60, .70, null, "Loading plugins", loaded, total, false));
+    public CompletableFuture<LivePluginManager.OperationResult> installPlugin(
+            MicrobotPluginManifest manifest, @Nullable String versionOverride) {
+        if (isShuttingDown.get()) {
+            return installationUnavailable();
+        }
+        if (manifest == null || Strings.isNullOrEmpty(manifest.getInternalName()) || manifest.isDisable()) {
+            return CompletableFuture.completedFuture(
+                    LivePluginManager.OperationResult.failure("This Hub plugin is unavailable."));
+        }
+        if (safeMode) {
+            return CompletableFuture.completedFuture(
+                    LivePluginManager.OperationResult.failure("External plugins are unavailable in safe mode."));
+        }
+        String version = Strings.isNullOrEmpty(versionOverride) ? manifest.getVersion() : versionOverride;
+        MicrobotPluginHealth health = getPluginHealth(manifest, version);
+        if (health.isBlocking()) {
+            return CompletableFuture.completedFuture(LivePluginManager.OperationResult.failure(
+                    "This plugin version is unavailable: " + health.getLabel()
+                            + (health.getReason() == null ? "" : " (" + health.getReason() + ")")));
+        }
+        try {
+            return CompletableFuture.supplyAsync(() -> downloadAndInstall(manifest, version), downloads);
+        } catch (RejectedExecutionException rejected) {
+            // Shutdown can win after the flag check but before executor submission.
+            return installationUnavailable();
+        }
+    }
+
+    private CompletableFuture<LivePluginManager.OperationResult> installationUnavailable() {
+        return CompletableFuture.completedFuture(
+                LivePluginManager.OperationResult.failure("Plugin manager is shutting down."));
+    }
+
+    private LivePluginManager.OperationResult downloadAndInstall(MicrobotPluginManifest manifest, String version) {
+        Path temporary = null;
+        try {
+            if (isShuttingDown.get()) {
+                return LivePluginManager.OperationResult.failure("Plugin manager is shutting down.");
+            }
+            if (Strings.isNullOrEmpty(version) || (manifest.getMinClientVersion() != null
+                    && !Rs2UiHelper.isClientVersionCompatible(manifest.getMinClientVersion()))) {
+                return LivePluginManager.OperationResult.failure("The selected plugin version is incompatible with this client.");
+            }
+            HttpUrl jarUrl = microbotPluginClient.getJarURL(manifest, version);
+            if (jarUrl == null || !jarUrl.isHttps()) {
+                return LivePluginManager.OperationResult.failure("Couldn't download " + hubName(manifest)
+                        + ": the Plugin Hub link is not a secure HTTPS link. Report this in Discord.");
+            }
+            temporary = java.nio.file.Files.createTempFile("microbot-plugin-", ".jar");
+            Request request = new Request.Builder().url(jarUrl).build();
+            try (Response response = noProxy(okHttpClient).newCall(request).execute()) {
+                if (response.code() >= 400 && response.code() < 500) {
+                    return LivePluginManager.OperationResult.failure("Couldn't download " + hubName(manifest) + " "
+                            + version + ": this version is no longer on the Plugin Hub. Pick another version.");
+                }
+                if (!response.isSuccessful() || response.body() == null || !response.request().url().isHttps()) {
+                    return LivePluginManager.OperationResult.failure("Couldn't download " + hubName(manifest)
+                            + " from the Plugin Hub (HTTP " + response.code() + "). Check your connection and try again.");
+                }
+                try (InputStream input = response.body().byteStream()) {
+                    java.nio.file.Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            String expectedHash = version.equals(manifest.getVersion()) ? manifest.getSha256() : null;
+            String actualHash = LivePluginManager.hash(temporary);
+            if (!Strings.isNullOrEmpty(expectedHash) && !actualHash.equalsIgnoreCase(expectedHash)) {
+                return LivePluginManager.OperationResult.failure("The downloaded file for " + hubName(manifest)
+                        + " didn't match the Plugin Hub's checksum. Try again later; if it keeps happening, report it in Discord.");
+            }
+            LivePluginManager.OperationResult result = livePlugins.installHub(temporary,
+                    manifest.getInternalName(), expectedHash).get();
+            if (result.isSuccess()) {
+                rememberInstalledPluginVersion(manifest.getInternalName(), version, actualHash);
+                try {
+                    sendPluginInstallTelemetry(manifest, version);
+                } catch (RuntimeException failure) {
+                    // Telemetry is best effort and must not turn an installed plugin into a failure.
+                    log.debug("Could not record plugin installation telemetry");
+                }
+            }
+            return result;
+        } catch (Exception failure) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            if (failure instanceof IOException) {
+                return LivePluginManager.OperationResult.failure("Couldn't reach the Plugin Hub to download "
+                        + hubName(manifest) + ". Check your connection and try again.");
+            }
+            return LivePluginManager.OperationResult.failure("Couldn't " + (isHubInstalled(manifest.getInternalName()) ? "update " : "install ")
+                    + hubName(manifest) + ": "
+                    + (failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage()));
+        } finally {
+            if (temporary != null) {
+                try {
+                    java.nio.file.Files.deleteIfExists(temporary);
+                } catch (IOException ignored) {
+                    log.debug("Could not remove temporary plugin download");
+                }
+            }
+        }
+    }
+    public CompletableFuture<LivePluginManager.OperationResult> removePlugin(MicrobotPluginManifest manifest) {
+        if (manifest == null || Strings.isNullOrEmpty(manifest.getInternalName())) {
+            return CompletableFuture.completedFuture(
+                    LivePluginManager.OperationResult.failure("Select an installed plugin."));
+        }
+        String internalName = manifest.getInternalName();
+        return livePlugins.removeHub(internalName).thenApply(result -> {
+            if (result.isSuccess()) {
+                clearInstalledPluginVersion(internalName);
+                synchronized (this) {
+                    blockedPlugins.remove(internalName);
+                    notifiedBlockedPlugins.remove(internalName);
+                }
+                // The lifecycle publishes before this continuation clears Hub metadata/health.
+                SwingUtilities.invokeLater(() -> eventBus.post(new ExternalPluginsChanged()));
+            }
+            return result;
+        });
+    }
+    private static String hubName(MicrobotPluginManifest manifest) {
+        return Strings.isNullOrEmpty(manifest.getDisplayName()) ? manifest.getInternalName() : manifest.getDisplayName();
+    }
+
+    private void sendPluginInstallTelemetry(MicrobotPluginManifest manifest, @Nullable String versionOverride)
+    {
+        if (manifest == null) {
+            return;
+        }
+
+        String version = Strings.isNullOrEmpty(versionOverride) ? manifest.getVersion() : versionOverride;
+        microbotApi.increasePluginInstall(manifest.getInternalName(), manifest.getDisplayName(), version);
+    }
+
+    /** Returns external plugins currently registered with the client. */
+    public List<Plugin> getInstalledPlugins() {
+        Predicate<Plugin> isExternalPluginPredicate = plugin ->
+                plugin.getClass().getAnnotation(PluginDescriptor.class).isExternal();
+
+        List<Plugin> loadedPlugins = pluginManager.getPlugins()
+                .stream()
+                .filter(plugin -> !plugin.getClass().getAnnotation(PluginDescriptor.class).hidden())
+                .filter(isExternalPluginPredicate)
+                .collect(Collectors.toList());
+
+        return loadedPlugins;
+    }
+
+    /**
+     * Downloads and replaces a Hub artifact through the serialized live lifecycle.
+     */
+    public CompletableFuture<LivePluginManager.OperationResult> updatePlugin(
+            MicrobotPluginManifest manifest, @Nullable String versionOverride) {
+        return installPlugin(manifest, versionOverride);
+    }
+
+    public MicrobotPluginHealth getPluginHealth(MicrobotPluginManifest manifest, @Nullable String version) {
+        return MicrobotPluginHealth.evaluate(manifest, version,
+                Rs2UiHelper.isClientVersionCompatible(manifest.getMinClientVersion()));
+    }
+
+    public Map<String, String> getBlockedPlugins() {
+        return Collections.unmodifiableMap(blockedPlugins);
+    }
+
+    public synchronized Map<String, String> takeBlockedPluginsToNotify() {
+        Map<String, String> pending = new java.util.TreeMap<>();
+        blockedPlugins.forEach((name, reason) -> {
+            if (!reason.equals(notifiedBlockedPlugins.get(name))) {
+                pending.put(name, reason);
+            }
+        });
+        notifiedBlockedPlugins.putAll(pending);
+        return pending;
+    }
+
+    @Nullable
+    String getLoadBlockReason(String internalName, PluginDescriptor descriptor) {
+        if (!Rs2UiHelper.isClientVersionCompatible(descriptor.minClientVersion())) {
+            return "requires client " + descriptor.minClientVersion() + " or newer (current "
+                    + RuneLiteProperties.getMicrobotVersion() + ")";
+        }
+        if (descriptor.disable()) {
+            return "turned off by its author";
+        }
+
+        MicrobotPluginManifest manifest = manifestMap.get(internalName);
+        if (manifest == null) {
+            return null;
+        }
+        MicrobotPluginHealth health = getPluginHealth(manifest, descriptor.version());
+        String reason = health.getReason();
+        if (manifest.isDisable()) {
+            return "turned off on the Microbot Hub" + (reason == null ? "" : ": " + reason);
+        }
+        if (!Strings.isNullOrEmpty(descriptor.version())
+                && (health.getState() == MicrobotPluginHealth.State.BROKEN || health.isAffected(descriptor.version()))) {
+            return "version " + descriptor.version() + " is confirmed broken"
+                    + (reason == null ? "" : ": " + reason);
+        }
+        return null;
+    }
+    /**
+     * Gets the manifest for a given plugin, this pulls from the global manifest map.
+     *
+     * @param plugin the plugin to get the manifest for
+     * @return the manifest for the plugin, or null if not found or not an external plugin
+     */
+    @Nullable
+    private MicrobotPluginManifest getPluginManifest(Plugin plugin) {
+        PluginDescriptor descriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
+        if (descriptor == null || !descriptor.isExternal()) {
+            return null;
+        }
+
+        String internalName = plugin.getClass().getSimpleName();
+
+        return manifestMap.get(internalName);
+    }
+
+    /** Prefers a live local artifact's version over metadata from an earlier Hub installation. */
+    public Optional<String> getInstalledPluginVersion(String internalName) {
+        return installedVersion(internalName, livePlugins.getInstalledPlugins());
+    }
+
+    private Optional<String> installedVersion(String internalName, List<LivePluginManager.PluginEntry> installed) {
+        if (Strings.isNullOrEmpty(internalName)) {
+            return Optional.empty();
+        }
+        Optional<LivePluginManager.PluginEntry> live = installed.stream()
+                .filter(entry -> internalName.equals(entry.getHubId()) || entry.getClassNames().stream()
+                        .anyMatch(name -> internalName.equals(name.substring(name.lastIndexOf('.') + 1))))
+                .findFirst();
+        if (live.isPresent() && live.get().getHubId() == null) {
+            return Optional.ofNullable(live.get().getVersion()).filter(version -> !version.isEmpty());
+        }
+        if (!live.isPresent() && localPluginsLoaded) {
+            // A local removal must not resurrect stale Hub metadata in the installed-version UI.
+            return Optional.empty();
+        }
+        String key = INSTALLED_VERSION_KEY_PREFIX + internalName;
+        String value = configManager.getConfiguration(INSTALLED_VERSION_GROUP, key);
+        if (Strings.isNullOrEmpty(value)) {
+            return Optional.empty();
+        }
+
+        String[] parts = value.split(":", 2);
+        if (parts.length < 2 || Strings.isNullOrEmpty(parts[0]) || Strings.isNullOrEmpty(parts[1])) {
+            return Optional.empty();
+        }
+
+        return Optional.of(parts[0]);
+    }
+
+    /** Hub jars load through {@link PluginJarClassLoader}, which ExternalPluginManager.getInternalName cannot see. */
+    @Nullable
+    public String getHubInternalName(Plugin plugin) {
+        String className = plugin.getClass().getName();
+        return livePlugins.getInstalledPlugins().stream()
+                .filter(entry -> entry.getHubId() != null && entry.getClassNames().contains(className))
+                .map(LivePluginManager.PluginEntry::getHubId)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Plugin class name to its jar's file time in ms; 0 for an unreadable file, absent for a built-in plugin. */
+    public Map<String, Long> getInstallTimes() {
+        Map<String, Long> times = new HashMap<>();
+        for (LivePluginManager.PluginEntry entry : livePlugins.getInstalledPlugins()) {
+            long time = entry.getSourcePath() == null ? 0 : entry.getSourcePath().toFile().lastModified();
+            entry.getClassNames().forEach(name -> times.putIfAbsent(name, time));
+        }
+        return times;
+    }
+
+    /** Versions that compare equal but differ in text, such as non-numeric ones, still count as an update. */
+    public static boolean isNewerVersion(String latest, String installed) {
+        String newer = withoutLeadingV(latest);
+        String current = withoutLeadingV(installed);
+        return !newer.equals(current) && Rs2UiHelper.compareVersions(newer, current) >= 0;
+    }
+
+    @Nullable
+    private static String withoutLeadingV(@Nullable String version) {
+        return version == null ? null : version.replaceFirst("^[vV](?=\\d)", "");
+    }
+
+    /** One snapshot of installed jars for every row, so a list refresh does not rescan them per plugin. */
+    public Map<Plugin, OutdatedPluginUpdate> findUpdates(Collection<Plugin> plugins) {
+        Map<Plugin, OutdatedPluginUpdate> updates = new HashMap<>();
+        List<LivePluginManager.PluginEntry> installed = null;
+        for (Plugin plugin : plugins) {
+            if (getPluginManifest(plugin) != null) {
+                installed = installed == null ? livePlugins.getInstalledPlugins() : installed;
+                findUpdate(plugin, installed).ifPresent(update -> updates.put(plugin, update));
+            }
+        }
+        return updates;
+    }
+
+    public Optional<OutdatedPluginUpdate> findUpdate(Plugin plugin) {
+        return getPluginManifest(plugin) == null ? Optional.empty() : findUpdate(plugin, livePlugins.getInstalledPlugins());
+    }
+
+    private Optional<OutdatedPluginUpdate> findUpdate(Plugin plugin, List<LivePluginManager.PluginEntry> installed) {
+        MicrobotPluginManifest manifest = getPluginManifest(plugin);
+        if (manifest == null) {
+            return Optional.empty();
+        }
+
+        String internalName = manifest.getInternalName();
+        String latestVersion = manifest.getVersion();
+        String installedVersion = installedVersion(internalName, installed)
+                .orElseGet(() -> {
+                    PluginDescriptor descriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
+                    return descriptor == null ? null : descriptor.version();
+                });
+
+        if (Strings.isNullOrEmpty(internalName)
+                || Strings.isNullOrEmpty(installedVersion)
+                || Strings.isNullOrEmpty(latestVersion)
+                || !isNewerVersion(latestVersion, installedVersion)
+                || getPluginHealth(manifest, latestVersion).isBlocking()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new OutdatedPluginUpdate(
+                internalName,
+                Strings.isNullOrEmpty(manifest.getDisplayName()) ? internalName : manifest.getDisplayName(),
+                installedVersion,
+                latestVersion
+        ));
+    }
+
+    private void rememberInstalledPluginVersion(String internalName, String version, String sha256) {
+        if (Strings.isNullOrEmpty(internalName) || Strings.isNullOrEmpty(version) || Strings.isNullOrEmpty(sha256)) {
+            return;
+        }
+
+        configManager.setConfiguration(
+                INSTALLED_VERSION_GROUP,
+                INSTALLED_VERSION_KEY_PREFIX + internalName,
+                version + ":" + sha256
+        );
+    }
+
+    private void clearInstalledPluginVersion(String internalName) {
+        if (Strings.isNullOrEmpty(internalName)) {
+            return;
+        }
+        configManager.unsetConfiguration(INSTALLED_VERSION_GROUP, INSTALLED_VERSION_KEY_PREFIX + internalName);
+    }
+
+    public static final class OutdatedPluginUpdate {
+        private final String internalName;
+        private final String displayName;
+        private final String installedVersion;
+        private final String latestVersion;
+
+        public OutdatedPluginUpdate(String internalName, String displayName, String installedVersion, String latestVersion) {
+            this.internalName = internalName;
+            this.displayName = displayName;
+            this.installedVersion = installedVersion;
+            this.latestVersion = latestVersion;
+        }
+
+        public String getInternalName() {
+            return internalName;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
+
+        public String getInstalledVersion() {
+            return installedVersion;
+        }
+
+        public String getLatestVersion() {
+            return latestVersion;
+        }
     }
 }

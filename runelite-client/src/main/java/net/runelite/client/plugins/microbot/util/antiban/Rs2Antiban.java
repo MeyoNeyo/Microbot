@@ -218,6 +218,11 @@ public class Rs2Antiban {
         return AntibanPlugin.isIdle();
     }
 
+    public static boolean isCategoryBusy() {
+        Category current = category;
+        return current != null && current.isBusy();
+    }
+
     /**
      * <h2>Handles the Execution of an Action Cooldown Based on Anti-Ban Behaviors</h2>
      * <p>
@@ -261,6 +266,10 @@ public class Rs2Antiban {
      */
 
     public static void actionCooldown() {
+        if (!Rs2AntibanSettings.antibanEnabled) {
+            logDebug("Antiban not enabled, cannot perform action cooldown");
+            return;
+        }
         if (!Rs2AntibanSettings.usePlayStyle) {
             logDebug("PlayStyle not enabled, cannot perform action cooldown");
             return;
@@ -286,17 +295,37 @@ public class Rs2Antiban {
         }
     }
 
+    static PlayStyle resolvePlayStyle() {
+        PlayStyle current = playStyle;
+        if (current != null)
+            return current;
+
+        ActivityIntensity intensity = activityIntensity != null ? activityIntensity : ActivityIntensity.EXTREME;
+        current = Rs2AntibanSettings.randomIntervals ? PlayStyle.RANDOM : intensity.getPlayStyle();
+        current.frequency = intensity.getFrequency();
+        current.amplitude = intensity.getAmplitude();
+        current.resetPlayStyle();
+        playStyle = current;
+        logDebug("No play style set, defaulting to " + current.getName());
+        return current;
+    }
+
     private static void performActionCooldown() {
-        if (Rs2AntibanSettings.universalAntiban)
-			Microbot.pauseAllScripts.compareAndSet(false, true);
+        PlayStyle current = resolvePlayStyle();
 
         if (Rs2AntibanSettings.nonLinearIntervals)
-            playStyle.evolvePlayStyle();
+            current.evolvePlayStyle();
 
         if (Rs2AntibanSettings.behavioralVariability)
-            TIMEOUT = playStyle.getRandomTickInterval();
+            TIMEOUT = current.getRandomTickInterval();
         else
-            TIMEOUT = playStyle.getPrimaryTickInterval();
+            TIMEOUT = current.getPrimaryTickInterval();
+
+        // The pause (universal antiban only) and the always-set active flag both happen only after
+        // TIMEOUT is computed: if computing the interval ever throws, scripts must not be left
+        // paused with no countdown to clear them.
+        if (Rs2AntibanSettings.universalAntiban)
+			Microbot.pauseAllScripts.compareAndSet(false, true);
 
         Rs2AntibanSettings.actionCooldownActive = true;
 
@@ -346,7 +375,7 @@ public class Rs2Antiban {
             logDebug("MICRO BREAKS ARE DISABLED, cannot take micro break");
             return false;
         }
-        if (Math.random() < Rs2AntibanSettings.microBreakChance) {
+        if (Rs2Random.diceFractional(Rs2AntibanSettings.microBreakChance)) {
             Rs2AntibanSettings.microBreakActive = true;
             logDebug("Micro break triggered by antiban system");
             if (Rs2AntibanSettings.moveMouseOffScreen)
@@ -448,6 +477,7 @@ public class Rs2Antiban {
      */
 
     public static void renderAntibanOverlayComponents(PanelComponent panelComponent) {
+        if (playStyle == null) return;
         final ProgressBarComponent progressBarComponent = new ProgressBarComponent();
         progressBarComponent.setBackgroundColor(Color.DARK_GRAY);
         progressBarComponent.setForegroundColor(ColorUtil.fromHex("#cc8400"));
@@ -463,8 +493,8 @@ public class Rs2Antiban {
                 .color(Color.ORANGE).build());
         panelComponent.getChildren().add(LineComponent.builder().build());
         panelComponent.getChildren().add(SplitComponent.builder()
-                .first(LineComponent.builder().left("Activity: " + activity.getMethod()).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicActivity ? "✔" : "❌") : "").build())
-                .second(LineComponent.builder().left("Category: " + category.getName()).build()).build());
+                .first(LineComponent.builder().left("Activity: " + (activity != null ? activity.getMethod() : "null")).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicActivity ? "✔" : "❌") : "").build())
+                .second(LineComponent.builder().left("Category: " + (category != null ? category.getName() : "null")).build()).build());
         panelComponent.getChildren().add(LineComponent.builder().build());
         panelComponent.getChildren().add(LineComponent.builder().left("Activity Intensity: " + activityIntensity.getName()).right(Rs2AntibanSettings.devDebug ? "Dynamic: " + (Rs2AntibanSettings.dynamicIntensity ? "✔" : "❌") : "").build());
         if (Rs2AntibanSettings.devDebug) {
@@ -487,7 +517,7 @@ public class Rs2Antiban {
                 panelComponent.getChildren().add(LineComponent.builder().left("Play style change in: " + playStyle.getTimeLeftUntilNextSwitch()).build());
             }
             panelComponent.getChildren().add(LineComponent.builder().build());
-            if (Rs2Antiban.getCategory().isBusy()) {
+            if (isCategoryBusy()) {
                 panelComponent.getChildren().add(LineComponent.builder().left("We are busy").build());
             } else {
                 panelComponent.getChildren().add(LineComponent.builder().left("Not busy anymore, breaking").build());

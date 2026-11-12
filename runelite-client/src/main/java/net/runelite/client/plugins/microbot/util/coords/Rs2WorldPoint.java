@@ -11,6 +11,7 @@ import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 public class Rs2WorldPoint {
@@ -52,6 +53,10 @@ public class Rs2WorldPoint {
 
     public List<WorldPoint> pathTo(WorldPoint other, boolean fullPath)
     {
+        if (worldPoint == null || other == null)
+        {
+            return null;
+        }
         Client client = Microbot.getClient();
         if (getPlane() != other.getPlane())
         {
@@ -74,6 +79,10 @@ public class Rs2WorldPoint {
         Tile sourceTile = tiles[getPlane()][thisX][thisY];
 
         Tile targetTile = tiles[getPlane()][otherX][otherY];
+        if (sourceTile == null || targetTile == null)
+        {
+            return null;
+        }
         List<Tile> checkpointTiles = fullPath ? Rs2Tile.fullPathTo(sourceTile,targetTile) : Rs2Tile.pathTo(sourceTile, targetTile);
         if (checkpointTiles == null)
         {
@@ -98,7 +107,7 @@ public class Rs2WorldPoint {
             return Integer.MAX_VALUE;
         }
         List<WorldPoint> checkpointWPs = this.pathTo(other);
-        if (checkpointWPs == null)
+        if (checkpointWPs == null || checkpointWPs.isEmpty())
         {
             // No path found
             return Integer.MAX_VALUE;
@@ -130,6 +139,10 @@ public class Rs2WorldPoint {
         if (worldPoint == null) return null;
 
         LocalPoint l = Rs2LocalPoint.fromWorldInstance(worldPoint);
+        // If we're in PoH this function still gets called by handleDoors for the destination tile of the teleport.
+        // Since that tile is not in the instance map, it returns null.
+        // We can just return the worldPoint as is OR we can return null.
+        if (l == null) return null;
         WorldPoint globalWorldPoint = WorldPoint.fromLocal(Microbot.getClient(), l);
 
         return globalWorldPoint;
@@ -177,19 +190,19 @@ public class Rs2WorldPoint {
         if (this == obj) return true;
         if (obj instanceof Rs2WorldPoint) {
             Rs2WorldPoint other = (Rs2WorldPoint) obj;
-            return worldPoint.equals(other.worldPoint);
+            return Objects.equals(worldPoint, other.worldPoint);
         }
         return false;
     }
 
     @Override
     public int hashCode() {
-        return worldPoint.hashCode();
+        return Objects.hashCode(worldPoint);
     }
 
     @Override
     public String toString() {
-        return worldPoint.toString();
+        return String.valueOf(worldPoint);
     }
 }
 

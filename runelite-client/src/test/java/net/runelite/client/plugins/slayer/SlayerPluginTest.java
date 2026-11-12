@@ -46,6 +46,7 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.DBTableID;
 import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatClient;
@@ -79,8 +80,6 @@ import org.mockito.junit.MockitoJUnitRunner;
 @RunWith(MockitoJUnitRunner.class)
 public class SlayerPluginTest
 {
-	private static final String SUPERIOR_MESSAGE = "A superior foe has appeared...";
-
 	@Mock
 	@Bind
 	Client client;
@@ -179,11 +178,20 @@ public class SlayerPluginTest
 	@Test
 	public void testSuperiorNotification()
 	{
-		ChatMessage chatMessageEvent = new ChatMessage(null, GAMEMESSAGE, "Superior", SUPERIOR_MESSAGE, null, 0);
+		ChatMessage chatMessageEvent = new ChatMessage(null, GAMEMESSAGE, "Superior", "@mes_hl_red@A superior foe has appeared...</col>", null, 0);
 
 		when(slayerConfig.showSuperiorNotification()).thenReturn(Notification.ON);
 		slayerPlugin.onChatMessage(chatMessageEvent);
-		verify(notifier).notify(Notification.ON, SUPERIOR_MESSAGE);
+		verify(notifier).notify(Notification.ON, "A superior foe has appeared...");
+	}
+
+	@Test
+	public void testSuperiorNotificationRejectsContainingMessage()
+	{
+		ChatMessage chatMessageEvent = new ChatMessage(null, GAMEMESSAGE, "Superior", "Warning: A superior foe has appeared... nearby", null, 0);
+
+		slayerPlugin.onChatMessage(chatMessageEvent);
+		verify(notifier, never()).notify(any(Notification.class), anyString());
 	}
 
 	@Test
@@ -264,6 +272,26 @@ public class SlayerPluginTest
 	}
 
 	@Test
+	public void loginInitializesMortimerStreak()
+	{
+		GameStateChanged loggingIn = new GameStateChanged();
+		loggingIn.setGameState(GameState.LOGGING_IN);
+		slayerPlugin.onGameStateChanged(loggingIn);
+
+		when(client.getVarpValue(VarPlayerID.SLAYER_COUNT)).thenReturn(42);
+		when(client.getVarpValue(VarPlayerID.SLAYER_TARGET)).thenReturn(1);
+		when(client.getVarbitValue(VarbitID.SLAYER_MASTER)).thenReturn(10);
+		when(client.getVarpValue(VarPlayerID.SLAYER_MORTIMER_TASKS_COMPLETED)).thenReturn(17);
+		mockDBTable(113, 0, 10, "mocked npc");
+
+		VarbitChanged taskSizeChanged = new VarbitChanged();
+		taskSizeChanged.setVarpId(VarPlayerID.SLAYER_COUNT);
+		slayerPlugin.onVarbitChanged(taskSizeChanged);
+
+		verify(configManager).setRSProfileConfiguration(SlayerConfig.GROUP_NAME, SlayerConfig.STREAK_KEY, 17);
+	}
+
+	@Test
 	public void npcMatching()
 	{
 		assertTrue(matches("Abyssal Sire", Task.ABYSSAL_DEMONS));
@@ -279,6 +307,19 @@ public class SlayerPluginTest
 		assertTrue(matches("Loar shade", Task.SHADES));
 		assertTrue(matches("Loar shadow", Task.SHADES));
 		assertTrue(matches("Urium shadow", Task.SHADES));
+		assertTrue(matches("Juvenile custodian stalker", Task.CUSTODIAN_STALKERS));
+		assertTrue(matches("Mature custodian stalker", Task.CUSTODIAN_STALKERS));
+		assertTrue(matches("Elder custodian stalker", Task.CUSTODIAN_STALKERS));
+		assertTrue(matches("Ancient Custodian", Task.CUSTODIAN_STALKERS));
+		assertTrue(matches("Gryphon", Task.GRYPHONS));
+		assertTrue(matches("Dire gryphon", Task.GRYPHONS));
+		assertTrue(matches("The Shellbane Gryphon", Task.GRYPHONS));
+		assertTrue(matches("The Shellbane Gryphon", Task.SHELLBANE_GRYPHON));
+		assertTrue(matches("Lava Strykewyrm", Task.WYRMS));
+		assertTrue(matches("Magma strykewyrm", Task.WYRMS));
+		assertTrue(matches("Aquanite", Task.AQUANITES));
+		assertTrue(matches("Elder Aquanite", Task.AQUANITES));
+		assertTrue(matches("Frost dragon", Task.FROST_DRAGONS));
 
 		assertFalse(matches("Rat", Task.PIRATES));
 		assertFalse(matches("Wolf", Task.WEREWOLVES));

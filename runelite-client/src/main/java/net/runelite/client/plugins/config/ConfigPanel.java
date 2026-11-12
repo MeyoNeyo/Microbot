@@ -30,6 +30,20 @@ import com.google.common.collect.ComparisonChain;
 import com.google.common.collect.Sets;
 import com.google.common.primitives.Ints;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.config.ConfigDescriptor;
+import net.runelite.client.config.ConfigGroup;
+import net.runelite.client.config.ConfigItem;
+import net.runelite.client.config.ConfigItemDescriptor;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.ConfigObject;
+import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.ConfigSectionDescriptor;
+import net.runelite.client.config.FontType;
+import net.runelite.client.config.Keybind;
+import net.runelite.client.config.ModifierlessKeybind;
+import net.runelite.client.config.Notification;
+import net.runelite.client.config.Range;
+import net.runelite.client.config.Units;
 import net.runelite.client.config.*;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ExternalPluginsChanged;
@@ -38,6 +52,7 @@ import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.externalplugins.ExternalPluginManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.microbot.AlwaysOnPlugins;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.DynamicGridLayout;
 import net.runelite.client.ui.FontManager;
@@ -100,6 +115,7 @@ class ConfigPanel extends PluginPanel
 	private final ExternalPluginManager externalPluginManager;
 	private final ColorPickerManager colorPickerManager;
 	private final Provider<NotificationPanel> notificationPanelProvider;
+	private final Provider<FontPanel> fontPanelProvider;
 
 	private final TitleCaseListCellRenderer listCellRenderer = new TitleCaseListCellRenderer();
 
@@ -116,7 +132,8 @@ class ConfigPanel extends PluginPanel
 		PluginManager pluginManager,
 		ExternalPluginManager externalPluginManager,
 		ColorPickerManager colorPickerManager,
-		Provider<NotificationPanel> notificationPanelProvider
+		Provider<NotificationPanel> notificationPanelProvider,
+		Provider<FontPanel> fontPanelProvider
 	)
 	{
 		super(false);
@@ -127,6 +144,7 @@ class ConfigPanel extends PluginPanel
 		this.externalPluginManager = externalPluginManager;
 		this.colorPickerManager = colorPickerManager;
 		this.notificationPanelProvider = notificationPanelProvider;
+		this.fontPanelProvider = fontPanelProvider;
 
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
@@ -190,6 +208,7 @@ class ConfigPanel extends PluginPanel
 		{
 			pluginToggle.setConflicts(pluginConfig.getConflicts());
 			pluginToggle.setSelected(pluginManager.isPluginActive(pluginConfig.getPlugin()));
+			applyAlwaysOnLock();
 			pluginToggle.addItemListener(i ->
 			{
 				if (pluginToggle.isSelected())
@@ -354,6 +373,10 @@ class ConfigPanel extends PluginPanel
 			else if (cid.getType() == Notification.class)
 			{
 				item.add(createNotification(cd, cid), BorderLayout.EAST);
+			}
+			else if (cid.getType() == FontType.class)
+			{
+				item.add(createFont(cd, cid), BorderLayout.EAST);
 			}
 			else if (cid.getType() instanceof ParameterizedType)
 			{
@@ -613,15 +636,19 @@ class ConfigPanel extends PluginPanel
 		box.setRenderer(listCellRenderer);
 		box.setPreferredSize(new Dimension(box.getPreferredSize().width, 22));
 
-		try
+		String storedValue = configManager.getConfiguration(cd.getGroup().value(), cid.getItem().keyName());
+		if (storedValue != null)
 		{
-			Enum<?> selectedItem = Enum.valueOf(type, configManager.getConfiguration(cd.getGroup().value(), cid.getItem().keyName()));
-			box.setSelectedItem(selectedItem);
-			box.setToolTipText(Text.titleCase(selectedItem));
-		}
-		catch (IllegalArgumentException ex)
-		{
-			log.debug("invalid selected item", ex);
+			try
+			{
+				Enum<?> selectedItem = Enum.valueOf(type, storedValue);
+				box.setSelectedItem(selectedItem);
+				box.setToolTipText(Text.titleCase(selectedItem));
+			}
+			catch (IllegalArgumentException ex)
+			{
+				log.debug("invalid selected item", ex);
+			}
 		}
 		box.addItemListener(e ->
 		{
@@ -689,6 +716,27 @@ class ConfigPanel extends PluginPanel
 
 		// button visibility is tied to the checkbox
 		button.setVisible(checkbox.isSelected());
+		return panel;
+	}
+
+	private JPanel createFont(ConfigDescriptor cd, ConfigItemDescriptor cid)
+	{
+		JPanel panel = new JPanel();
+		panel.setLayout(new BorderLayout());
+
+		JButton button = new JButton(ConfigPanel.CONFIG_ICON);
+		SwingUtil.removeButtonDecorations(button);
+		button.setPreferredSize(new Dimension(25, 0));
+		button.addActionListener(l ->
+		{
+			var muxer = pluginList.getMuxer();
+			var fontPanel = fontPanelProvider.get();
+			fontPanel.init(cd, cid);
+			muxer.pushState(fontPanel);
+		});
+		panel.add(button, BorderLayout.WEST);
+
+		button.setVisible(true);
 		return panel;
 	}
 
@@ -788,7 +836,19 @@ class ConfigPanel extends PluginPanel
 		if (event.getPlugin() == this.pluginConfig.getPlugin())
 		{
 			SwingUtilities.invokeLater(() ->
-				pluginToggle.setSelected(event.isLoaded()));
+			{
+				pluginToggle.setSelected(event.isLoaded());
+				applyAlwaysOnLock();
+			});
+		}
+	}
+
+	private void applyAlwaysOnLock()
+	{
+		if (pluginManager.isPluginAlwaysOn(pluginConfig.getPlugin()))
+		{
+			pluginToggle.setEnabled(false);
+			pluginToggle.setToolTipText(AlwaysOnPlugins.TOOLTIP);
 		}
 	}
 

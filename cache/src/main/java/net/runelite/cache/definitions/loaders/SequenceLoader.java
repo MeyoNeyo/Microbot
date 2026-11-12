@@ -203,6 +203,10 @@ public class SequenceLoader
 		{
 			def.debugName = stream.readString();
 		}
+		else if (opcode == 19)
+		{
+			def.soundsCrossWorldView = true;
+		}
 		else
 		{
 			log.warn("Unrecognized opcode {}", opcode);
@@ -218,7 +222,7 @@ public class SequenceLoader
 		int weight = -1;
 		if (!rev220FrameSounds)
 		{
-			int bits = stream.read24BitInt();
+			int bits = stream.readUnsigned24BitInt();
 			location = bits & 15;
 			id = bits >> 8;
 			loops = bits >> 4 & 7;

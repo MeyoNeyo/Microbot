@@ -36,20 +36,40 @@ public class ConfigProfile
 	@Getter
 	private final long id;
 	@Getter
-	@Setter(AccessLevel.PACKAGE)
-	private String name;
+	@Setter
+	@ToString.Exclude
+    public String name;
 	@Getter
-	@Setter(AccessLevel.PACKAGE)
-	private String password;
+	@Setter
+	@ToString.Exclude
+	public String password;
 	@Getter
-	@Setter(AccessLevel.PACKAGE)
-	private String bankPin;
+	@Setter
+	@ToString.Exclude
+    public String bankPin;
 	@Getter
-	@Setter(AccessLevel.PACKAGE)
-	private boolean isMember;
+	@Setter
+	private long memberExpireDaysTimeStemp;
 	@Getter
-	@Setter(AccessLevel.PACKAGE)
+	@Setter
+	private long memberExpireDays;
+	@Getter
+	@Setter
+    public boolean isMember;
+	@Getter
+	@Setter
+	private Integer selectedWorld; // null = not set, -1 = Random Members, -2 = Random F2P, positive = specific world ID
+	@Getter
+	@Setter
+	@ToString.Exclude
 	private String discordWebhookUrl;
+	@Getter
+	@Setter
+	@ToString.Exclude
+	private String jagexSessionId; // encrypted like password; set by importing a credentials.properties file
+	@Getter
+	@Setter
+	private String jagexCharacterId;
 	@Getter
 	@Setter
 	private boolean sync;

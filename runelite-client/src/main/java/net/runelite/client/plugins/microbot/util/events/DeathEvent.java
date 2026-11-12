@@ -2,13 +2,13 @@ package net.runelite.client.plugins.microbot.util.events;
 
 import net.runelite.api.ObjectID;
 import net.runelite.api.annotations.Varp;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.BlockingEvent;
 import net.runelite.client.plugins.microbot.BlockingEventPriority;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
-import net.runelite.client.plugins.microbot.util.gameobject.Rs2GameObject;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
 import java.util.List;
@@ -24,8 +24,10 @@ public class DeathEvent implements BlockingEvent {
 
     @Override
     public boolean validate() {
-        return Microbot.getVarbitPlayerValue(DEATH_COUNTER_VARP) == 1
-                && Rs2Player.getWorldLocation().getRegionID() == DEATH_DOMAIN_REGION_ID;
+        if (!Microbot.isLoggedIn()) return false;
+        if (Microbot.getVarbitPlayerValue(DEATH_COUNTER_VARP) != 1) return false;
+        WorldPoint location = Rs2Player.getWorldLocation();
+        return location != null && location.getRegionID() == DEATH_DOMAIN_REGION_ID;
     }
 
     @Override
@@ -44,8 +46,11 @@ public class DeathEvent implements BlockingEvent {
                         .collect(Collectors.toList());
 
                 if (completedDialogueOptions.size() >= 4) {
-                    Rs2GameObject.interact(DEATHS_PORTAL, "use");
-                    return Global.sleepUntil(() -> Rs2Player.getWorldLocation().getRegionID() != DEATH_DOMAIN_REGION_ID, 10000);
+                    Microbot.getRs2TileObjectCache().query().fromWorldView().withId(DEATHS_PORTAL).interact("Use");
+                    return Global.sleepUntil(() -> {
+                        WorldPoint location = Rs2Player.getWorldLocation();
+                        return location != null && location.getRegionID() != DEATH_DOMAIN_REGION_ID;
+                    }, 10000);
                 }
 
                 Optional<Widget> incompleteDialogOptional = Rs2Dialogue.getDialogueOptions().stream()
@@ -58,7 +63,7 @@ public class DeathEvent implements BlockingEvent {
                 }
             }
         }
-        return false;
+        return !validate();
     }
 
     @Override

@@ -44,9 +44,12 @@ import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.PluginChanged;
 import net.runelite.client.events.ProfileChanged;
+import net.runelite.client.plugins.microbot.AlwaysOnPlugins;
 import net.runelite.client.plugins.microbot.Microbot;
-import net.runelite.client.task.Schedule;
-import net.runelite.client.task.ScheduledMethod;
+import net.runelite.client.plugins.microbot.externalplugins.PluginJarClassLoader;
+import net.runelite.client.plugins.microbot.recovery.StartupRecovery;
+import net.runelite.client.plugins.microbot.ui.MicrobotPluginFailures;
+import net.runelite.client.plugins.microbot.ui.MicrobotPluginUsage;
 import net.runelite.client.task.Scheduler;
 import net.runelite.client.ui.SplashScreen;
 import net.runelite.client.util.GameEventManager;
@@ -59,10 +62,9 @@ import javax.inject.Singleton;
 import javax.swing.*;
 import java.io.File;
 import java.io.IOException;
-import java.lang.invoke.*;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
@@ -81,7 +83,11 @@ public class PluginManager {
     private final Scheduler scheduler;
     private final ConfigManager configManager;
     private final Provider<GameEventManager> sceneTileManager;
+    private final PluginModuleFactory pluginModuleFactory;
     private final List<Plugin> plugins = new CopyOnWriteArrayList<>();
+    private final Set<Plugin> unloadingPlugins = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // Plugin equality is final and identity-based; keep failures even after activePlugins removes it.
+    private final Map<Plugin, Throwable> shutdownFailures = new ConcurrentHashMap<>();
     @Getter
     private final List<Plugin> activePlugins = new CopyOnWriteArrayList<>();
 
@@ -96,12 +102,14 @@ public class PluginManager {
             final EventBus eventBus,
             final Scheduler scheduler,
             final ConfigManager configManager,
-            final Provider<GameEventManager> sceneTileManager) {
+            final Provider<GameEventManager> sceneTileManager,
+            final PluginModuleFactory pluginModuleFactory) {
         this.safeMode = safeMode;
         this.eventBus = eventBus;
         this.scheduler = scheduler;
         this.configManager = configManager;
         this.sceneTileManager = sceneTileManager;
+        this.pluginModuleFactory = pluginModuleFactory;
     }
 
     @Subscribe
@@ -119,7 +127,7 @@ public class PluginManager {
                         if (activePlugins.contains(plugin)) {
                             stopPlugin(plugin);
                         } else {
-                            startPlugin(plugin);
+                            startPlugin(plugin, false);
                         }
                     }
                 } catch (PluginInstantiationException e) {
@@ -194,14 +202,22 @@ public class PluginManager {
         int loaded = 0;
         for (Plugin plugin : scannedPlugins) {
             try {
-                SwingUtilities.invokeAndWait(() ->
-                {
+                Runnable runnable = () -> {
                     try {
-                        startPlugin(plugin);
-                    } catch (PluginInstantiationException ex) {
-                        log.error("Unable to start plugin {}", plugin.getClass().getSimpleName(), ex);
-                    }
-                });
+                            startPlugin(plugin, false);
+                        } catch (PluginInstantiationException ex) {
+                            log.error("Unable to start plugin {}", plugin.getClass().getSimpleName(), ex);
+                        }
+                };
+                if (SwingUtilities.isEventDispatchThread()) {
+                    runnable.run();
+                }else{
+                    SwingUtilities.invokeAndWait(() ->
+                    {
+                    runnable.run();
+
+                    });
+                }
             } catch (InterruptedException | InvocationTargetException e) {
                 throw new RuntimeException(e);
             }
@@ -210,9 +226,49 @@ public class PluginManager {
             SplashScreen.stage(.80, 1, null, "Starting plugins", loaded, scannedPlugins.size(), false);
         }
 
-        for (Plugin plugin : plugins) {
-            ReflectUtil.queueInjectorAnnotationCacheInvalidation(plugin.injector);
+		for (Plugin plugin : plugins) {
+			try {
+				ReflectUtil.queueInjectorAnnotationCacheInvalidation(plugin.injector);
+			} catch(Exception e) {
+				log.error("Unable to start plugin {}", plugin.getClass().getSimpleName(), e);
+				activePlugins.remove(plugin);
+				remove(plugin);
+				setPluginEnabled(plugin, false);
+			}
+		}
+	}
+
+    /**
+     * Loads core RuneLite plugins, excluding any Microbot-related plugins.
+     * This method filters out plugins from the microbot package hierarchy.
+     */
+    public void loadCoreRunelitePlugins() throws IOException, PluginInstantiationException {
+        SplashScreen.stage(.59, null, "Loading core RuneLite plugins");
+        ClassPath classPath = ClassPath.from(getClass().getClassLoader());
+
+        List<Class<?>> plugins = classPath.getTopLevelClassesRecursive(PLUGIN_PACKAGE).stream()
+                .map(ClassInfo::load)
+                .filter(clazz -> !isMicrobotRelatedClass(clazz))
+                .collect(Collectors.toList());
+
+        loadPlugins(plugins, (loaded, total) ->
+                SplashScreen.stage(.60, .70, null, "Loading core RuneLite plugins", loaded, total, false));
+    }
+
+    /**
+     * Determines if a class is related to Microbot and should be excluded from core RuneLite plugin loading.
+     *
+     * @param clazz the class to check
+     * @return true if the class is Microbot-related and should be filtered out
+     */
+    private static boolean isMicrobotRelatedClass(Class<?> clazz) {
+        if (clazz == null || clazz.getPackage() == null) {
+            return false;
         }
+
+        String packageName = clazz.getPackage().getName();
+
+        return packageName.startsWith(PLUGIN_PACKAGE + ".microbot");
     }
 
     public void loadCorePlugins() throws IOException, PluginInstantiationException {
@@ -224,49 +280,6 @@ public class PluginManager {
                 .collect(Collectors.toList());
 
         loadPlugins(plugins, (loaded, total) ->
-                SplashScreen.stage(.60, .70, null, "Loading plugins", loaded, total, false));
-    }
-
-    /**
-     * This excludes any microbot plugin
-     *
-     * @throws IOException
-     * @throws PluginInstantiationException
-     */
-    public void loadRuneliteCorePlugins() throws IOException, PluginInstantiationException {
-        SplashScreen.stage(.59, null, "Loading plugins");
-        ClassPath classPath = ClassPath.from(getClass().getClassLoader());
-
-        List<Class<?>> microbotPlugins = new ArrayList<>();
-        List<Class<?>> otherPlugins = new ArrayList<>();
-
-        for (ClassInfo classInfo : classPath.getTopLevelClassesRecursive(PLUGIN_PACKAGE)) {
-
-            Class<?> clazz = classInfo.load();
-            String pkg = clazz.getPackageName().toLowerCase();
-
-
-            /**
-             * TODO: Over time these should be moved into a core folder within the microbot plugins folder
-             * This way we can easily detect any core plugins required to run microbot
-             */
-            if (pkg.contains(".microbot") && (
-                    pkg.contains(".util")
-                            || pkg.contains(".ui")
-                            || pkg.endsWith("microbot")
-                            || pkg.contains(".shortestpath")
-                            || pkg.contains(".rs2cachedebugger")
-                            || pkg.contains("pluginscheduler")
-                            || pkg.contains("inventorysetups"))) {
-                microbotPlugins.add(clazz);
-            } else if (!pkg.contains("microbot")) {
-                otherPlugins.add(clazz);
-            }
-        }
-
-        otherPlugins.addAll(microbotPlugins);
-
-        loadPlugins(otherPlugins, (loaded, total) ->
                 SplashScreen.stage(.60, .70, null, "Loading plugins", loaded, total, false));
     }
 
@@ -317,13 +330,18 @@ public class PluginManager {
                 continue;
             }
 
-            if (safeMode && !pluginDescriptor.loadInSafeMode()) {
-                log.debug("Disabling {} due to safe mode", clazz);
-                // also disable the plugin from autostarting later
-                configManager.unsetConfiguration(RuneLiteConfig.GROUP_NAME,
-                        (Strings.isNullOrEmpty(pluginDescriptor.configName()) ? clazz.getSimpleName() : pluginDescriptor.configName()).toLowerCase());
-                continue;
-            }
+			if (safeMode && !pluginDescriptor.loadInSafeMode())
+			{
+				log.debug("Disabling {} due to safe mode", clazz);
+				if (!StartupRecovery.mode().isTemporary())
+				{
+					// also disable the plugin from autostarting later
+					configManager.setConfiguration(RuneLiteConfig.GROUP_NAME,
+						getPluginConfigurationKey(clazz),
+						false);
+				}
+				continue;
+			}
 
             graph.addNode((Class<Plugin>) clazz);
         }
@@ -354,7 +372,7 @@ public class PluginManager {
                 newPlugins.add(plugin);
                 add(plugin);
             } catch (PluginInstantiationException ex) {
-                log.error("Error instantiating plugin!", ex);
+                log.error("Error instantiating plugin {}!", pluginClazz, ex);
             }
 
             loaded++;
@@ -367,10 +385,16 @@ public class PluginManager {
     }
 
     public boolean startPlugin(Plugin plugin) throws PluginInstantiationException {
+        return startPlugin(plugin, true);
+    }
+
+    /** @param countsAsUse false for restarts nobody asked for: launch, profile switches, installs and reloads */
+    public boolean startPlugin(Plugin plugin, boolean countsAsUse) throws PluginInstantiationException {
         // plugins always start in the EDT
         assert SwingUtilities.isEventDispatchThread();
 
-        if (activePlugins.contains(plugin) || !isPluginEnabled(plugin)) {
+        if (unloadingPlugins.contains(plugin)
+                || activePlugins.contains(plugin) || !isPluginEnabled(plugin)) {
             return false;
         }
 
@@ -386,8 +410,19 @@ public class PluginManager {
 
         activePlugins.add(plugin);
 
+        PluginDescriptor descriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
+        boolean external = descriptor != null && (descriptor.isExternal()
+                || plugin.getClass().getClassLoader() instanceof PluginJarClassLoader);
+        String pluginName = plugin.getClass().getSimpleName();
+        if (external) {
+            StartupRecovery.pluginStarting(pluginName,
+                getPluginConfigurationKey(plugin.getClass()));
+        }
+
         try {
             plugin.startUp();
+            shutdownFailures.remove(plugin);
+            MicrobotPluginFailures.started(plugin);
 
             log.debug("Plugin {} is now running", plugin.getClass().getSimpleName());
             if (sceneTileManager != null) {
@@ -398,11 +433,18 @@ public class PluginManager {
             }
 
             eventBus.register(plugin);
-            schedule(plugin);
+            scheduler.register(plugin);
             eventBus.post(new PluginChanged(plugin, true));
+            if (external) {
+                StartupRecovery.pluginStarted(pluginName, descriptor.version());
+            }
         } catch (ThreadDeath e) {
             throw e;
         } catch (Throwable ex) {
+            MicrobotPluginFailures.failed(plugin, ex);
+            if (external) {
+                StartupRecovery.pluginFailed(pluginName, descriptor.version(), "start", ex);
+            }
             // stop the plugin and fire the change event to update the plugin list panel
             try {
                 stopPlugin(plugin);
@@ -412,6 +454,9 @@ public class PluginManager {
             throw new PluginInstantiationException(ex);
         }
 
+        if (countsAsUse) {
+            MicrobotPluginUsage.recordStart(plugin);
+        }
         return true;
     }
 
@@ -419,23 +464,33 @@ public class PluginManager {
         // plugins always stop in the EDT
         assert SwingUtilities.isEventDispatchThread();
 
-        if (!activePlugins.remove(plugin)) {
+        if (!activePlugins.remove(plugin) && !shutdownFailures.containsKey(plugin)) {
             return false;
         }
 
-        unschedule(plugin);
+        StartupRecovery.pluginStopped(plugin.getClass().getSimpleName());
+        scheduler.unregister(plugin);
         eventBus.unregister(plugin);
-
         try {
             plugin.shutDown();
+            shutdownFailures.remove(plugin);
 
             log.debug("Plugin {} is now stopped", plugin.getClass().getSimpleName());
             eventBus.post(new PluginChanged(plugin, false));
         } catch (Exception ex) {
+            shutdownFailures.put(plugin, ex);
             throw new PluginInstantiationException(ex);
+        } catch (Error ex) {
+            shutdownFailures.put(plugin, ex);
+            throw ex;
         }
 
         return true;
+    }
+
+    /** A failed shutdown remains visible even though the plugin is no longer marked active. */
+    public Throwable getShutdownFailure(Plugin plugin) {
+        return shutdownFailures.get(plugin);
     }
 
     public boolean isActive(Plugin plugin) {
@@ -447,9 +502,11 @@ public class PluginManager {
     }
 
     public void setPluginEnabled(Plugin plugin, boolean enabled) {
-        final PluginDescriptor pluginDescriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
-        final String keyName = Strings.isNullOrEmpty(pluginDescriptor.configName()) ? plugin.getClass().getSimpleName() : pluginDescriptor.configName();
-        configManager.setConfiguration(RuneLiteConfig.GROUP_NAME, keyName.toLowerCase(), String.valueOf(enabled));
+        if (!enabled && isPluginAlwaysOn(plugin)) {
+            return;
+        }
+
+        configManager.setConfiguration(RuneLiteConfig.GROUP_NAME, getPluginConfigurationKey(plugin.getClass()), String.valueOf(enabled));
 
         if (enabled) {
             List<Plugin> conflicts = conflictsForPlugin(plugin);
@@ -469,13 +526,41 @@ public class PluginManager {
      */
     public boolean isPluginEnabled(Plugin plugin) {
         final PluginDescriptor pluginDescriptor = plugin.getClass().getAnnotation(PluginDescriptor.class);
-        final String keyName = Strings.isNullOrEmpty(pluginDescriptor.configName()) ? plugin.getClass().getSimpleName() : pluginDescriptor.configName();
-        final String value = configManager.getConfiguration(RuneLiteConfig.GROUP_NAME, keyName.toLowerCase());
-
-        if (pluginDescriptor.alwaysOn())
+        if (isPluginAlwaysOn(plugin))
             return true;
 
+        final String keyName = getPluginConfigurationKey(plugin.getClass());
+        String value = configManager.getConfiguration(RuneLiteConfig.GROUP_NAME, keyName);
+        String legacyKey = legacyPluginConfigurationKey(plugin.getClass());
+        if (value == null && !keyName.equals(legacyKey)
+                && plugins.stream().noneMatch(other -> other.getClass() != plugin.getClass()
+                    && legacyPluginConfigurationKey(other.getClass()).equals(legacyKey))) {
+            // Migrate only when the old key has one unambiguous owner. A built-in plugin must
+            // never enable an unrelated external plugin with the same simple class name.
+            value = configManager.getConfiguration(RuneLiteConfig.GROUP_NAME, legacyKey);
+            if (value != null) {
+                configManager.setConfiguration(RuneLiteConfig.GROUP_NAME, keyName, value);
+            }
+        }
         return value != null ? Boolean.parseBoolean(value) : pluginDescriptor.enabledByDefault();
+    }
+
+    /** Enable/disable identity for a plugin; external default names are isolated from core names. */
+    public static String getPluginConfigurationKey(Class<?> type) {
+        PluginDescriptor descriptor = type.getAnnotation(PluginDescriptor.class);
+        if (Strings.isNullOrEmpty(descriptor.configName()) && type.getClassLoader() instanceof PluginJarClassLoader) {
+            return "external." + type.getName().toLowerCase(Locale.ROOT);
+        }
+        return legacyPluginConfigurationKey(type);
+    }
+
+    private static String legacyPluginConfigurationKey(Class<?> type) {
+        PluginDescriptor descriptor = type.getAnnotation(PluginDescriptor.class);
+        return (Strings.isNullOrEmpty(descriptor.configName()) ? type.getSimpleName() : descriptor.configName()).toLowerCase(Locale.ROOT);
+    }
+
+    public boolean isPluginAlwaysOn(Plugin plugin) {
+        return AlwaysOnPlugins.isLocked(plugin.getClass().getAnnotation(PluginDescriptor.class));
     }
 
     /**
@@ -488,58 +573,45 @@ public class PluginManager {
         return activePlugins.contains(plugin);
     }
 
-    private Plugin instantiate(List<Plugin> scannedPlugins, Class<Plugin> clazz) throws PluginInstantiationException {
+    private Plugin instantiate(List<Plugin> scannedPlugins, Class<Plugin> clazz) throws PluginInstantiationException
+    {
         PluginDependency[] pluginDependencies = clazz.getAnnotationsByType(PluginDependency.class);
-        List<Plugin> deps = new ArrayList<>();
-        for (PluginDependency pluginDependency : pluginDependencies) {
+        List<Module> modules = new ArrayList<>();
+        for (PluginDependency pluginDependency : pluginDependencies)
+        {
             Optional<Plugin> dependency = scannedPlugins.stream().filter(p -> p.getClass() == pluginDependency.value()).findFirst();
-            if (!dependency.isPresent()) {
+            if (!dependency.isPresent())
+            {
                 throw new PluginInstantiationException("Unmet dependency for " + clazz.getSimpleName() + ": " + pluginDependency.value().getSimpleName());
             }
-            deps.add(dependency.get());
+
+            modules.add(pluginModuleFactory.dependencyModule(dependency.get()));
         }
 
         Plugin plugin;
-        try {
+        try
+        {
             plugin = clazz.getDeclaredConstructor().newInstance();
-        } catch (ThreadDeath e) {
+        }
+        catch (ThreadDeath e)
+        {
             throw e;
-        } catch (Throwable ex) {
+        }
+        catch (Throwable ex)
+        {
             throw new PluginInstantiationException(ex);
         }
 
-        try {
+        try
+        {
             Injector parent = Microbot.getInjector();
 
-            if (deps.size() > 1) {
-                List<Module> modules = new ArrayList<>(deps.size());
-                for (Plugin p : deps) {
-                    // Create a module for each dependency
-                    Module module = (Binder binder) ->
-                    {
-                        binder.bind((Class<Plugin>) p.getClass()).toInstance(p);
-                        binder.install(p);
-                    };
-                    modules.add(module);
-                }
-
-                // Create a parent injector containing all of the dependencies
-                parent = parent.createChildInjector(modules);
-            } else if (!deps.isEmpty()) {
-                // With only one dependency we can simply use its injector
-                parent = deps.get(0).injector;
-            }
-
-            // Create injector for the module
-            Module pluginModule = (Binder binder) ->
-            {
-                // Since the plugin itself is a module, it won't bind itself, so we'll bind it here
-                binder.bind(clazz).toInstance(plugin);
-                binder.install(plugin);
-            };
-            Injector pluginInjector = parent.createChildInjector(pluginModule);
+            modules.add(pluginModuleFactory.new PluginModule(plugin));
+            Injector pluginInjector = parent.createChildInjector(modules);
             plugin.injector = pluginInjector;
-        } catch (CreationException ex) {
+        }
+        catch (Throwable ex)
+        {
             throw new PluginInstantiationException(ex);
         }
 
@@ -553,58 +625,29 @@ public class PluginManager {
 
     public void remove(Plugin plugin) {
         plugins.remove(plugin);
+        unloadingPlugins.remove(plugin);
+        shutdownFailures.remove(plugin);
+        MicrobotPluginFailures.removed(plugin);
+    }
+
+    /** Prepare an external instance without publishing it in the live plugin list. */
+    @SuppressWarnings("unchecked")
+    public Plugin preparePlugin(Class<? extends Plugin> type, Collection<Plugin> dependencies)
+            throws PluginInstantiationException {
+        return instantiate(new ArrayList<>(dependencies), (Class<Plugin>) type);
+    }
+
+    /** Prevent profile changes and UI toggles from restarting a plugin during permanent disposal. */
+    public void setPluginUnloading(Plugin plugin, boolean unloading) {
+        if (unloading) {
+            unloadingPlugins.add(plugin);
+        } else {
+            unloadingPlugins.remove(plugin);
+        }
     }
 
     public Collection<Plugin> getPlugins() {
         return plugins;
-    }
-
-    private void schedule(Plugin plugin) {
-        for (Method method : plugin.getClass().getMethods()) {
-            Schedule schedule = method.getAnnotation(Schedule.class);
-
-            if (schedule == null) {
-                continue;
-            }
-
-            Runnable runnable = null;
-            try {
-                final Class<?> clazz = method.getDeclaringClass();
-                final MethodHandles.Lookup caller = ReflectUtil.privateLookupIn(clazz);
-                final MethodType subscription = MethodType.methodType(method.getReturnType(), method.getParameterTypes());
-                final MethodHandle target = caller.findVirtual(clazz, method.getName(), subscription);
-                final CallSite site = LambdaMetafactory.metafactory(
-                        caller,
-                        "run",
-                        MethodType.methodType(Runnable.class, clazz),
-                        subscription,
-                        target,
-                        subscription);
-
-                final MethodHandle factory = site.getTarget();
-                runnable = (Runnable) factory.bindTo(plugin).invokeExact();
-            } catch (Throwable e) {
-                log.warn("Unable to create lambda for method {}", method, e);
-            }
-
-            ScheduledMethod scheduledMethod = new ScheduledMethod(schedule, method, plugin, runnable);
-            log.debug("Scheduled task {}", scheduledMethod);
-
-            scheduler.addScheduledMethod(scheduledMethod);
-        }
-    }
-
-    private void unschedule(Plugin plugin) {
-        List<ScheduledMethod> methods = new ArrayList<>(scheduler.getScheduledMethods());
-
-        for (ScheduledMethod method : methods) {
-            if (method.getObject() != plugin) {
-                continue;
-            }
-
-            log.debug("Removing scheduled task {}", method);
-            scheduler.removeScheduledMethod(method);
-        }
     }
 
     /**
