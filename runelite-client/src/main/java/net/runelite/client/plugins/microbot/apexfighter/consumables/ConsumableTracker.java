@@ -34,7 +34,7 @@ public class ConsumableTracker {
             
             if (isTrackableConsumable(item)) {
                 try {
-                    int gePrice = Microbot.getItemManager().getItemPrice(item.getId());
+                    int gePrice = (int) Microbot.getItemManager().getItemPrice(item.getId());
                     CostTracker.getInstance().setGEPrice(item.getId(), gePrice);
                 } catch (Exception e) {
                     Microbot.log("Failed to get price for item: " + item.getName() + " (" + item.getId() + ")");
@@ -457,7 +457,7 @@ public class ConsumableTracker {
      */
     public void updateItemPrice(int itemId) {
         try {
-            int gePrice = Microbot.getItemManager().getItemPrice(itemId);
+            int gePrice = (int) Microbot.getItemManager().getItemPrice(itemId);
             CostTracker.getInstance().setGEPrice(itemId, gePrice);
         } catch (Exception e) {
             Microbot.log("Failed to update price for item ID: " + itemId);

@@ -5,7 +5,6 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.microbot.Microbot;
-import net.runelite.client.plugins.microbot.pluginscheduler.condition.ui.util.ConditionConfigPanelUtil;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
 import javax.inject.Inject;
@@ -63,10 +62,11 @@ public class VarrockCleanerPlugin extends Plugin {
                 selectedSkill.getDisplayName()
             );
             
-            ConditionConfigPanelUtil.showWarningDialog(
+            javax.swing.JOptionPane.showMessageDialog(
                 null,
                 message,
-                "Antique Lamp - Skill Level Too Low"
+                "Antique Lamp - Skill Level Too Low",
+                javax.swing.JOptionPane.WARNING_MESSAGE
             );
         }
     }

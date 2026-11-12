@@ -91,7 +91,6 @@ public class ChaosAltarScript extends Script {
                 // Execute state action
                 switch (currentState) {
                     case BANK:
-                        plugin.lockCondition.lock();
                         handleBanking();
                         break;
                     case WALK_TO_BANK:
@@ -122,7 +121,6 @@ public class ChaosAltarScript extends Script {
                         break;
                     case DIE_TO_NPC:
                         dieToNpc();
-                        plugin.lockCondition.unlock();
                         handleBanking();
                         break;
                     default:

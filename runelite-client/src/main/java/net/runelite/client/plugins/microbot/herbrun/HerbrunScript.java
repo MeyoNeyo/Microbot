@@ -67,9 +67,9 @@ public class HerbrunScript extends Script {
                                              config.enableGuild();
                     
                     if (!anyPatchEnabled) {
-                        plugin.reportFinished("No herb patches enabled in configuration. Please enable at least one patch.", true);
+                        Microbot.log("No herb patches enabled in configuration. Please enable at least one patch.");
                     } else {
-                        plugin.reportFinished("No herb patches ready to farm (all enabled patches are still growing or already harvested)", true);
+                        Microbot.log("No herb patches ready to farm (all enabled patches are still growing or already harvested)");
                     }
                     this.shutdown();
                     return;
@@ -87,7 +87,7 @@ public class HerbrunScript extends Script {
                     }
                     
                     if (!equipmentLoaded || !inventoryLoaded) {                         
-                        plugin.reportFinished("Failed to load inventory setup - Equipment: " + equipmentLoaded + ", Inventory: " + inventoryLoaded, false);
+                        Microbot.log("Failed to load inventory setup - Equipment: " + equipmentLoaded + ", Inventory: " + inventoryLoaded);
                         return;
                     }
                     Rs2Bank.closeBank();
@@ -109,7 +109,7 @@ public class HerbrunScript extends Script {
                     Rs2Bank.depositAll();
                 }
                 HerbrunPlugin.status = "Finished";
-                plugin.reportFinished("Herb run finished",true);
+                Microbot.log("Herb run finished");
                 this.shutdown();
                 
             }

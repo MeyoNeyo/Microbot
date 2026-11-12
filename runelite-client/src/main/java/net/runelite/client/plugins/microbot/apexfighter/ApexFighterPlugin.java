@@ -153,7 +153,7 @@ public class ApexFighterPlugin extends Plugin {
         for (LootEntry entry : sessionLoot.values()) {
             int price = 0;
             try {
-                price = Microbot.getItemManager().getItemPrice(entry.getItemId());
+                price = (int) Microbot.getItemManager().getItemPrice(entry.getItemId());
             } catch (Exception ignored) {}
             total += (long) price * entry.getQuantity();
         }

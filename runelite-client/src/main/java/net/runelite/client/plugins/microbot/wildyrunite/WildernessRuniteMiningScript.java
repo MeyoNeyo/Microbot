@@ -456,7 +456,7 @@ public class WildernessRuniteMiningScript extends Script {
         setTopDownCameraView();
 
         try {
-            orePrice = Microbot.getItemManager().search("Runite ore").get(0).getPrice();
+            orePrice = (int) Microbot.getItemManager().search("Runite ore").get(0).getPrice();
             updateStatus("Runite ore price fetched: " + orePrice + " gp");
         } catch (Exception e) {
             orePrice = 11500;

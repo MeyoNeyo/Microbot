@@ -341,7 +341,7 @@ public class WineOfZamorakScript extends Script {
                         world.setPlayerCount(apiWorld.getPlayers());
                         world.setActivity(apiWorld.getActivity());
                         world.setAddress(apiWorld.getAddress());
-                        world.setLocation(apiWorld.getLocation());
+                        world.setLocation(apiWorld.getRegion().getId());
                         if (isValidApiWorld(world)) {
                             availableWorlds.add(world);
                             validWorldCount++;
