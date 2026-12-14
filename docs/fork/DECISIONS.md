@@ -56,3 +56,8 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 - **2026-12-15: verify-changed reruns its unit tests and fails on zero passed.** An up-to-date
   `runUnitTests` task ran nothing and the script reported "0 passed" as green. `--rerun` makes
   every run prove the tests; zero passed is now a failure.
+- **2026-12-15: F2P Ascent's reader does not extend `Script`.** Verifier FAIL: scheduling on a
+  Script executor posts `ScriptStarted`, which lifts the auto-login suppression, so a read-only
+  overlay could cause a login. The reader owns one daemon thread; `F2pAscentReadOnlyTest` keeps
+  it outside `Script`. It no longer writes the global `Microbot.status`. The DS1 gate also
+  checks Hitpoints 40 and an anti-dragon shield; weapon, armour and food stay manual for now.

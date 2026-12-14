@@ -56,10 +56,12 @@ public final class F2pRoute {
                 // account that did the quest below these levels does not stall here.
                 new Step("ds1-readiness", "Dragon Slayer I readiness", Step.Kind.GATE,
                         anyOf(allOf(melee(40),
+                                        skillAtLeast(Skill.HITPOINTS, 40),
                                         skillAtLeast(Skill.PRAYER, 31),
                                         skillAtLeast(Skill.SMITHING, 34),
                                         skillAtLeast(Skill.CRAFTING, 8),
-                                        questPointsAtLeast(32)),
+                                        questPointsAtLeast(32),
+                                        itemOwned(ItemID.ANTIDRAGONBREATHSHIELD, 1, "Anti-dragon shield")),
                                 questDone(Quest.DRAGON_SLAYER_I)),
                         List.of()),
                 quest(Quest.DRAGON_SLAYER_I));

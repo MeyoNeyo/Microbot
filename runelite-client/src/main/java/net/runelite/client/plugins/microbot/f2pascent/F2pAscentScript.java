@@ -3,23 +3,25 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.inject.Singleton;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.plugins.microbot.Microbot;
-import net.runelite.client.plugins.microbot.Script;
 
 /**
  * Re-reads the account every second, plans the route and publishes the result for the overlay.
- * Read-only: it deliberately skips {@code super.run()}, whose readiness check also toggles run,
- * drinks stamina potions and executes queued blocking events. This script must never act.
+ * Read-only, so it deliberately does not extend {@code Script}: scheduling on a Script's executor
+ * posts {@code ScriptStarted}, which lifts the auto-login suppression, and {@code Script.run()}
+ * toggles run and drinks stamina potions. It owns a single daemon thread instead.
  * Singleton so the plugin and the overlay share one instance.
  */
 @Slf4j
 @Singleton
-public class F2pAscentScript extends Script {
+public class F2pAscentScript {
     private static final long TICK_MS = 1000;
 
     @Value
@@ -31,6 +33,7 @@ public class F2pAscentScript extends Script {
 
     private final List<Step> route = F2pRoute.build();
     private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
+    private ScheduledExecutorService executor;
     private String lastStepId;
 
     /** The latest published state; empty until the first read after login. */
@@ -38,56 +41,58 @@ public class F2pAscentScript extends Script {
         return Optional.ofNullable(snapshot.get());
     }
 
-    public boolean run(F2pAscentConfig config) {
-        if (isRunning()) {
-            return true;
+    public synchronized void start(F2pAscentConfig config) {
+        if (executor != null) {
+            return;
         }
-        mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
+        ScheduledExecutorService started = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "f2p-ascent-reader");
+            thread.setDaemon(true);
+            return thread;
+        });
+        started.scheduleWithFixedDelay(() -> {
             try {
-                tick(config);
+                tick(config, started);
             } catch (Exception ex) {
                 log.error("F2P Ascent: reading account state failed", ex);
             }
         }, 0, TICK_MS, TimeUnit.MILLISECONDS);
-        return true;
+        executor = started;
     }
 
-    private void tick(F2pAscentConfig config) {
-        if (Thread.currentThread().isInterrupted()) {
-            return;
+    public synchronized void stop() {
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
         }
+        snapshot.set(null);
+        lastStepId = null;
+    }
+
+    private void tick(F2pAscentConfig config, ScheduledExecutorService owner) {
         if (!Microbot.isLoggedIn()) {
             snapshot.set(null);
             return;
         }
         Optional<AccountState> read = AccountStateReader.read(config.tradingUnlockedManual());
-        if (read.isEmpty()) {
+        if (read.isEmpty() || owner.isShutdown()) {
             return;
         }
         AccountState account = read.get();
         Plan plan = Planner.plan(route, account);
-        snapshot.set(new Snapshot(account, plan, TradeUnlock.evaluate(account)));
-
-        Optional<Step> current = plan.getCurrent().map(Plan.Current::getStep);
-        Microbot.status = "F2P Ascent: " + current.map(Step::getTitle).orElse("route complete");
-        String stepId = current.map(Step::getId).orElse(null);
-        if (!Objects.equals(stepId, lastStepId)) {
-            lastStepId = stepId;
-            log.info("F2P Ascent: {}/{} done, now {}", plan.getDone().size(), plan.getTotalSteps(),
-                    current.map(Step::getTitle).orElse("route complete"));
+        Snapshot next = new Snapshot(account, plan, TradeUnlock.evaluate(account));
+        synchronized (this) {
+            // A tick that was already running when stop() ran must not republish.
+            if (owner != executor) {
+                return;
+            }
+            snapshot.set(next);
+            String stepId = plan.getCurrent().map(current -> current.getStep().getId()).orElse(null);
+            if (!Objects.equals(stepId, lastStepId)) {
+                lastStepId = stepId;
+                log.info("F2P Ascent: {}/{} done, now {}", plan.getDone().size(), plan.getTotalSteps(),
+                        plan.getCurrent().map(current -> current.getStep().getTitle()).orElse("route complete"));
+            }
         }
-    }
-
-    /**
-     * Cancels only this loop. {@code super.shutdown()} also exits the shared walker, releases held
-     * keys and clears the global pause flag, which would disturb whatever other script is running.
-     */
-    @Override
-    public void shutdown() {
-        if (mainScheduledFuture != null) {
-            mainScheduledFuture.cancel(true);
-        }
-        snapshot.set(null);
-        lastStepId = null;
     }
 }

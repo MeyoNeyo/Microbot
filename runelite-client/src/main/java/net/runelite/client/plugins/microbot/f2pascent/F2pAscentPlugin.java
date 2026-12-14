@@ -35,12 +35,12 @@ public class F2pAscentPlugin extends Plugin {
     @Override
     protected void startUp() {
         overlayManager.add(overlay);
-        script.run(config);
+        script.start(config);
     }
 
     @Override
     protected void shutDown() {
-        script.shutdown();
+        script.stop();
         overlayManager.remove(overlay);
     }
 }

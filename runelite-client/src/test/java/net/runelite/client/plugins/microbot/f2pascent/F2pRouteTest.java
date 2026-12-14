@@ -107,4 +107,20 @@ public class F2pRouteTest {
         assertEquals(Check.MISSING, current.getProgress().getCheck());
         assertTrue(current.getProgress().getDetail(), current.getProgress().getDetail().contains("Smithing 30/34"));
     }
+
+    @Test
+    public void readinessGateNeedsAnAntiDragonShieldOnceLevelsAreMet() {
+        Quest[] beforeDs1 = route.stream()
+                .filter(s -> s.getKind() == Step.Kind.QUEST && !s.getId().equals("quest-dragon-slayer-i"))
+                .map(s -> ((Requirements.QuestDone) s.getDone()).getQuest())
+                .toArray(Quest[]::new);
+        AccountState state = AccountState.builder().quests(finished(beforeDs1)).levels(allSkills(40))
+                .questPoints(43).bankKnown(true).build();
+
+        Plan.Current current = Planner.plan(route, state).getCurrent().orElseThrow();
+
+        assertEquals("ds1-readiness", current.getStep().getId());
+        assertEquals(Check.MISSING, current.getProgress().getCheck());
+        assertTrue(current.getProgress().getDetail(), current.getProgress().getDetail().contains("Anti-dragon shield"));
+    }
 }
