@@ -33,3 +33,6 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   probe run; the full-suite proof run of verify-full.mjs was also stopped at 2750/~5000 (green).
 - **Guard profile for this repo** lives in `~/.claude/hooks/serti/profiles/`, outside the repo,
   so repository content cannot loosen its own guardrails.
+- **2026-12-14: F2P route documented before any orchestrator code** (`docs/fork/f2p-route.md`).
+  The route is theory from the OSRS Wiki; the plugin design waits until the open decisions in
+  its section 8 are answered, so code follows an agreed route instead of shaping it.
