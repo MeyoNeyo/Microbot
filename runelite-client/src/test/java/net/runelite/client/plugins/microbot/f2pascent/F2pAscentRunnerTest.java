@@ -2,11 +2,17 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertEquals;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import org.junit.Test;
+import org.slf4j.LoggerFactory;
 
 public class F2pAscentRunnerTest {
     /** Counts its calls and always answers the same. */
@@ -45,8 +51,7 @@ public class F2pAscentRunnerTest {
 
         runner.act(snapshot(true));
 
-        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WAITING_FOR_EXECUTOR,
-                "No executor yet for Cook's Assistant"), runner.getStatus());
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WAITING_FOR_EXECUTOR, ""), runner.getStatus());
     }
 
     @Test
@@ -57,8 +62,7 @@ public class F2pAscentRunnerTest {
         runner.act(snapshot(false));
 
         assertEquals(1, bank.calls);
-        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WORKING, "Open the bank once: fixed WORKING"),
-                runner.getStatus());
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WORKING, "fixed WORKING"), runner.getStatus());
     }
 
     @Test
@@ -70,8 +74,7 @@ public class F2pAscentRunnerTest {
         runner.act(snapshot(false));
 
         assertEquals(1, bank.calls);
-        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.FAILED, "Open the bank once: fixed FAILED"),
-                runner.getStatus());
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.FAILED, "fixed FAILED"), runner.getStatus());
     }
 
     /** Stands in for Script.run(), whose readiness check toggles run and drinks stamina. */
@@ -111,12 +114,56 @@ public class F2pAscentRunnerTest {
     }
 
     @Test
-    public void stepIsNotExecutedWhenTheScriptIsNotReady() {
+    public void stepIsNotExecutedAndTheStatusSaysWaitingWhenTheScriptIsNotReady() {
         FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
         F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
 
+        runner.act(snapshot(false));
         runner.act(snapshot(false), () -> false);
 
-        assertEquals(0, bank.calls);
+        assertEquals(1, bank.calls);
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WAITING, "not ready"), runner.getStatus());
+    }
+
+    private static List<String> f2paLines(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(F2pAscentRunner.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(line -> line.startsWith(F2paLog.PREFIX))
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    public void aStepThatKeepsWorkingLogsItsStateAndResultOnceNotEveryTick() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        List<String> lines = f2paLines(() -> {
+            for (int tick = 0; tick < 5; tick++) {
+                runner.act(snapshot(false));
+            }
+        });
+
+        assertEquals(List.of(
+                "[F2PA] event=executor step=bank-snapshot result=WORKING status=\"fixed WORKING\"",
+                "[F2PA] event=runner state=WORKING from=IDLE step=bank-snapshot detail=\"fixed WORKING\""), lines);
+    }
+
+    @Test
+    public void aFailedStepLogsTheFailedStateWithItsReason() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.FAILED);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        List<String> lines = f2paLines(() -> runner.act(snapshot(false)));
+
+        assertEquals("[F2PA] event=runner state=FAILED from=IDLE step=bank-snapshot detail=\"fixed FAILED\"", lines.get(1));
     }
 }

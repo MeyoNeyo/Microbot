@@ -26,23 +26,36 @@ public class F2pAscentRunner extends Script {
 
     public enum State {
         IDLE,
+        /** Has a step to run but waits: for the plan, or for {@code Script.run()}'s readiness. */
+        WAITING,
         WORKING,
         WAITING_FOR_EXECUTOR,
         FAILED
     }
 
+    /** {@code detail} is short overlay text; the step it belongs to is the plan's current step. */
     @Value
     public static class Status {
         State state;
-        String message;
+        String detail;
     }
 
-    private static final Status NOT_STARTED = new Status(State.IDLE, "Not started");
+    private static final Status NOT_STARTED = new Status(State.IDLE, "not started");
+    private static final Status WAITING_FOR_PLAN = new Status(State.WAITING, "plan");
+
+    /** What one executor call reported; logged only when it differs from the previous call. */
+    @Value
+    private static class ExecutorReport {
+        String stepId;
+        StepExecutor.Result result;
+        String status;
+    }
 
     private final F2pAscentScript reader;
     private final Supplier<Map<String, StepExecutor>> newExecutors;
     private volatile Map<String, StepExecutor> executors;
     private volatile Status status = NOT_STARTED;
+    private ExecutorReport lastReport;
 
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
@@ -64,12 +77,13 @@ public class F2pAscentRunner extends Script {
             return true;
         }
         executors = newExecutors.get();
-        status = new Status(State.IDLE, "Waiting for the plan");
+        lastReport = null;
+        setStatus(WAITING_FOR_PLAN, null);
         mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
             try {
                 act(reader.getSnapshot(), super::run);
             } catch (Exception ex) {
-                log.error("F2P Ascent: runner tick failed", ex);
+                log.error(F2paLog.format("error", "where", "runner", "reason", ex), ex);
             }
         }, 0, TICK_MS, TimeUnit.MILLISECONDS);
         return true;
@@ -78,7 +92,7 @@ public class F2pAscentRunner extends Script {
     @Override
     public void shutdown() {
         super.shutdown();
-        status = NOT_STARTED;
+        setStatus(NOT_STARTED, null);
     }
 
     void act(Optional<F2pAscentScript.Snapshot> snapshot) {
@@ -94,31 +108,52 @@ public class F2pAscentRunner extends Script {
             return;
         }
         if (snapshot.isEmpty()) {
-            status = new Status(State.IDLE, "Waiting for the plan");
+            setStatus(WAITING_FOR_PLAN, null);
             return;
         }
         Optional<Plan.Current> current = snapshot.get().getPlan().getCurrent();
         if (current.isEmpty()) {
-            status = new Status(State.IDLE, "Route complete");
+            setStatus(new Status(State.IDLE, "route complete"), null);
             return;
         }
         Step step = current.get().getStep();
         StepExecutor executor = executors.get(step.getId());
         if (executor == null) {
-            status = new Status(State.WAITING_FOR_EXECUTOR, "No executor yet for " + step.getTitle());
+            setStatus(new Status(State.WAITING_FOR_EXECUTOR, ""), step);
             return;
         }
         if (!ready.getAsBoolean()) {
+            setStatus(new Status(State.WAITING, "not ready"), step);
             return;
         }
         StepExecutor.Result result = executor.execute(step);
-        String message = step.getTitle() + ": " + executor.status();
-        if (result == StepExecutor.Result.FAILED) {
-            log.warn("F2P Ascent: stopped acting, {}", message);
-            status = new Status(State.FAILED, message);
-        } else {
-            status = new Status(State.WORKING, message);
+        report(new ExecutorReport(step.getId(), result, executor.status()));
+        State state = result == StepExecutor.Result.FAILED ? State.FAILED : State.WORKING;
+        setStatus(new Status(state, executor.status()), step);
+        Microbot.status = step.getTitle() + ": " + executor.status();
+    }
+
+    private void report(ExecutorReport report) {
+        if (!report.equals(lastReport)) {
+            lastReport = report;
+            log.info(F2paLog.format("executor", "step", report.getStepId(), "result", report.getResult(),
+                    "status", report.getStatus()));
         }
-        Microbot.status = message;
+    }
+
+    /** Logs a change of state (not of detail alone), so a working step does not log every tick. */
+    private void setStatus(Status next, Step step) {
+        Status previous = status;
+        status = next;
+        if (previous.getState() == next.getState()) {
+            return;
+        }
+        String line = F2paLog.format("runner", "state", next.getState(), "from", previous.getState(),
+                "step", step == null ? null : step.getId(), "detail", next.getDetail());
+        if (next.getState() == State.FAILED) {
+            log.warn(line);
+        } else {
+            log.info(line);
+        }
     }
 }

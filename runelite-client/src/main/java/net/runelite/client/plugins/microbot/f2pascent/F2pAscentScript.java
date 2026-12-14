@@ -1,7 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -34,7 +33,9 @@ public class F2pAscentScript {
     private final List<Step> route = F2pRoute.build();
     private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
     private ScheduledExecutorService executor;
-    private String lastStepId;
+    /** The last logged plan line; a plan is logged only when this line changes. */
+    private String lastPlanLine;
+    private volatile Boolean lastLoggedIn;
 
     /** The latest published state; empty until the first read after login. */
     public Optional<Snapshot> getSnapshot() {
@@ -54,7 +55,7 @@ public class F2pAscentScript {
             try {
                 tick(config, started);
             } catch (Exception ex) {
-                log.error("F2P Ascent: reading account state failed", ex);
+                log.error(F2paLog.format("error", "where", "reader", "reason", ex), ex);
             }
         }, 0, TICK_MS, TimeUnit.MILLISECONDS);
         executor = started;
@@ -66,11 +67,17 @@ public class F2pAscentScript {
             executor = null;
         }
         snapshot.set(null);
-        lastStepId = null;
+        lastPlanLine = null;
+        lastLoggedIn = null;
     }
 
     private void tick(F2pAscentConfig config, ScheduledExecutorService owner) {
-        if (!Microbot.isLoggedIn()) {
+        boolean loggedIn = Microbot.isLoggedIn();
+        if (!Boolean.valueOf(loggedIn).equals(lastLoggedIn)) {
+            lastLoggedIn = loggedIn;
+            log.info(F2paLog.format("login", "loggedIn", loggedIn));
+        }
+        if (!loggedIn) {
             snapshot.set(null);
             return;
         }
@@ -87,11 +94,10 @@ public class F2pAscentScript {
                 return;
             }
             snapshot.set(next);
-            String stepId = plan.getCurrent().map(current -> current.getStep().getId()).orElse(null);
-            if (!Objects.equals(stepId, lastStepId)) {
-                lastStepId = stepId;
-                log.info("F2P Ascent: {}/{} done, now {}", plan.getDone().size(), plan.getTotalSteps(),
-                        plan.getCurrent().map(current -> current.getStep().getTitle()).orElse("route complete"));
+            String planLine = F2paLog.plan(plan);
+            if (!planLine.equals(lastPlanLine)) {
+                lastPlanLine = planLine;
+                log.info(planLine);
             }
         }
     }

@@ -2,6 +2,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import com.google.inject.Provides;
 import javax.inject.Inject;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -16,6 +17,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
         enabledByDefault = true,
         alwaysOn = true
 )
+@Slf4j
 public class F2pAscentPlugin extends Plugin {
 
     @Inject
@@ -40,6 +42,8 @@ public class F2pAscentPlugin extends Plugin {
 
     @Override
     protected void startUp() {
+        log.info(F2paLog.format("start", "dryRun", config.dryRun(), "showOverlay", config.showOverlay(),
+                "tradeTick", config.tradingUnlockedManual()));
         overlayManager.add(overlay);
         script.start(config);
         if (!config.dryRun()) {
@@ -52,6 +56,7 @@ public class F2pAscentPlugin extends Plugin {
         runner.shutdown();
         script.stop();
         overlayManager.remove(overlay);
+        log.info(F2paLog.format("stop"));
     }
 
     @Subscribe
@@ -59,6 +64,7 @@ public class F2pAscentPlugin extends Plugin {
         if (!F2pAscentConfig.GROUP.equals(event.getGroup()) || !F2pAscentConfig.DRY_RUN.equals(event.getKey())) {
             return;
         }
+        log.info(F2paLog.format("config", "dryRun", config.dryRun()));
         if (config.dryRun()) {
             runner.shutdown();
         } else {

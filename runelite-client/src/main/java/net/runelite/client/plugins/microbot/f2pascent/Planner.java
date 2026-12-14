@@ -19,10 +19,14 @@ public final class Planner {
         List<Step> done = new ArrayList<>();
         List<Step> pending = new ArrayList<>();
         Outcome currentProgress = null;
+        Step previous = null;
         for (Step step : route) {
             Outcome outcome = step.getDone().check(state);
             if (outcome.getCheck() == Check.MET) {
                 done.add(step);
+                if (pending.isEmpty()) {
+                    previous = step;
+                }
             } else {
                 if (pending.isEmpty()) {
                     currentProgress = outcome;
@@ -31,14 +35,14 @@ public final class Planner {
             }
         }
         if (pending.isEmpty()) {
-            return new Plan(List.copyOf(done), Optional.empty(), List.of(), route.size());
+            return new Plan(List.copyOf(done), Optional.ofNullable(previous), Optional.empty(), List.of(), route.size());
         }
         Step step = pending.get(0);
         List<Outcome> requirements = step.getRequires().stream()
                 .map(r -> r.check(state))
                 .collect(Collectors.toUnmodifiableList());
         List<Step> next = List.copyOf(pending.subList(1, Math.min(pending.size(), NEXT_STEPS + 1)));
-        return new Plan(List.copyOf(done), Optional.of(new Plan.Current(step, currentProgress, requirements)),
-                next, route.size());
+        return new Plan(List.copyOf(done), Optional.ofNullable(previous),
+                Optional.of(new Plan.Current(step, currentProgress, requirements)), next, route.size());
     }
 }

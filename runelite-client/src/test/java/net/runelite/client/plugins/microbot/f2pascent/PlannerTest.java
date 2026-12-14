@@ -93,6 +93,32 @@ public class PlannerTest {
     }
 
     @Test
+    public void previousIsTheLastDoneStepBeforeTheCurrentOneNotOneDoneOutOfOrder() {
+        Map<Quest, QuestState> quests = new HashMap<>(allStates(QuestState.NOT_STARTED));
+        quests.put(Quest.COOKS_ASSISTANT, QuestState.FINISHED);
+        quests.put(Quest.SHEEP_SHEARER, QuestState.FINISHED);
+        quests.put(Quest.IMP_CATCHER, QuestState.FINISHED);
+
+        Plan plan = Planner.plan(ROUTE, AccountState.builder().quests(quests).build());
+
+        assertEquals("SHEEP_SHEARER", plan.getPrevious().orElseThrow().getId());
+    }
+
+    @Test
+    public void nothingDoneHasNoPreviousStep() {
+        Plan plan = Planner.plan(ROUTE, AccountState.builder().quests(allStates(QuestState.NOT_STARTED)).build());
+
+        assertFalse(plan.getPrevious().isPresent());
+    }
+
+    @Test
+    public void finishedRouteHasTheLastStepAsPrevious() {
+        Plan plan = Planner.plan(ROUTE, AccountState.builder().quests(allStates(QuestState.FINISHED)).build());
+
+        assertEquals("WITCHS_POTION", plan.getPrevious().orElseThrow().getId());
+    }
+
+    @Test
     public void finishedRouteHasNoCurrentStep() {
         Plan plan = Planner.plan(ROUTE, AccountState.builder().quests(allStates(QuestState.FINISHED)).build());
 

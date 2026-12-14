@@ -82,7 +82,7 @@ public class F2pAscentOverlay extends OverlayPanel {
         F2pAscentRunner.Status status = runner.getStatus();
         Color color = runnerColor(status.getState());
         line("Runner:", status.getState().name().toLowerCase(Locale.ROOT).replace('_', ' '), color);
-        line("  " + status.getMessage(), "", color);
+        line("  " + status.getDetail(), "", color);
     }
 
     private static Color runnerColor(F2pAscentRunner.State state) {

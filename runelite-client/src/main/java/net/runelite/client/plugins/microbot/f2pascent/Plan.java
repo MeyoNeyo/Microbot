@@ -17,6 +17,8 @@ public class Plan {
 
     /** Every step whose done-check is MET, in route order (also those done out of order). */
     List<Step> done;
+    /** The last done step before the current one in route order (the last done step once the route is complete). */
+    Optional<Step> previous;
     /** Empty when every step is done. */
     Optional<Current> current;
     /** Up to three not-done steps after the current one. */
