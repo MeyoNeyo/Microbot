@@ -1,0 +1,38 @@
+package net.runelite.client.plugins.microbot.f2pascent;
+
+import java.util.Map;
+import java.util.OptionalInt;
+import lombok.Builder;
+import lombok.Value;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
+import net.runelite.api.Skill;
+
+/**
+ * What the plugin knows about the account at one moment. Built from the game by
+ * {@link AccountStateReader}; everything else only reads it. A quest or skill missing from its
+ * map has not been read yet and checks as UNKNOWN.
+ */
+@Value
+@Builder
+public class AccountState {
+    @Builder.Default
+    Map<Quest, QuestState> quests = Map.of();
+    int questPoints;
+    /** Real (unboosted) levels. */
+    @Builder.Default
+    Map<Skill, Integer> levels = Map.of();
+    int totalLevel;
+    /** Item id to quantity. */
+    @Builder.Default
+    Map<Integer, Integer> inventory = Map.of();
+    /** Item id to quantity, from the bank mirror cache; meaningful only when {@link #bankKnown}. */
+    @Builder.Default
+    Map<Integer, Integer> bank = Map.of();
+    boolean bankKnown;
+    /** Raw ACCOUNT_SUMMARY_PLAYTIME value; empty while the game has not filled it (0). */
+    @Builder.Default
+    OptionalInt playtimeRaw = OptionalInt.empty();
+    /** The user ticked "Trading unlocked" after checking in game. */
+    boolean tradeConfirmedManually;
+}

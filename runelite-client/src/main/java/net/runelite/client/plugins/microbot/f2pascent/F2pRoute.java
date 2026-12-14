@@ -1,0 +1,82 @@
+package net.runelite.client.plugins.microbot.f2pascent;
+
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.allOf;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemOwned;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questDone;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questPointsAtLeast;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.skillAtLeast;
+
+import java.util.List;
+import java.util.Locale;
+import net.runelite.api.Quest;
+import net.runelite.api.Skill;
+import net.runelite.api.gameval.ItemID;
+
+/**
+ * The free-to-play route from docs/fork/f2p-route.md (sections 3, 4 and phase 6) as data.
+ * Shield of Arrav is skipped: it needs a second player.
+ */
+public final class F2pRoute {
+    private F2pRoute() {
+    }
+
+    public static List<Step> build() {
+        return List.of(
+                // Quest block A
+                quest(Quest.COOKS_ASSISTANT),
+                quest(Quest.SHEEP_SHEARER),
+                quest(Quest.X_MARKS_THE_SPOT),
+                quest(Quest.RUNE_MYSTERIES),
+                quest(Quest.THE_RESTLESS_GHOST),
+                quest(Quest.ROMEO__JULIET),
+                quest(Quest.PIRATES_TREASURE),
+                quest(Quest.MISTHALIN_MYSTERY),
+                train("melee-20", "Melee 20/20/20", melee(20)),
+                quest(Quest.MUDFOOTS_BIG_ADVENTURE),
+                // Quest block B
+                quest(Quest.PRINCE_ALI_RESCUE),
+                quest(Quest.IMP_CATCHER),
+                quest(Quest.ERNEST_THE_CHICKEN),
+                quest(Quest.VAMPYRE_SLAYER),
+                quest(Quest.DORICS_QUEST,
+                        itemOwned(ItemID.CLAY, 6, "Clay"),
+                        itemOwned(ItemID.COPPER_ORE, 4, "Copper ore"),
+                        itemOwned(ItemID.IRON_ORE, 2, "Iron ore")),
+                quest(Quest.GOBLIN_DIPLOMACY),
+                quest(Quest.BLACK_KNIGHTS_FORTRESS, questPointsAtLeast(12)),
+                quest(Quest.DEMON_SLAYER),
+                quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
+                quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
+                quest(Quest.WITCHS_POTION),
+                quest(Quest.THE_IDES_OF_MILK),
+                train("melee-30", "Melee 30/30/30", melee(30)),
+                quest(Quest.THE_CORSAIR_CURSE),
+                // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an
+                // account that did the quest below these levels does not stall here.
+                new Step("ds1-readiness", "Dragon Slayer I readiness", Step.Kind.GATE,
+                        anyOf(allOf(melee(40),
+                                        skillAtLeast(Skill.PRAYER, 31),
+                                        skillAtLeast(Skill.SMITHING, 34),
+                                        skillAtLeast(Skill.CRAFTING, 8),
+                                        questPointsAtLeast(32)),
+                                questDone(Quest.DRAGON_SLAYER_I)),
+                        List.of()),
+                quest(Quest.DRAGON_SLAYER_I));
+    }
+
+    private static Step quest(Quest quest, Requirement... requires) {
+        String id = "quest-" + quest.name().toLowerCase(Locale.ROOT).replaceAll("_+", "-");
+        return new Step(id, quest.getName(), Step.Kind.QUEST, questDone(quest), List.of(requires));
+    }
+
+    private static Step train(String id, String title, Requirement target) {
+        return new Step(id, title, Step.Kind.TRAIN, target, List.of());
+    }
+
+    private static Requirement melee(int level) {
+        return allOf(skillAtLeast(Skill.ATTACK, level),
+                skillAtLeast(Skill.STRENGTH, level),
+                skillAtLeast(Skill.DEFENCE, level));
+    }
+}
