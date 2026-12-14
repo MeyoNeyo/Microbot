@@ -8,9 +8,9 @@ Account profile (2026-12-14):
 
 - Fresh free-to-play account, normal (not ironman, not hardcore), botted with Microbot plugins.
 - Tutorial Island is done; the account stands in Lumbridge with the tutorial starter kit.
-- Adventure Paths status is unknown: the account did not knowingly opt in. If it told the
-  Gielinor Guide it is "experienced" it can never join; if it only opted out it can rejoin at
-  Adventurer Jon (Lumbridge). Check this first (step 0).
+- **No Adventure Paths**: the account told the Gielinor Guide it is "experienced", so it can
+  never join. Account Starter's full run is out; its *Quest only* mode still does Mudfoot's
+  Big Adventure.
 - Play style: **ironman-like**. Gather and make your own supplies; use the GE only to buy a few
   shortcuts (quest items, feathers, runes) and, after the trade unlock, to sell surplus.
 - "Max" means 99 in every F2P skill (15 skills, total 1493) where practical; Prayer 99 is the
@@ -60,8 +60,6 @@ jewellery). Gathering for profit (ore, logs, fish) only pays after the unlock.
 
 | Phase | Goal | Exit condition |
 |---|---|---|
-| 0 | Check Adventure Paths | Talked to Adventurer Jon; know whether the account can join |
-| 1 | Starter (only if Adventure Paths is open) | Account Starter Combat + Gatherer paths done |
 | 2 | Quest block A: safe, no-combat quests | 13 QP, essence mine open |
 | 3 | Training block 1 + Mudfoot | Melee ~20, food supply, Mudfoot's Big Adventure done |
 | 4 | Quest block B: combat and skill quests | All F2P quests except Shield of Arrav and Dragon Slayer I |
@@ -69,15 +67,13 @@ jewellery). Gathering for profit (ore, logs, fish) only pays after the unlock.
 | 6 | Dragon Slayer I prep and quest | DS1 done; Corsair Cove open |
 | 7 | Long tail to 99 | Per-skill methods in section 6 |
 
-If phase 0 shows the account can join Adventure Paths, phase 1 replaces most of training
-block 1 and gives the Mudfoot quest as part of the run. Otherwise phase 1 is skipped and
-Mudfoot is done with Account Starter's **Quest only** mode in phase 3.
+Phases 0 and 1 (Adventure Paths) do not apply to this account. Mudfoot is done with Account
+Starter's **Quest only** mode in phase 3.
 
-## 3. Phase 0-3: from Lumbridge to Mudfoot
+Speed rule (decision 1): within the safe, self-sufficient options, always pick the **fastest
+XP** method, not the most AFK one.
 
-**Phase 0 – check Adventure Paths.** Talk to Adventurer Jon in Lumbridge. "Not participating"
-with a rejoin option: rejoin and run Account Starter (phase 1, Paths = Everything). An account
-that answered "experienced" on Tutorial Island cannot join; skip to phase 2.
+## 3. Phases 2-3: from Lumbridge to Mudfoot
 
 **Phase 2 – quest block A** (no skill or combat requirements; all near Lumbridge, Draynor,
 Varrock and Port Sarim):
@@ -139,17 +135,36 @@ Training inside this phase, in the gaps between quests:
   for trout before Corsair Curse.
 - Melee to ~30 (giant frogs, Al Kharid warriors) before Corsair Curse.
 
-**Lamp policy (open decision, see section 8).** About 8,600 XP in free lamps (X Marks, Romeo &
-Juliet, Mudfoot ×4, Ernest, Black Knights ×2, Demon Slayer ×2, Ides of Milk). Proposal: Prayer
-until 31, the rest into Magic or a slow skill.
+**Lamp policy (decided): every lamp goes to Prayer.** About 8,600 XP in free lamps (X Marks,
+Romeo & Juliet, Mudfoot ×4, Ernest, Black Knights ×2, Demon Slayer ×2; Ides of Milk's combat
+lamp can also go to Prayer). With The Restless Ghost's 1,125 that is roughly 9,700 Prayer XP:
+about **Prayer 27** from quests alone (level 27 = 9,730 XP, level 31 = 14,833 XP, standard XP
+table). The rest to 43-45 comes from burying own bones (big bones from giant frogs and hill
+giants).
 
 ### Phase 6: Dragon Slayer I
 
 Requirements: 32 QP (met after quest block B), Crafting 8 (quests), **Smithing 34**. Elvarg is
 level 83; the wiki calls the stats needed "significantly higher than any other" F2P quest.
-Proposed targets before starting: Attack/Strength/Defence 40, Prayer 31+, Smithing 34, a
-stack of self-caught trout/salmon or swordfish, anti-dragon shield. Reward: Strength and
-Defence 18,650 each, rune platebody, Corsair Cove (maples, swordfish, ogresses).
+
+Decision: do DS1 only when a **readiness check** passes. The plugin checks this from game
+state before it starts the quest; a fail means "train first", not "try anyway".
+
+| Check | Target | Source of the item / level |
+|---|---|---|
+| Attack / Strength / Defence | 40 / 40 / 40 | Hill giants, giant frogs (section 5) |
+| Hitpoints | ~40 | Follows from melee |
+| Prayer | 31+ (Protect Item not needed; just buffer) | Lamps + bones |
+| Smithing | 34 | Knight's Sword + own bars |
+| Crafting | 8 | Quests |
+| Weapon | Rune scimitar (40 Att) or adamant scimitar (30) | Buy on the GE (buying is allowed) |
+| Armour | Rune or adamant med/full helm, platelegs; body is the reward | GE buy, or own smithing later |
+| Shield | Anti-dragon shield | Free from Duke Horacio, Lumbridge Castle |
+| Food | 20+ of the best own fish (salmon/tuna/lobster/swordfish) | Own fishing and cooking |
+
+The 40/40/40 target is this document's proposal, derived from Elvarg's level and the wiki's
+warning; the wiki pages read give no exact recommended levels. Reward: Strength and Defence
+18,650 each, rune platebody, Corsair Cove (maples, swordfish, ogresses).
 
 ## 5. Mid-game skilling targets
 
@@ -199,7 +214,6 @@ in game yet.**
 
 | Route step | Existing plugin | Gap to check |
 |---|---|---|
-| Phase 1 (if open) | Account Starter 1.0.4 (built locally from Microbot-Hub PR #1112) | — |
 | Mudfoot's Big Adventure | Account Starter, *Quest only* mode | The built-in Quest Helper has no Mudfoot helper (quest is from Nov 2026) |
 | All other quests | Built-in Microbot Quest Helper (`microbot/questhelper`, `QuestScript`), "Obtain Missing Items" | Which F2P quests it completes unattended; its item fetching must stay self-sufficient (gather, not buy) |
 | Melee/Ranged training | AIO Fighter | Spot list, food/banking, safespots |
@@ -217,29 +231,72 @@ in game yet.**
 The missing piece is an **orchestrator**: something that knows the current phase, picks the
 next step, starts the right plugin with the right settings, and stops it at the target.
 
-## 8. Open decisions (for the user)
+## 8. Decisions (2026-12-14)
 
-1. **What "optimal" means**: decided: ironman-like and self-sufficient, limited GE. Still
-   open: fastest XP versus most AFK/robust. Proposal: robust and AFK first, because a failing
-   bot step costs more than slower XP.
-2. **Lamp skill**: Prayer (proposal), or spread over slow skills.
-3. **Shield of Arrav**: skip (proposal) or do it with a second account.
-4. **Dragon Slayer I**: include (proposal; unlocks Corsair Cove) or stop at 44 QP.
-5. **Wilderness content** (runite, greater demons, lava maze): exclude (proposal).
-6. **Prayer target**: 43-45 (proposal) instead of 99.
-7. **Session shape**: hours per day and break pattern; affects the 20-hour unlock timing.
+1. **Speed**: fastest XP among safe, self-sufficient methods (not most AFK).
+2. **Lamps**: all to Prayer.
+3. **Shield of Arrav**: skipped (needs a second player).
+4. **Dragon Slayer I**: yes, gated by the readiness check in phase 6.
+5. **Wilderness content**: excluded.
+6. **Prayer**: 43-45 for now; 99 later as one of the last skills.
+7. **Resume**: the plugin must pick up where the account is, every time it starts (section 9).
+8. Still open: hours per day and break pattern.
 
-## 9. Plugin implications (sketch, decided after the route is agreed)
+## 9. Plugin requirements and design (draft)
 
-- One fork-owned plugin (for example `f2proute`) with a state machine (see
-  `microbot/statemachine/AGENTS.md`): phases from section 2, a step list per phase, each step
-  = *goal condition* (skill level, quest state, QP, varbit) + *executor* (delegate to an
-  existing plugin, or own code where no plugin fits).
-- The route itself as data (JSON/enum), so the order can change without code changes.
-- Progress derived from game state (skills, quest states, play time), never only stored, so
-  a restart resumes correctly.
-- First prototype question to answer: can one plugin start, configure and stop another Hub
-  plugin reliably? That decides between "orchestrate existing plugins" and "own executors".
+### What the plugin must know on every start (decision 7)
+
+Nothing is trusted from a previous session alone; everything is re-read from the game:
+
+| Question | Read from | API in this client |
+|---|---|---|
+| Which quests are done / started / not started | Quest state | `Rs2Player.getQuestState(Quest)` |
+| Quest points | QP varp | client varp (to confirm in the prototype) |
+| Skill levels | Real levels | `Rs2Player.getRealSkillLevel(Skill)` |
+| Items carried | Inventory | inventory queryable |
+| Items in the bank | Bank mirror cache, restored at login | `Rs2Bank.restoreBankMirrorCache()`, `Rs2Bank.hasBankItem(..)` |
+| Hours played (trade unlock) | Not found in the client yet | **Gap**: read the in-game play time, or count own session time |
+
+### Route as data
+
+The route is a list of **steps** in a data file, so the order can change without code. Each
+step has:
+
+- `done`: a condition on game state (quest finished, skill ≥ level, item owned, QP ≥ n).
+- `requires`: skills, quests and items needed to start it.
+- `gather`: how to get each missing item, self-sufficient first (mine, fish, buy only if the
+  item is on an allowed-to-buy list).
+- `run`: the executor (an existing plugin with settings, the Quest Helper for a quest, or own
+  code).
+
+On start the plugin walks the list from the top: the first step whose `done` is false is the
+current step. If its `requires` are not met it schedules the matching `gather` or training
+steps first. That is what makes "start anywhere, continue where you were" work.
+
+### Status panel (what the user asked to see)
+
+- Done: quests and targets already met.
+- Now: current step, and why it was chosen.
+- Blocked: missing items or levels, and the step that will fix them.
+- Next: the following few steps.
+- Trade unlock progress: QP x/10, total level x/100, hours x/20.
+
+### Executors
+
+- Quests: the built-in Microbot Quest Helper (`microbot/questhelper/QuestScript`); Mudfoot via
+  Account Starter *Quest only*.
+- Skilling and combat: existing Hub plugins, started and stopped with
+  `Microbot.startPlugin(..)` / `Microbot.stopPlugin(..)` / `Microbot.isPluginEnabled(..)`,
+  configured through their config group.
+- The plugin itself stops a delegated plugin when the step's `done` becomes true.
+
+### First prototypes (decide before writing the real plugin)
+
+1. **State reader**: a probe that prints the status panel data (quests, QP, levels, inventory,
+   bank cache) for the logged-in account. Proves the resume logic's inputs.
+2. **Delegation**: start one Hub plugin (for example Auto Woodcutting) with set config, stop it
+   at a target level. Decides between "orchestrate existing plugins" and "own executors".
+3. **Quest Helper unattended**: run Cook's Assistant through `QuestScript` from start to end.
 
 ## Sources
 
