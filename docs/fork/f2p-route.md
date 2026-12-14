@@ -4,12 +4,21 @@ Status: **draft route, not yet validated in game.** This document fixes *what* t
 should do and in which order. It is the input for a later orchestrator plugin; the
 plugin design section at the end is a sketch, not a decision.
 
-Account profile: fresh free-to-play account, normal (not ironman, not hardcore), botted with
-Microbot plugins. "Max" means 99 in every F2P skill (15 skills, total 1493) where that is
-practical; Prayer 99 is the exception because it costs tens of millions of gp in F2P.
+Account profile (2026-12-14):
+
+- Fresh free-to-play account, normal (not ironman, not hardcore), botted with Microbot plugins.
+- Tutorial Island is done; the account stands in Lumbridge with the tutorial starter kit.
+- Adventure Paths status is unknown: the account did not knowingly opt in. If it told the
+  Gielinor Guide it is "experienced" it can never join; if it only opted out it can rejoin at
+  Adventurer Jon (Lumbridge). Check this first (step 0).
+- Play style: **ironman-like**. Gather and make your own supplies; use the GE only to buy a few
+  shortcuts (quest items, feathers, runes) and, after the trade unlock, to sell surplus.
+- "Max" means 99 in every F2P skill (15 skills, total 1493) where practical; Prayer 99 is the
+  exception because it costs tens of millions of gp in F2P.
 
 All numbers come from the OSRS Wiki (read 2026-12-14); see [Sources](#sources). GE prices and
-profits are snapshots and move.
+profits are snapshots and move. The quest order follows the wiki's *F2P ironman* optimal quest
+guide, adjusted for this account.
 
 ## 1. Constraints that shape the route
 
@@ -20,8 +29,8 @@ Lifted only when **all three** are met (or by buying membership):
 | Requirement | How the route meets it |
 |---|---|
 | 20 hours played | Comes naturally; schedule quests and non-sell skilling inside these hours |
-| 10 quest points | Phase 2 (fast quests) |
-| Total level 100 | Account Starter alone passes it (five combat skills at 20 is already 100) |
+| 10 quest points | Quest block A (phase 2) |
+| Total level 100 | Training block 1 (phase 3) passes it: melee 20/20/20 plus Hitpoints and the gathering skills |
 
 Until then:
 
@@ -51,79 +60,98 @@ jewellery). Gathering for profit (ore, logs, fish) only pays after the unlock.
 
 | Phase | Goal | Exit condition |
 |---|---|---|
-| 0 | Tutorial Island | Learning the Ropes done (1 QP), Adventure Paths chosen ("new" or "returning") |
-| 1 | Account Starter | Combat and Gatherer paths done, rewards claimed, Mudfoot's Big Adventure done |
-| 2 | Fast quest points | 10+ QP |
-| 3 | Main quest block | All F2P quests except Dragon Slayer I |
-| 4 | Unlock trading | 20 hours played (filled with phase 3 and 5 work) |
-| 5 | Mid-game skilling | All skills to their "money engine" levels (table in section 5) |
-| 6 | Dragon Slayer I | Done (Corsair Cove: maples, swordfish, ogresses) |
+| 0 | Check Adventure Paths | Talked to Adventurer Jon; know whether the account can join |
+| 1 | Starter (only if Adventure Paths is open) | Account Starter Combat + Gatherer paths done |
+| 2 | Quest block A: safe, no-combat quests | 13 QP, essence mine open |
+| 3 | Training block 1 + Mudfoot | Melee ~20, food supply, Mudfoot's Big Adventure done |
+| 4 | Quest block B: combat and skill quests | All F2P quests except Shield of Arrav and Dragon Slayer I |
+| 5 | Trade unlock | 20 h played + 10 QP + total 100 (comes during phases 2-4) |
+| 6 | Dragon Slayer I prep and quest | DS1 done; Corsair Cove open |
 | 7 | Long tail to 99 | Per-skill methods in section 6 |
 
-## 3. Phases 0-2: start and the first 10 quest points
+If phase 0 shows the account can join Adventure Paths, phase 1 replaces most of training
+block 1 and gives the Mudfoot quest as part of the run. Otherwise phase 1 is skipped and
+Mudfoot is done with Account Starter's **Quest only** mode in phase 3.
 
-**Phase 0 – Tutorial Island.** Answer the Gielinor Guide with "new" or "returning" so the
-account gets Adventure Paths. Not ironman. Existing plugin: `TutorialIslandPlugin` (Hub).
+## 3. Phase 0-3: from Lumbridge to Mudfoot
 
-**Phase 1 – Account Starter** (Hub plugin, see its config): Combat path (Attack, Strength,
-Defence, Ranged, Magic up to level 20), Gatherer path (Fishing, Woodcutting, Mining to 5),
-all kits/lamps/vouchers, then Mudfoot's Big Adventure (1 QP, bow, arrows, staff, runes,
-500 coins, 4 × 500 XP lamps). Recommended settings: Paths = Everything, Bury bones = on,
-Spending limit > 0 only if the account has coins.
+**Phase 0 – check Adventure Paths.** Talk to Adventurer Jon in Lumbridge. "Not participating"
+with a rejoin option: rejoin and run Account Starter (phase 1, Paths = Everything). An account
+that answered "experienced" on Tutorial Island cannot join; skip to phase 2.
 
-After phase 1 the account has 2 QP (Learning the Ropes, Mudfoot) and roughly 5 × 20 combat
-plus Hitpoints, which already puts total level above 100.
+**Phase 2 – quest block A** (no skill or combat requirements; all near Lumbridge, Draynor,
+Varrock and Port Sarim):
 
-**Phase 2 – cheapest 10 QP** (no skill or QP requirements, all safe at low combat):
-
-| # | Quest | QP | Reward |
-|---|---|---|---|
-| 1 | Cook's Assistant | 1 | Cooking 300 |
-| 2 | Sheep Shearer | 1 | Crafting 150 |
-| 3 | X Marks the Spot | 1 | 300 XP lamp |
-| 4 | Pirate's Treasure | 2 | Cooking 800 (needs 36 coins for beers) |
-| 5 | Rune Mysteries | 1 | Runecraft 500; unlocks the essence mine |
-| 6 | Romeo & Juliet | 5 | 500 XP lamp |
-
-Running total with phase 1: 2 + 11 = **13 QP**. Trade unlock now waits only on the 20 hours.
-
-## 4. Phase 3: the main quest block
-
-Order follows the wiki's F2P optimal quest guide, minus the phase 1-2 quests. Running QP
-assumes phase 2 is done (13 QP).
-
-| # | Quest | QP (total) | XP reward | Notes / danger |
+| # | Quest | QP (total) | Reward | Self-sufficient notes |
 |---|---|---|---|---|
-| 1 | The Restless Ghost | 1 (14) | Prayer 1,125 | Skeleton lvl 13 |
-| 2 | Prince Ali Rescue | 3 (17) | Crafting 500, Smithing 500 | Many items (wool, soft clay, bronze bar, pink skirt, ...); 700 coins |
-| 3 | Misthalin Mystery | 1 (18) | Crafting 600 | |
-| 4 | Imp Catcher | 1 (19) | Magic 875 | 4 beads: buy on the GE (buying is allowed before the unlock) |
-| 5 | Ernest the Chicken | 4 (23) | 500 XP lamp | 300 coins |
-| 6 | Vampyre Slayer | 3 (26) | Attack 4,825 | Count Draynor lvl 34: needs ~20 melee + food (phase 1 gives this) |
-| 7 | Doric's Quest | 1 (27) | Mining 1,300 | 6 clay, 4 copper, 2 iron ore; 180 coins |
-| 8 | Black Knights' Fortress | 3 (30) | 2 × 1,000 lamp | 12 QP req; 2,500 coins |
-| 9 | Shield of Arrav | 1 (31) | 500 lamp | Needs a second player in the other gang (general game knowledge, not from the pages read); **skip unless a partner is available** |
-| 10 | Demon Slayer | 3 (34) | 2 × 1,000 lamp | Delrith lvl 27 |
-| 11 | Below Ice Mountain | 1 (35) | Mining 1,200 | 16 QP req; 2,000 coins; unlocks Camdozaal |
-| 12 | Witch's Potion | 1 (36) | Magic 325 | |
-| 13 | Goblin Diplomacy | 5 (41) | Crafting 200 | Orange and blue dye |
-| 14 | The Knight's Sword | 1 (42) | Smithing 12,725 | **Mining 10 and Cooking 10 required** |
-| 15 | The Ides of Milk | 1 (43) | 1,000 combat lamp | Bull lvl 30; unlocks Brutus |
-| 16 | The Corsair Curse | 2 (45) | Firemaking 1,200 | Ithoi lvl 35: train combat to ~30 first |
+| 1 | Cook's Assistant | 1 (1) | Cooking 300 | Egg, milk, flour all gathered in Lumbridge |
+| 2 | Sheep Shearer | 1 (2) | Crafting 150 | Shear and spin **3 extra balls of wool** for Prince Ali |
+| 3 | X Marks the Spot | 1 (3) | 300 XP lamp | Lamp → Prayer (wiki tip for the DS1 Prayer grind) |
+| 4 | Rune Mysteries | 1 (4) | Runecraft 500 | Opens the rune essence mine |
+| 5 | The Restless Ghost | 1 (5) | Prayer 1,125 | Skeleton lvl 13 can be run past |
+| 6 | Romeo & Juliet | 5 (10) | 500 XP lamp | **10 QP reached** |
+| 7 | Pirate's Treasure | 2 (12) | Cooking 800 | Needs coins for the boat and rum |
+| 8 | Misthalin Mystery | 1 (13) | Crafting 600 | |
 
-Without Shield of Arrav this ends at **44 QP**; Dragon Slayer I needs 32, so it is not blocked.
+Learning the Ropes (Tutorial Island) may also count as 1 QP; the pages read disagree on this,
+so the totals here ignore it.
 
-Training inserted in this phase (all doable before the trade unlock):
+**Phase 3 – training block 1 + Mudfoot** (all free, own supplies):
 
-- Before Knight's Sword: Mining 10 (Doric's gives most of it) and Cooking 10 (Cook's +
-  Pirate's give ~level 9; cook a few shrimp).
-- Before Corsair Curse: melee to ~30 (Al Kharid warriors / giant frogs, section 6).
+| Skill | Target | Where | Why |
+|---|---|---|---|
+| Attack / Strength / Defence | 20 / 20 / 20 | Chickens and cows (Lumbridge) → giant frogs (Lumbridge Swamp, from ~20) | Vampyre Slayer, Mudfoot, quest bosses |
+| Fishing / Cooking | 15 / 15 | Shrimp and anchovies at Draynor or Lumbridge Swamp; cook on a fire or the Lumbridge range | Food for every later fight; Cooking 10 for Knight's Sword |
+| Woodcutting / Firemaking | 15 / 15 | Normal trees, burn the logs | Fires for cooking |
+| Prayer | bury everything | Bones from chickens, cows and frogs (big bones) | Prayer for DS1 later |
+| Ranged / Magic | a few levels each | Starter bow/arrows and runes; Wind Strike on chickens | Mudfoot's mage and warrior fights need Ranged and Magic XP |
 
-**Lamp policy (open decision, see section 8).** About 8,600 XP in free lamps. Default
-proposal: put them in **Prayer** (slow and expensive in F2P; the wiki also suggests the X
-Marks lamp for Prayer) until Prayer 31, then Magic.
+Then **Mudfoot's Big Adventure** (1 QP → 14): Account Starter with *Quest only* on. Reward:
+bow, arrows, staff, runes, 500 coins, 4 × 500 XP lamps.
 
-## 5. Phase 5: mid-game skilling targets
+## 4. Phase 4: quest block B
+
+Order follows the wiki's F2P ironman guide. Running QP assumes phases 2-3 (14 QP).
+
+| # | Quest | QP (total) | XP reward | Before you start |
+|---|---|---|---|---|
+| 1 | Prince Ali Rescue | 3 (17) | Crafting 500, Smithing 500 | Wool, soft clay, bronze bar (mine + smelt), pink skirt, onions, redberries, ashes, flour, bucket of water, beers; 700 coins reward |
+| 2 | Imp Catcher | 1 (18) | Magic 875 | 4 beads: kill imps or buy them on the GE (buying is allowed) |
+| 3 | Ernest the Chicken | 4 (22) | 500 XP lamp | 300 coins |
+| 4 | Vampyre Slayer | 3 (25) | Attack 4,825 | Count Draynor lvl 34: melee 20 + food, or safespot |
+| 5 | Doric's Quest | 1 (26) | Mining 1,300 | Mine 6 clay, 4 copper, 2 iron ore; 180 coins |
+| 6 | Goblin Diplomacy | 5 (31) | Crafting 200 | Orange and blue dye (make your own or buy) |
+| 7 | Black Knights' Fortress | 3 (34) | 2 × 1,000 lamp | Bronze med helm, iron chainbody, cabbage; 2,500 coins |
+| 8 | Demon Slayer | 3 (37) | 2 × 1,000 lamp | Delrith lvl 27: armour and food |
+| 9 | Below Ice Mountain | 1 (38) | Mining 1,200 | Bread, cooked meat, knife; 2,000 coins; opens Camdozaal |
+| 10 | The Knight's Sword | 1 (39) | Smithing 12,725 | **Mining 10, Cooking 10**; iron bars (mine + smelt) |
+| 11 | Witch's Potion | 1 (40) | Magic 325 | Onion, eye of newt, burnt meat |
+| 12 | The Ides of Milk | 1 (41) | 1,000 combat lamp | Bull lvl 30; opens Brutus |
+| 13 | The Corsair Curse | 2 (43) | Firemaking 1,200 | Ithoi lvl 35: melee ~30 and trout first |
+
+Skipped: **Shield of Arrav** (needs a second player in the other gang; general game knowledge,
+not from the pages read). Dragon Slayer I follows in phase 6.
+
+Training inside this phase, in the gaps between quests:
+
+- Mining 15 and Smithing via own bronze/iron bars before Prince Ali and Knight's Sword.
+- Fishing 20 (fly fishing; feathers are the one GE buy that pays off early) and Cooking 20+
+  for trout before Corsair Curse.
+- Melee to ~30 (giant frogs, Al Kharid warriors) before Corsair Curse.
+
+**Lamp policy (open decision, see section 8).** About 8,600 XP in free lamps (X Marks, Romeo &
+Juliet, Mudfoot ×4, Ernest, Black Knights ×2, Demon Slayer ×2, Ides of Milk). Proposal: Prayer
+until 31, the rest into Magic or a slow skill.
+
+### Phase 6: Dragon Slayer I
+
+Requirements: 32 QP (met after quest block B), Crafting 8 (quests), **Smithing 34**. Elvarg is
+level 83; the wiki calls the stats needed "significantly higher than any other" F2P quest.
+Proposed targets before starting: Attack/Strength/Defence 40, Prayer 31+, Smithing 34, a
+stack of self-caught trout/salmon or swordfish, anti-dragon shield. Reward: Strength and
+Defence 18,650 each, rune platebody, Corsair Cove (maples, swordfish, ogresses).
+
+## 5. Mid-game skilling targets
 
 Goal: get every skill past its slow early levels, with skills feeding each other, before the
 long grind. Targets are where the next method unlocks.
@@ -171,9 +199,9 @@ in game yet.**
 
 | Route step | Existing plugin | Gap to check |
 |---|---|---|
-| Phase 0 | TutorialIslandPlugin (Hub) | Does it pick Adventure Paths? |
-| Phase 1 | Account Starter 1.0.4 (built locally from Microbot-Hub PR #1112) | — |
-| Phases 2, 3, 6 quests | Built-in Microbot Quest Helper (`microbot/questhelper`, `QuestScript`), "Obtain Missing Items" | Which F2P quests it completes unattended; item buying before trade unlock |
+| Phase 1 (if open) | Account Starter 1.0.4 (built locally from Microbot-Hub PR #1112) | — |
+| Mudfoot's Big Adventure | Account Starter, *Quest only* mode | The built-in Quest Helper has no Mudfoot helper (quest is from Nov 2026) |
+| All other quests | Built-in Microbot Quest Helper (`microbot/questhelper`, `QuestScript`), "Obtain Missing Items" | Which F2P quests it completes unattended; its item fetching must stay self-sufficient (gather, not buy) |
 | Melee/Ranged training | AIO Fighter | Spot list, food/banking, safespots |
 | Magic | AIO Magic, Jewellery Enchant | Splashing support |
 | Mining | Auto Mining, Essence Mining | Al Kharid 3-rock tile |
@@ -191,8 +219,9 @@ next step, starts the right plugin with the right settings, and stops it at the 
 
 ## 8. Open decisions (for the user)
 
-1. **What "optimal" means**: fastest XP, most AFK/robust for a bot, or most money. Proposal:
-   robust and AFK first, because a failing bot step costs more than slower XP.
+1. **What "optimal" means**: decided: ironman-like and self-sufficient, limited GE. Still
+   open: fastest XP versus most AFK/robust. Proposal: robust and AFK first, because a failing
+   bot step costs more than slower XP.
 2. **Lamp skill**: Prayer (proposal), or spread over slow skills.
 3. **Shield of Arrav**: skip (proposal) or do it with a second account.
 4. **Dragon Slayer I**: include (proposal; unlocks Corsair Cove) or stop at 44 QP.
