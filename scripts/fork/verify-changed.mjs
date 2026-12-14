@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Change-scoped verification for this fork. The Stop hook runs it through .claude/verify-command.
+// Checks only what the fork's own changes (everything differing from the merge-base with
+// upstream) can break:
+//   1. upstream drift: upstream-owned files the fork modified must be listed in
+//      .claude/fork/upstream-patches.txt, so every upstream sync stays conflict-free
+//   2. no compiled binaries committed under src/
+//   3. compile main + test sources; changed files may not use APIs marked for removal
+//   4. checkstyle (only when main Java changed)
+//   5. unit tests related to the changed classes, plus the architecture guardrail tests
+// The full suite runs after an upstream sync instead: node scripts/fork/verify-full.mjs
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { fail, git, gradle as gradleAt, lines, repoRoot, testLine } from "./lib.mjs";
+
+const UPSTREAM_REF = process.env.UPSTREAM_REF ?? "upstream/development";
+const ALLOWLIST = ".claude/fork/upstream-patches.txt";
+const MAIN_SRC = "runelite-client/src/main/java/";
+const TEST_SRC = "runelite-client/src/test/java/";
+const GUARDRAILS = [
+  "ClientThreadGuardrailTest",
+  "QueryableTerminalGuardrailTest",
+  "UnsafeUsageGuardTest",
+  "WalkerArchitectureGuardTest",
+];
+const MAX_RELATED_TESTS = 40;
+
+const root = repoRoot();
+process.chdir(root);
+const gradle = (tasks, extra = []) => gradleAt(root, [...tasks, ...extra]);
+
+const mergeBase = git("merge-base", "HEAD", UPSTREAM_REF);
+const changed = [
+  ...new Set([...lines(git("diff", "--name-only", mergeBase)), ...lines(git("ls-files", "--others", "--exclude-standard"))]),
+].sort();
+const present = changed.filter((f) => existsSync(f));
+console.log(`fork changes vs merge-base ${mergeBase.slice(0, 10)} (${UPSTREAM_REF}): ${changed.length} files`);
+
+// 1. upstream drift
+const allowed = new Set(
+  existsSync(ALLOWLIST)
+    ? lines(readFileSync(ALLOWLIST, "utf8")).map((l) => l.replace(/#.*/, "").trim()).filter(Boolean)
+    : [],
+);
+const upstreamOwned = new Set(lines(git("ls-tree", "-r", "--name-only", mergeBase)));
+const drift = changed.filter((f) => upstreamOwned.has(f) && !allowed.has(f));
+if (drift.length) {
+  fail("upstream drift: the fork modifies files owned by upstream", [
+    ...drift,
+    `Keep fork code in fork-owned files. If a patch to upstream is unavoidable, add the path to ${ALLOWLIST} with a reason.`,
+  ]);
+}
+console.log("ok   upstream drift");
+
+// 2. compiled binaries under src/
+const binaries = lines(git("ls-files", "*/src/*.class", "*/src/*.jar"));
+if (binaries.length) fail("compiled binaries are tracked under src/", [...binaries, "git rm --cached them; build output never belongs in git."]);
+console.log("ok   no tracked binaries");
+
+// 3. compile
+const javaChanged = present.filter((f) => f.startsWith("runelite-client/src/") && f.endsWith(".java"));
+const buildChanged = changed.some((f) => /\.(kts|gradle)$|^gradle\//.test(f));
+if (!javaChanged.length && !buildChanged) {
+  console.log("skip compile, checkstyle and tests: no Java or build changes");
+  process.exit(0);
+}
+const compile = gradle([":client:compileJava", ":client:compileTestJava"]);
+if (!compile.ok) {
+  fail("compile", lines(compile.out).filter((l) => /error:|What went wrong/.test(l)).slice(0, 40), compile.out);
+}
+console.log("ok   compile");
+
+// 3b. APIs marked @Deprecated(forRemoval = true): upstream deletes them (as it did with
+// Rs2GameObject), so fork code that uses them breaks on a later sync. Scanned from source, not
+// from compiler warnings, because incremental compiles skip warnings for unchanged class files.
+function removalApis() {
+  const types = new Map();
+  const members = new Set();
+  for (const f of walk(MAIN_SRC)) {
+    const src = readFileSync(f, "utf8");
+    if (!src.includes("forRemoval")) continue;
+    const pkg = /^package\s+([\w.]+);/m.exec(src)?.[1];
+    const owner = basename(f, ".java");
+    for (const m of src.matchAll(/@Deprecated\s*\([^)]*forRemoval\s*=\s*true[^)]*\)/g)) {
+      const decl = src.slice(m.index + m[0].length).split(/[{;=]/)[0];
+      const type = /\b(class|interface|enum|record)\s+(\w+)/.exec(decl);
+      if (type) types.set(type[2], `${pkg}.${type[2]}`);
+      else {
+        const method = /(\w+)\s*\($/.exec(decl.trimEnd()) ?? /(\w+)\s*\(/.exec(decl);
+        if (method) members.add(`${owner}.${method[1]}`);
+      }
+    }
+  }
+  return { types, members };
+}
+const { types: removalTypes, members: removalMembers } = removalApis();
+const removalUse = [];
+for (const f of javaChanged.filter((f) => !f.startsWith(TEST_SRC))) {
+  const src = readFileSync(f, "utf8");
+  for (const [name, fqn] of removalTypes) {
+    if (new RegExp(`^import\\s+${fqn.replace(/\./g, "\\.")};`, "m").test(src)) removalUse.push(`${f}: imports ${fqn}`);
+  }
+  for (const member of removalMembers) {
+    if (new RegExp(`\\b${member.replace(".", "\\.")}\\s*\\(`).test(src)) removalUse.push(`${f}: calls ${member}()`);
+  }
+}
+if (removalUse.length) {
+  fail("changed files use APIs marked for removal (upstream deletes these; use the replacement named in the @deprecated javadoc)", removalUse);
+}
+console.log(`ok   no removal-API use (${removalTypes.size} types, ${removalMembers.size} methods marked forRemoval)`);
+
+// 4. checkstyle
+const mainChanged = javaChanged.filter((f) => f.includes("/src/main/"));
+if (mainChanged.length) {
+  const cs = gradle([":client:checkstyleMain"]);
+  if (!cs.ok) fail("checkstyle", lines(cs.out).filter((l) => /\[(ERROR|WARN)\]|What went wrong/.test(l)).slice(0, 40), cs.out);
+  console.log("ok   checkstyle");
+}
+
+// 5. related tests + guardrails
+function walk(dir, out = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walk(p, out);
+    else if (e.name.endsWith(".java")) out.push(p.replace(/\\/g, "/"));
+  }
+  return out;
+}
+const testFiles = existsSync(TEST_SRC) ? walk(TEST_SRC) : [];
+const testName = (f) => basename(f, ".java");
+const related = new Set(javaChanged.filter((f) => f.startsWith(TEST_SRC) && /Tests?$/.test(testName(f))).map(testName));
+for (const f of mainChanged.filter((f) => f.startsWith(MAIN_SRC))) {
+  const cls = testName(f);
+  const word = new RegExp(`\\b${cls}\\b`);
+  for (const t of testFiles) {
+    const name = testName(t);
+    if (!/Tests?$/.test(name)) continue;
+    if (name.startsWith(cls) || word.test(readFileSync(t, "utf8"))) related.add(name);
+  }
+}
+const relatedList = [...related].sort();
+if (relatedList.length > MAX_RELATED_TESTS) {
+  console.log(`note related tests capped at ${MAX_RELATED_TESTS} of ${relatedList.length}; run verify-full.mjs for all`);
+}
+const selected = [...new Set([...relatedList.slice(0, MAX_RELATED_TESTS), ...GUARDRAILS])];
+console.log(`tests: ${selected.length} classes (${Math.min(relatedList.length, MAX_RELATED_TESTS)} related + guardrails)`);
+const tests = gradle([":client:runUnitTests"], selected.flatMap((n) => ["--tests", `*.${n}`]));
+const passed = lines(tests.out).filter(testLine("PASSED")).length;
+const failed = lines(tests.out).filter(testLine("FAILED"));
+if (!tests.ok) fail(`unit tests (${passed} passed, ${failed.length} failed)`, failed.length ? failed : lines(tests.out).slice(-25));
+console.log(`ok   unit tests: ${passed} passed`);
+console.log("\nverify-changed: GREEN");

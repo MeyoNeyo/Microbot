@@ -1,0 +1,3 @@
+# Upstream-owned files the fork deliberately modifies, one path per line: <path>  # <reason>
+# verify-changed fails on any other modified upstream file. Keep this list short: every entry
+# is a potential merge conflict on the next upstream sync.
