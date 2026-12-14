@@ -13,7 +13,8 @@ import net.runelite.client.ui.overlay.OverlayManager;
         name = PluginDescriptor.Default + "F2P Ascent",
         description = "Plans a free-to-play account's Lumbridge-to-max route and carries out the steps it can (so far: opening the bank once).",
         tags = {"f2p", "quest", "route", "planner", "microbot"},
-        enabledByDefault = false
+        enabledByDefault = true,
+        alwaysOn = true
 )
 public class F2pAscentPlugin extends Plugin {
 
