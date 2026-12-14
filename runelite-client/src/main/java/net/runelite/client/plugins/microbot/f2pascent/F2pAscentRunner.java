@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -66,10 +67,7 @@ public class F2pAscentRunner extends Script {
         status = new Status(State.IDLE, "Waiting for the plan");
         mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
             try {
-                if (!super.run()) {
-                    return;
-                }
-                act(reader.getSnapshot());
+                act(reader.getSnapshot(), super::run);
             } catch (Exception ex) {
                 log.error("F2P Ascent: runner tick failed", ex);
             }
@@ -84,6 +82,14 @@ public class F2pAscentRunner extends Script {
     }
 
     void act(Optional<F2pAscentScript.Snapshot> snapshot) {
+        act(snapshot, () -> true);
+    }
+
+    /**
+     * {@code ready} is {@code Script.run()}: its readiness check also toggles run, drinks stamina
+     * and runs blocking events, so it is called only when a step will really be executed.
+     */
+    void act(Optional<F2pAscentScript.Snapshot> snapshot, BooleanSupplier ready) {
         if (status.getState() == State.FAILED) {
             return;
         }
@@ -100,6 +106,9 @@ public class F2pAscentRunner extends Script {
         StepExecutor executor = executors.get(step.getId());
         if (executor == null) {
             status = new Status(State.WAITING_FOR_EXECUTOR, "No executor yet for " + step.getTitle());
+            return;
+        }
+        if (!ready.getAsBoolean()) {
             return;
         }
         StepExecutor.Result result = executor.execute(step);

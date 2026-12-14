@@ -73,4 +73,50 @@ public class F2pAscentRunnerTest {
         assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.FAILED, "Open the bank once: fixed FAILED"),
                 runner.getStatus());
     }
+
+    /** Stands in for Script.run(), whose readiness check toggles run and drinks stamina. */
+    private static final class CountingReady implements java.util.function.BooleanSupplier {
+        private int calls;
+
+        @Override
+        public boolean getAsBoolean() {
+            calls++;
+            return true;
+        }
+    }
+
+    @Test
+    public void scriptReadinessHookIsNotCalledWhenThereIsNothingToExecute() {
+        CountingReady ready = new CountingReady();
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), Map::of);
+
+        runner.act(snapshot(true), ready);
+        runner.act(Optional.empty(), ready);
+
+        assertEquals(0, ready.calls);
+    }
+
+    @Test
+    public void scriptReadinessHookIsNotCalledAfterAFailedStep() {
+        CountingReady ready = new CountingReady();
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.FAILED);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(snapshot(false), ready);
+        runner.act(snapshot(false), ready);
+        runner.act(snapshot(false), ready);
+
+        assertEquals(1, ready.calls);
+        assertEquals(1, bank.calls);
+    }
+
+    @Test
+    public void stepIsNotExecutedWhenTheScriptIsNotReady() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(snapshot(false), () -> false);
+
+        assertEquals(0, bank.calls);
+    }
 }

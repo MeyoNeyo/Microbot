@@ -77,3 +77,8 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   overlay could cause a login. The reader owns one daemon thread; `F2pAscentReadOnlyTest` keeps
   it outside `Script`. It no longer writes the global `Microbot.status`. The DS1 gate also
   checks Hitpoints 40 and an anti-dragon shield; weapon, armour and food stay manual for now.
+- **2026-12-15: the runner calls `Script.run()` only when a step will really be executed.**
+  Verifier FAIL: `super.run()` ran every tick before the FAILED and no-executor checks, so run
+  toggling, stamina drinking and blocking events went on while the overlay said "failed" or
+  "no executor yet". `act(snapshot, ready)` now resolves the executor first; tests count the
+  readiness calls. A failed bank step also closes the bank.

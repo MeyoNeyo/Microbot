@@ -48,6 +48,12 @@ public class BankSnapshotExecutor implements StepExecutor {
     private Result failedAttempt(String reason) {
         failedAttempts++;
         status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts >= MAX_FAILED_ATTEMPTS ? Result.FAILED : Result.WORKING;
+        if (failedAttempts < MAX_FAILED_ATTEMPTS) {
+            return Result.WORKING;
+        }
+        if (Rs2Bank.isOpen()) {
+            Rs2Bank.closeBank();
+        }
+        return Result.FAILED;
     }
 }
