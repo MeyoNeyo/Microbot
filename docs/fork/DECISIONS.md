@@ -53,3 +53,6 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 - **2026-12-14: F2P route documented before any orchestrator code** (`docs/fork/f2p-route.md`).
   The route is theory from the OSRS Wiki; the plugin design waits until the open decisions in
   its section 8 are answered, so code follows an agreed route instead of shaping it.
+- **2026-12-15: verify-changed reruns its unit tests and fails on zero passed.** An up-to-date
+  `runUnitTests` task ran nothing and the script reported "0 passed" as green. `--rerun` makes
+  every run prove the tests; zero passed is now a failure.

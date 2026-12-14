@@ -153,9 +153,11 @@ if (relatedList.length > MAX_RELATED_TESTS) {
 }
 const selected = [...new Set([...relatedList.slice(0, MAX_RELATED_TESTS), ...GUARDRAILS])];
 console.log(`tests: ${selected.length} classes (${Math.min(relatedList.length, MAX_RELATED_TESTS)} related + guardrails)`);
-const tests = gradle([":client:runUnitTests"], selected.flatMap((n) => ["--tests", `*.${n}`]));
+// --rerun: an up-to-date task runs no tests and would report "0 passed" as green.
+const tests = gradle([":client:runUnitTests", "--rerun"], selected.flatMap((n) => ["--tests", `*.${n}`]));
 const passed = lines(tests.out).filter(testLine("PASSED")).length;
 const failed = lines(tests.out).filter(testLine("FAILED"));
 if (!tests.ok) fail(`unit tests (${passed} passed, ${failed.length} failed)`, failed.length ? failed : lines(tests.out).slice(-25));
+if (passed === 0) fail("unit tests: none ran, so nothing was proven", lines(tests.out).slice(-25));
 console.log(`ok   unit tests: ${passed} passed`);
 console.log("\nverify-changed: GREEN");
