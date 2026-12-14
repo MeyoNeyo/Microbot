@@ -4,8 +4,10 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 
-@ConfigGroup("f2pascent")
+@ConfigGroup(F2pAscentConfig.GROUP)
 public interface F2pAscentConfig extends Config {
+    String GROUP = "f2pascent";
+    String DRY_RUN = "dryRun";
 
     @ConfigItem(
             keyName = "tradingUnlockedManual",
@@ -25,5 +27,15 @@ public interface F2pAscentConfig extends Config {
     )
     default boolean showOverlay() {
         return true;
+    }
+
+    @ConfigItem(
+            keyName = DRY_RUN,
+            name = "Only show the plan",
+            description = "Show the plan but perform no actions",
+            position = 2
+    )
+    default boolean dryRun() {
+        return false;
     }
 }

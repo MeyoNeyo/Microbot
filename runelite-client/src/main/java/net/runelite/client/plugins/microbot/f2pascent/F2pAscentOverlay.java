@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import javax.inject.Inject;
 import net.runelite.client.ui.overlay.OverlayPanel;
@@ -11,17 +12,19 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.components.LineComponent;
 import net.runelite.client.ui.overlay.components.TitleComponent;
 
-/** Renders the script's last published snapshot; does no reading or planning itself. */
+/** Renders the runner's status and the reader's last published snapshot; does no reading or planning itself. */
 public class F2pAscentOverlay extends OverlayPanel {
     private static final int WIDTH = 260;
 
     private final F2pAscentScript script;
+    private final F2pAscentRunner runner;
     private final F2pAscentConfig config;
 
     @Inject
-    F2pAscentOverlay(F2pAscentPlugin plugin, F2pAscentScript script, F2pAscentConfig config) {
+    F2pAscentOverlay(F2pAscentPlugin plugin, F2pAscentScript script, F2pAscentRunner runner, F2pAscentConfig config) {
         super(plugin);
         this.script = script;
+        this.runner = runner;
         this.config = config;
         setPosition(OverlayPosition.TOP_LEFT);
     }
@@ -33,6 +36,7 @@ public class F2pAscentOverlay extends OverlayPanel {
         }
         panelComponent.setPreferredSize(new Dimension(WIDTH, 0));
         panelComponent.getChildren().add(TitleComponent.builder().text("F2P Ascent").color(Color.GREEN).build());
+        addRunnerLines();
         script.getSnapshot().ifPresentOrElse(this::addLines, () -> line("Waiting for login", "", Color.GRAY));
         return super.render(graphics);
     }
@@ -67,6 +71,30 @@ public class F2pAscentOverlay extends OverlayPanel {
         }
         for (Step next : plan.getNext()) {
             line("Next", next.getTitle(), Color.LIGHT_GRAY);
+        }
+    }
+
+    private void addRunnerLines() {
+        if (config.dryRun()) {
+            line("Runner:", "off (only showing the plan)", Color.GRAY);
+            return;
+        }
+        F2pAscentRunner.Status status = runner.getStatus();
+        Color color = runnerColor(status.getState());
+        line("Runner:", status.getState().name().toLowerCase(Locale.ROOT).replace('_', ' '), color);
+        line("  " + status.getMessage(), "", color);
+    }
+
+    private static Color runnerColor(F2pAscentRunner.State state) {
+        switch (state) {
+            case WORKING:
+                return Color.YELLOW;
+            case WAITING_FOR_EXECUTOR:
+                return Color.ORANGE;
+            case FAILED:
+                return Color.RED;
+            default:
+                return Color.LIGHT_GRAY;
         }
     }
 

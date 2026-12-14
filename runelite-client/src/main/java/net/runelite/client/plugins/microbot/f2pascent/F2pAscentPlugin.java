@@ -3,13 +3,15 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import com.google.inject.Provides;
 import javax.inject.Inject;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
         name = PluginDescriptor.Default + "F2P Ascent",
-        description = "Shows where a free-to-play account stands on the Lumbridge-to-max route. Read-only: performs no game actions yet.",
+        description = "Plans a free-to-play account's Lumbridge-to-max route and carries out the steps it can (so far: opening the bank once).",
         tags = {"f2p", "quest", "route", "planner", "microbot"},
         enabledByDefault = false
 )
@@ -20,6 +22,9 @@ public class F2pAscentPlugin extends Plugin {
 
     @Inject
     private F2pAscentScript script;
+
+    @Inject
+    private F2pAscentRunner runner;
 
     @Inject
     private F2pAscentOverlay overlay;
@@ -36,11 +41,27 @@ public class F2pAscentPlugin extends Plugin {
     protected void startUp() {
         overlayManager.add(overlay);
         script.start(config);
+        if (!config.dryRun()) {
+            runner.start();
+        }
     }
 
     @Override
     protected void shutDown() {
+        runner.shutdown();
         script.stop();
         overlayManager.remove(overlay);
+    }
+
+    @Subscribe
+    public void onConfigChanged(ConfigChanged event) {
+        if (!F2pAscentConfig.GROUP.equals(event.getGroup()) || !F2pAscentConfig.DRY_RUN.equals(event.getKey())) {
+            return;
+        }
+        if (config.dryRun()) {
+            runner.shutdown();
+        } else {
+            runner.start();
+        }
     }
 }
