@@ -61,6 +61,94 @@ public class Rs2WalkerUnitTest {
     }
 
     @Test
+    public void wornTeleportItemsWithoutADestinationActionUseTheGenericTeleportAction() {
+        assertTrue(Rs2WalkerTransports.usesGenericWornTeleport("Games necklace: Burthorpe",
+                Arrays.asList("Teleport", null), false, "burthorpe"));
+        assertTrue(Rs2WalkerTransports.usesGenericWornTeleport("Skills necklace: Fishing Guild",
+                Arrays.asList("Teleport"), false, "fishing guild"));
+    }
+
+    @Test
+    public void wornHunterCapeUsesItsRealWornTeleportActions() {
+        List<String> wornActions = Arrays.asList(null, "Boost", "Hunter Guild",
+                "Carnivorous Chinchompas", "Black Chinchompas");
+        String feldip = Rs2WalkerTransports.teleportItemLeafAction("Hunter cape: Feldip Hills");
+        String blackChinchompa = Rs2WalkerTransports.teleportItemLeafAction("Hunter cape: Black chinchompa");
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Hunter cape: Feldip Hills",
+                wornActions, false, feldip));
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Hunter cape: Black chinchompa",
+                wornActions, false, blackChinchompa));
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction("Hunter cape: Feldip Hills",
+                wornActions, false, feldip));
+        assertEquals("carnivorous chinchompas", Rs2WalkerTransports.wornTeleportAction(feldip, wornActions));
+        assertEquals("black chinchompa", Rs2WalkerTransports.wornTeleportAction(blackChinchompa, wornActions));
+    }
+
+    @Test
+    public void wornTeleportItemsWithADestinationActionKeepTheDirectAction() {
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Games necklace: Burthorpe",
+                Arrays.asList("Teleport", "Burthorpe"), false, "burthorpe"));
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Games necklace: Burthorpe",
+                Arrays.asList("Teleport"), true, "burthorpe"));
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Amulet of glory: Edgeville",
+                Arrays.asList("Edgeville", "Karamja"), false, "edgeville"));
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Games necklace: Burthorpe",
+                Arrays.asList("Check"), false, "burthorpe"));
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Fishing cape: Fishing Guild",
+                Arrays.asList("Teleport"), false, "fishing guild"));
+        assertFalse(Rs2WalkerTransports.usesGenericWornTeleport("Games necklace: Burthorpe",
+                null, false, "burthorpe"));
+    }
+
+    @Test
+    public void wornMaxCapeCategoryRowsUseTheCategoryAction() {
+        List<String> wornActions = Arrays.asList("Warriors' Guild", "Fishing Teleports", "Crafting Guild",
+                null, "POH Portals", "Other Teleports");
+        assertEquals("other teleports", Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Other Teleports: Hunter Guild", wornActions, false, "hunter guild"));
+        assertEquals("fishing teleports", Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Fishing Teleports: Otto's Grotto", wornActions, false, "otto's grotto"));
+        assertEquals("poh portals", Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: POH Portals: Rimmington", wornActions, false, "rimmington"));
+    }
+
+    @Test
+    public void wornTeleportCategoryActionKeepsDirectAndSubActions() {
+        List<String> wornActions = Arrays.asList("Warriors' Guild", "Other Teleports");
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Warriors' Guild", wornActions, false, "warriors' guild"));
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Other Teleports: Hunter Guild", wornActions, true, "hunter guild"));
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Other Teleports: Hunter Guild", Arrays.asList("Other Teleports", "Hunter Guild"),
+                false, "hunter guild"));
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Other Teleports: Hunter Guild", Arrays.asList("Warriors' Guild"), false, "hunter guild"));
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction(
+                "Max cape: Other Teleports: Hunter Guild", null, false, "hunter guild"));
+        assertNull(Rs2WalkerTransports.wornTeleportCategoryAction(null, wornActions, false, "hunter guild"));
+    }
+
+    @Test
+    public void wornMorytaniaLegsUseTheirWornTeleportActions() {
+        List<String> wornActions = Arrays.asList(null, "Ectofuntus Pit", "Burgh de Rott");
+        assertEquals("ectofuntus", Rs2WalkerTransports.wornTeleportAction(
+                Rs2WalkerTransports.teleportItemLeafAction("Morytania legs: Ecto Teleport"), wornActions));
+        assertEquals("burgh de rott", Rs2WalkerTransports.wornTeleportAction(
+                Rs2WalkerTransports.teleportItemLeafAction("Morytania legs: Burgh Teleport"), wornActions));
+    }
+
+    @Test
+    public void wornTeleportActionKeepsDestinationWhenItIsAWornAction() {
+        assertEquals("ecto teleport", Rs2WalkerTransports.wornTeleportAction("ecto teleport",
+                Arrays.asList("Ecto Teleport")));
+        assertEquals("edgeville", Rs2WalkerTransports.wornTeleportAction("edgeville",
+                Arrays.asList("Edgeville", "Karamja")));
+        assertEquals("burgh teleport", Rs2WalkerTransports.wornTeleportAction("burgh teleport", null));
+        assertNull(Rs2WalkerTransports.wornTeleportAction(null, Arrays.asList("Ectofuntus Pit")));
+    }
+
+    @Test
     public void teleportWildernessLimitIsInclusiveWithoutOffByOne() {
         assertTrue(Rs2WalkerTransports.isTeleportAllowedAtWildernessLevel(20, 20));
         assertFalse(Rs2WalkerTransports.isTeleportAllowedAtWildernessLevel(21, 20));
@@ -83,6 +171,16 @@ public class Rs2WalkerUnitTest {
         assertFalse(Rs2WalkerTransports.isTerminalTravelTransport(TransportType.CHARTER_SHIP));
         assertFalse(Rs2WalkerTransports.isTerminalTravelTransport(TransportType.TRANSPORT));
         assertFalse(Rs2WalkerTransports.isTerminalTravelTransport(null));
+    }
+
+    @Test
+    public void terminalTravelDialogueOptionDropsTheCatalogMenuNumber() {
+        assertEquals("To Sea", Rs2WalkerTransports.terminalTravelDialogueOption("4. To Sea"));
+        assertEquals("North of Island", Rs2WalkerTransports.terminalTravelDialogueOption("2. North of Island"));
+        assertEquals("The Shayzien Outpost",
+                Rs2WalkerTransports.terminalTravelDialogueOption("The Shayzien Outpost"));
+        assertEquals("3.", Rs2WalkerTransports.terminalTravelDialogueOption("3."));
+        assertEquals("", Rs2WalkerTransports.terminalTravelDialogueOption(null));
     }
 
     /**
@@ -113,6 +211,31 @@ public class Rs2WalkerUnitTest {
     }
 
     @Test
+    public void terminalLanding_recognisesTheRealKaramjaShipLandingTiles() {
+        WorldPoint portSarimDock = new WorldPoint(3029, 3217, 0);
+        WorldPoint musaPointDock = new WorldPoint(2956, 3146, 0);
+        Map<WorldPoint, Set<Transport>> catalog = Transport.loadAllFromResources();
+
+        Transport toPortSarim = karamjaShip(catalog, musaPointDock, 3648);
+        assertTrue("landing on the Port Sarim dock must release the destination dialogue wait",
+                Rs2WalkerTransports.hasLandedAtTerminalDestination(
+                        portSarimDock, new WorldPoint(2954, 3147, 0), toPortSarim.getDestination()));
+
+        Transport toMusaPoint = karamjaShip(catalog, portSarimDock, 3644);
+        assertTrue("landing on the Musa Point dock must release the destination dialogue wait",
+                Rs2WalkerTransports.hasLandedAtTerminalDestination(
+                        musaPointDock, new WorldPoint(3028, 3213, 0), toMusaPoint.getDestination()));
+    }
+
+    private static Transport karamjaShip(Map<WorldPoint, Set<Transport>> catalog, WorldPoint origin, int npcId) {
+        return catalog.getOrDefault(origin, Collections.emptySet()).stream()
+                .filter(transport -> transport.getType() == TransportType.SHIP)
+                .filter(transport -> transport.getObjectId() == npcId)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("ship edge is missing from " + origin));
+    }
+
+    @Test
     public void terminalNpcInteractionCandidates_onlyFallbackForLegacyShipLabels() {
         assertEquals(Arrays.asList("Musa Point", "Travel"),
                 Rs2WalkerTransports.terminalNpcInteractionCandidates(TransportType.SHIP, "Musa Point"));
@@ -127,7 +250,7 @@ public class Rs2WalkerUnitTest {
 
     @Test
     public void terminalTravelAttempt_isOncePerExactEdgeUntilWalkStateReset() {
-        Transport ship = portSarimToMusaShip();
+        Transport ship = ardougneToBrimhavenShip();
 
         assertTrue(Rs2WalkerTransports.markTerminalTravelAttempt(ship));
         assertFalse(Rs2WalkerTransports.markTerminalTravelAttempt(ship));
@@ -138,8 +261,8 @@ public class Rs2WalkerUnitTest {
 
     @Test
     public void terminalTravelLanding_acceptsExactOrImmediateContinuationOnly() {
-        Transport ship = portSarimToMusaShip();
-        WorldPoint modernGroundLanding = new WorldPoint(2956, 3146, 0);
+        Transport ship = ardougneToBrimhavenShip();
+        WorldPoint modernGroundLanding = new WorldPoint(2772, 3234, 0);
         List<WorldPoint> modernPath = Arrays.asList(
                 ship.getOrigin(),
                 ship.getDestination(),
@@ -155,7 +278,7 @@ public class Rs2WalkerUnitTest {
         List<WorldPoint> loopingPath = Arrays.asList(
                 ship.getOrigin(),
                 ship.getDestination(),
-                new WorldPoint(2957, 3143, 1),
+                new WorldPoint(2775, 3234, 1),
                 modernGroundLanding);
         assertFalse("an arbitrary later path point must not prove terminal arrival",
                 Rs2WalkerTransports.hasReachedTerminalTravelLanding(ship, loopingPath, 1, modernGroundLanding));
@@ -163,17 +286,55 @@ public class Rs2WalkerUnitTest {
                 ship, modernPath, 1, new WorldPoint(3200, 3200, 0)));
     }
 
-    private static Transport portSarimToMusaShip() {
+    @Test
+    public void terminalDialogueWait_releasesOnGroundLandingPastADeckDestination() {
+        Transport ship = ardougneToBrimhavenShip();
+        WorldPoint waitStart = new WorldPoint(2675, 3274, 0);
+        WorldPoint groundLanding = new WorldPoint(2772, 3234, 0);
+        List<WorldPoint> path = Arrays.asList(
+                ship.getOrigin(),
+                ship.getDestination(),
+                groundLanding);
+
+        assertFalse("the deck destination alone never matches a ground landing",
+                Rs2WalkerTransports.hasLandedAtTerminalDestination(
+                        groundLanding, waitStart, ship.getDestination()));
+        assertTrue("landing on the planned continuation must release the destination dialogue wait",
+                Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                        ship, path, 1, groundLanding, waitStart));
+        assertTrue("landing on the deck itself still releases the wait",
+                Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                        ship, path, 1, ship.getDestination(), waitStart));
+        assertFalse("still standing where the wait began proves nothing",
+                Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                        ship, path, 1, waitStart, waitStart));
+        assertFalse("stepping about near the captain is not a landing",
+                Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                        ship, path, 1, new WorldPoint(2676, 3274, 0), waitStart));
+        assertFalse("a wait that began inside the landing area cannot be released by the continuation",
+                Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                        ship, path, 1, groundLanding, new WorldPoint(2770, 3234, 0)));
+        assertFalse("without a planned continuation only the catalogued destination counts",
+                Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                        ship, Arrays.asList(ship.getOrigin(), ship.getDestination()), 1,
+                        groundLanding, waitStart));
+        assertFalse(Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                ship, path, 1, null, waitStart));
+        assertFalse(Rs2WalkerTransports.hasLandedDuringTerminalDialogueWait(
+                null, path, 1, groundLanding, waitStart));
+    }
+
+    private static Transport ardougneToBrimhavenShip() {
         return new Transport(
-                new WorldPoint(3029, 3217, 0),
-                new WorldPoint(2956, 3143, 1),
-                "Musa Point",
+                new WorldPoint(2673, 3275, 0),
+                new WorldPoint(2775, 3233, 1),
+                "Brimhaven",
                 TransportType.SHIP,
-                false,
-                "Musa Point",
-                "Captain Tobias",
-                3644,
-                10);
+                true,
+                "Brimhaven",
+                "Captain Barnaby",
+                9250,
+                6);
     }
 
     @Test

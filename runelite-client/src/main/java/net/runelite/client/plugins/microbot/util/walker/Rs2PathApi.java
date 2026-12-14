@@ -65,8 +65,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p><b>Migration status.</b> Stage 3 is complete: every consumer under {@code microbot/util/} now
  * routes through this facade, so the only remaining references to {@link ShortestPathPlugin}'s
  * static members outside the {@code shortestpath} package are the delegations below, plus the plugin
- * class literal used by {@code MicrobotPluginChoice}. That invariant is enforced by
- * {@code scripts/check-shortest-path-boundary.py}.
+ * class literal used by {@code MicrobotPluginChoice}. No automated check enforces that invariant, so
+ * keep new callers on this facade.
  * {@link ShortestPathPlugin}'s members remain public and binary-compatible for out-of-tree callers.</p>
  */
 public final class Rs2PathApi
@@ -1250,6 +1250,7 @@ public final class Rs2PathApi
 		{
 			admitted.addAll(usableTeleports);
 		}
+		admitted.removeIf(config::isWalkBlockedTeleport);
 		List<Rs2TransportEdge> edges = new ArrayList<>(admitted.size());
 		for (Transport transport : admitted)
 		{
@@ -1787,6 +1788,32 @@ public final class Rs2PathApi
 		synchronized (getPathfinderMutex())
 		{
 			return config.unlearnBlockedEdge(origin, destination, reason);
+		}
+	}
+
+	public static boolean blockTeleportForWalk(String displayInfo, String reason)
+	{
+		PathfinderConfig config = getPathfinderConfig();
+		if (config == null)
+		{
+			return false;
+		}
+		synchronized (getPathfinderMutex())
+		{
+			return config.blockTeleportForWalk(displayInfo, reason);
+		}
+	}
+
+	public static void clearWalkBlockedTeleports()
+	{
+		PathfinderConfig config = getPathfinderConfig();
+		if (config == null)
+		{
+			return;
+		}
+		synchronized (getPathfinderMutex())
+		{
+			config.clearWalkBlockedTeleports();
 		}
 	}
 

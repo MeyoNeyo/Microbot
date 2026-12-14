@@ -43,6 +43,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginMessage;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.Plugin;
@@ -96,7 +97,7 @@ import java.util.regex.Pattern;
         description = "Draws the shortest path to a chosen destination on the map (right click a spot on the world map to use)",
         tags = {"pathfinder", "map", "waypoint", "navigation", "microbot"},
         enabledByDefault = false,
-        version = "1.0.9",
+        version = "1.0.10",
         alwaysOn = true
 )
 public class ShortestPathPlugin extends Plugin {
@@ -394,16 +395,18 @@ public class ShortestPathPlugin extends Plugin {
         final long scheduleTime = System.currentTimeMillis();
         getClientThread().invokeLater(() -> {
             if (pathRequestRevision.get() != requestRevision || finalExecutor.isShutdown()) {
-                return;
+                return true;
             }
             long invokeLaterDelay = System.currentTimeMillis() - scheduleTime;
             long refreshStart = System.currentTimeMillis();
-            pathfinderConfig.refresh();
+            if (!pathfinderConfig.tryRefresh()) {
+                return false;
+            }
             long refreshTime = System.currentTimeMillis() - refreshStart;
             pathfinderConfig.filterLocations(ends, canReviveFiltered);
             synchronized (pathfinderMutex) {
                 if (pathRequestRevision.get() != requestRevision || finalExecutor.isShutdown()) {
-                    return;
+                    return true;
                 }
                 if (ends.isEmpty()) {
                     setTarget(null);
@@ -414,6 +417,7 @@ public class ShortestPathPlugin extends Plugin {
             }
             log.info("[ShortestPath] restartPathfinding: invokeLater delay={}ms, config.refresh={}ms",
                     invokeLaterDelay, refreshTime);
+            return true;
         });
     }
 
@@ -478,6 +482,14 @@ public class ShortestPathPlugin extends Plugin {
         log.info("[ShortestPath] verbose walker console logging {}", verbose ? "enabled" : "disabled");
     }
     private final Pattern TRANSPORT_OPTIONS_REGEX = Pattern.compile("^use\\w+$");
+
+    @Subscribe
+    public void onProfileChanged(ProfileChanged event) {
+        PohPanel current = pohPanel;
+        if (current != null) {
+            javax.swing.SwingUtilities.invokeLater(current::reloadFromConfig);
+        }
+    }
 
     @Subscribe
     public void onConfigChanged(ConfigChanged event) {
@@ -659,8 +671,9 @@ public class ShortestPathPlugin extends Plugin {
     void handlePendingLoginRefresh() {
         if (pendingLoginRefresh && pathfinderConfig != null) {
             try {
-                pathfinderConfig.refresh();
-                pendingLoginRefresh = false;
+                if (pathfinderConfig.tryRefresh()) {
+                    pendingLoginRefresh = false;
+                }
             } catch (Exception e) {
                 log.warn("[ShortestPath] post-login refresh failed", e);
             }

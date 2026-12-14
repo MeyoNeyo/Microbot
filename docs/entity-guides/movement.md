@@ -596,6 +596,10 @@ return Rs2Tile.fullPathTo(sourceTile, targetTile);
 
 `client.getViewportXOffset/YOffset/Width/Height` covers the whole canvas in the resizable layouts, so a tile that projects inside the viewport can still be drawn under the inventory/side panel, the chatbox or the minimap. A `WALK` menu entry clicks `param0/param1` exactly, so a scene click point under one of those interfaces lands on the interface. Reject scene click points whose click box intersects a visible top-level overlay container and let the caller use the minimap instead.
 
+Read only the containers of the active toplevel (`client.getTopLevelInterfaceId()`, as RuneLite's `OverlayOrigin` does), and do not treat a container's bounds as opaque when they cover most of the viewport. Layout plugins such as Interface Layout can stretch the side, chat or minimap container to the whole canvas so its interfaces can be moved, and that one rectangle then covers every scene target. `Rs2UiHelper.visibleSceneOverlayBounds` uses the visible children of such a container instead.
+
+**Why this matters:** In 2.6.66 on the resizable classic layout with Interface Layout installed, AutoFishing never clicked a fishing spot or the deposit box in plain view and only logged "it is behind the chatbox, side panel or minimap".
+
 **Why this matters:** A Discord report on a clean main build showed the walker clicking the inventory while walking. `Rs2WalkerMovement.sceneCanvasPoint` and `Rs2Camera.isTileOnScreen` only tested the viewport rectangle, so `dispatchSceneWalk` clicked a tile point behind the side panel.
 
 **Pattern to follow:**
@@ -611,7 +615,7 @@ if (!isCanvasPointInsideViewport(canvasPoint, viewport)
 
 **Where this applies:** `Rs2WalkerMovement.sceneCanvasPoint`, `Rs2WalkerMovement.isSceneCanvasClickable`, `Rs2WalkerMovement.dispatchSceneWalk`, and any helper that clicks a projected canvas point with a `WALK` entry.
 
-**Defensive check:** Assert points inside, touching and outside overlay rectangles against `isCanvasPointCoveredByInterface`, as in `Rs2WalkerUnitTest.sceneClickRejectsPointsCoveredByVisibleInterfaces`.
+**Defensive check:** Assert points inside, touching and outside overlay rectangles against `isCanvasPointCoveredByInterface`, as in `Rs2WalkerUnitTest.sceneClickRejectsPointsCoveredByVisibleInterfaces`, and full-canvas containers against `Rs2UiHelper.visibleSceneOverlayBounds`, as in `Rs2UiHelperSceneOverlayBoundsTest`.
 
 ## 31. The player location can be `null` right after a transport
 
@@ -630,7 +634,7 @@ WorldPoint location = Rs2Player.getWorldLocation();
 return location != null && location.getY() >= 6400;
 ```
 
-**Where this applies:** `Rs2Player.isInCave`, `Rs2WalkerDoors.isInStrongholdOfSecurity` and any helper that reads `Rs2Player.getWorldLocation()` during a walk or transport handoff.
+**Where this applies:** `Rs2Player.isInCave`, `Rs2WalkerDoors.isInStrongholdOfSecurity`, `Rs2DepositBox.walkToAndUseDepositBox`, `Rs2DepositBox.walkToDepositBox`, `Rs2DepositBox.bankItemsAndWalkBackToOriginalPosition` and any helper that reads `Rs2Player.getWorldLocation()` during a walk, transport handoff, login or world hop.
 
 **Defensive check:** Mock `Rs2PlayerStateCache.getLocalPlayerPosition()` to return `null` and assert the predicate is `false`, as in `Rs2PlayerIsInCaveTest`.
 
@@ -693,3 +697,59 @@ The walker should not be sent across such a wall in the first place. `LiveCollis
 **Where this applies:** `Rs2WalkerMovement.learnWalledRouteEdge`, `Rs2Walker.resolveActiveDoorClaim` and any heuristic that hands a refused edge to the door pipeline instead of learning it.
 
 **Defensive check:** `WalledDoorClaimPolicyTest.adjacentClaimKeptFreshByTheSameRefusalIsSpentAfterOneWindow`, `refusalsSlowerThanTheClaimWindowStillSpendTheAdjacentClaim`, `WalledEdgeBesideDoorLearningTest.spentClaimLearnsTheEdgeForThisWalkOnlyAndDropsTheClaim`, `aDoorTheHandlerCannotActOnIsNotClaimedAndBlocksTheEdgeForThisWalkOnly`, `anEdgeWhoseDoorWasTriedAndFailedIsNotClaimedAgainOnTheNextWalk`, `anEdgeWhoseDoorOpenedButStayedWalledIsNotClaimedAgainOnTheNextWalk`, `AdjacentDoorHandlerTest`, and `LiveCollisionTest.wallBesideAWallDoorIsLeftToTheStaticMap`.
+
+## 36. A clicked home teleport is not a cast that started
+
+`Rs2Magic.quickCast(String)` returns `true` once the spell widget was clicked. The game can still answer with "You can't use that teleport at the moment." and never start the cast. Before waiting the long home teleport landing window, confirm that an animation started after the click (or that the player already landed). `Rs2Player.isAnimating()` is not that signal: it stays true for 600 ms after any earlier animation. When no cast started, block that home teleport for the rest of the walk, whatever tile the next plan starts from, and report the transport as not handled. The tile-keyed refusal ledger alone lets a replan from another tile cast it again. All four spellbook home teleports share this path.
+
+**Why this matters:** In 2.6.57 a quest walk from Varrock chose the Lumbridge Home Teleport as its first leg. The game refused the cast, and the walker waited the full 35 s landing window with no log line while the character stood still.
+
+**Pattern to follow:**
+
+```java
+// Wrong: the click succeeded, so wait 35 s for a landing that may never come.
+landed = sleepUntilTrue(() -> isPlayerWithinChebyshevOf(dest, OFFSET), 600, 35000);
+
+// Right: give the cast a short window to start, then wait for the landing, and act on the outcome.
+Instant animationBeforeCast = Rs2Player.lastAnimationTime;
+// ... click the spell ...
+landed = settleHomeTeleport(transport, awaitHomeTeleportLanding(
+        () -> animationStartedAfter(animationBeforeCast, Rs2Player.lastAnimationTime),
+        () -> isPlayerWithinChebyshevOf(dest, OFFSET),
+        () -> Thread.currentThread().isInterrupted() || InputArbiter.isHuman(),
+        HOME_TELEPORT_CAST_START_TIMEOUT_MS, HOME_TELEPORT_LANDING_TIMEOUT_MS));
+```
+
+**Where this applies:** `Rs2WalkerTransports.awaitHomeTeleportLanding`, `settleHomeTeleport`, `PathfinderConfig.blockTeleportForWalk` and any wait that follows a spell or item click whose only success signal is the click itself.
+
+**Defensive check:** `Rs2WalkerTransportsCombatTest.refusedHomeTeleportCastDoesNotWaitForTheLanding`, `abortedWaitIsNotReportedAsARefusedCast`, `onlyAnAnimationAfterTheClickCountsAsACastStart`, `onlyARefusedCastBlocksTheHomeTeleportForTheWalk`, `refusedHomeTeleportIsNotPlannedAgainFromAnyStartTileUntilTheNextWalk` and `everySpellbookHomeTeleportSharesTheHomeTeleportWait`.
+
+## 37. A can't-reach recovery walk that ends beside the object still clicks it
+
+The recovery walk asks the walker for a tile within 2 of the object's own tile. An object set into a wall (a cave mouth) has no tile around it that the walker accepts as an arrival, so `Rs2Walker.walkTo` returns `false` while the player already stands 2 tiles away, where the game accepts the click. When the walk returns `false`, check `CantReachTargetRecovery.withinRange(distanceToPlayer(), CANT_REACH_RECOVERY_DISTANCE)`. Inside the range, clear `Microbot.cantReachTarget` and send the click. Keep the attempt count: only the game answering can't-reach again raises it, so the paused-scripts box still shows after 3 to 5 refused clicks. Outside the range, or with an unknown distance, refuse the click as before.
+
+**Why this matters:** In 2.6.57, Gem Crab Killer never crawled through cave 57631 at (1279,3168) to the next crab. Three recovery walks stopped at (1277,3168) with `arrival_declined_unreachable` and `path-endpoint-short-of-target`, the cave was never clicked again, and the third attempt paused all scripts. The player then crawled through by hand from (1277,3169).
+
+**Where this applies:** `Rs2TileObjectModel.click` (`recoverFromCantReach`).
+
+**Defensive check:** `Rs2TileObjectModelClickRecoveryTest.clicksWhenTheRecoveryWalkEndsWithinRangeOfTheObject`, `doesNotClickWhenTheRecoveryWalkFailsAwayFromTheObject`, `pausesOnlyAfterTheGameKeepsRefusingClicksBesideTheObject` and `CantReachTargetRecoveryTest.onlyAKnownDistanceInsideTheRangeCountsAsBesideTheTarget`.
+
+## 38. A `Tile` held off the client thread can lose its WorldView
+
+`Tile.getWorldLocation()` resolves through the tile's own WorldView. A script thread that holds tiles while the scene is replaced (region load, logout, world hop) gets a `NullPointerException` from `WorldPoint.fromScene` instead of a location. Treat a tile whose world location cannot be resolved as "no path".
+
+**Why this matters:** Telemetry for 2.6.58 recorded `Cannot invoke "net.runelite.api.WorldView.getBaseX()" because "wv" is null` from `Rs2WorldPoint.pathTo`, reached through `distanceToPath` in an AIO Fighter NPC filter. The path tiles came back from `Rs2Tile.pathTo` on the client thread, and the loop that read their world locations ran afterwards on the script thread.
+
+**Where this applies:** `Rs2WorldPoint.pathTo` (returns `null`, so `distanceToPath` returns `Integer.MAX_VALUE`) and any helper that reads `Tile.getWorldLocation()` off the client thread after the tiles were collected.
+
+**Defensive check:** `Rs2WorldPointStaleCheckpointTileTest.pathToReturnsNullWhenACheckpointTileHasLostItsWorldView`.
+
+## 39. Put the minimap fallback target in the same space as the player before comparing them
+
+In an instance, `Rs2Player.getWorldLocation()` returns the template tile, but scripts often build targets from the instance origin, so the target is a real instance tile such as `(12282, 14709)`. The difference between the two is about +10300, +9000 tiles. A distance or direction measured across the two spaces always points the same way, whatever tile was intended. `Rs2WalkerMovement.walkMiniMapToward` converts a target that is in the loaded scene in real coordinates to its template tile (through its `LocalPoint` and `WorldPoint.fromLocalInstance`) when the player location is a template tile. It does this before measuring distance or picking a reachable tile.
+
+**Why this matters:** In 2.6.73, Auto Gauntlet's tornado dodge called `Rs2Walker.walkFastCanvas` with a real instance tile. When the scene click was suppressed, `dispatchCanvasWalk` fell back to `walkMiniMapToward(target, templatePlayer, 13)`, which logged `Minimap click target WorldPoint(x=12282, y=14709, plane=1) was outside clip; used reachable fallback WorldPoint(x=1981, y=5693, plane=1)`. The fallback was always a reachable tile up to 13 tiles toward the arena edge, so the player walked away from the dodge tile through the tornadoes.
+
+**Where this applies:** `Rs2WalkerMovement.walkMiniMapToward` and every caller of it (`Rs2Walker.dispatchCanvasWalk`, door and transport fallbacks), plus any helper that compares a script-supplied target with `Rs2Player.getWorldLocation()` in an instance.
+
+**Defensive check:** `Rs2WalkerInstanceMiniMapTowardTest.realInstanceTargetIsConvertedToTemplateSpaceOfPlayer`, `templateTargetIsLeftUnchanged` and `playerAlreadyInRealSpaceKeepsRealTarget`.

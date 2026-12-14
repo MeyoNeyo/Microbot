@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.api.tileitem.models;
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -9,6 +10,7 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.IEntity;
 import net.runelite.client.plugins.microbot.util.camera.Rs2Camera;
 import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
+import net.runelite.client.plugins.microbot.util.misc.Rs2UiHelper;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.reflection.Rs2Reflection;
 
@@ -185,7 +187,7 @@ public class Rs2TileItemModel implements TileItem, IEntity {
     public boolean isTradeable()  {
         return Microbot.getClientThread().invoke((Supplier<Boolean>) () -> {
             ItemComposition itemComposition = Microbot.getClient().getItemDefinition(tileItem.getId());
-            return itemComposition.isTradeable();
+            return itemComposition.isTradeable() || Rs2EnsouledHead.isDropId(itemComposition.getId());
         });
     }
 
@@ -199,7 +201,7 @@ public class Rs2TileItemModel implements TileItem, IEntity {
     public long getTotalValue() {
         return Microbot.getClientThread().invoke(() -> {
             ItemComposition itemComposition = Microbot.getClient().getItemDefinition(tileItem.getId());
-            long price = Microbot.getItemManager().getItemPrice(itemComposition.getId());
+            long price = Microbot.getItemManager().getItemPrice(Rs2EnsouledHead.tradeableIdOf(itemComposition.getId()));
             return price * tileItem.getQuantity();
         });
     }
@@ -284,10 +286,15 @@ public class Rs2TileItemModel implements TileItem, IEntity {
             if (!Rs2Camera.isTileOnScreen(localPoint1)) {
                 Rs2Camera.turnTo(localPoint1);
             }
-            Polygon canvas = Rs2Camera.getCanvasTilePoly(localPoint1).orElse(null);
-            Rectangle bounds = canvas == null
-                    ? new Rectangle(1, 1, Microbot.getClient().getCanvasWidth(), Microbot.getClient().getCanvasHeight())
-                    : canvas.getBounds();
+            Rectangle bounds = Rs2UiHelper.clearClickArea(() -> {
+                Polygon canvas = Rs2Camera.getCanvasTilePoly(localPoint1).orElse(null);
+                return canvas == null
+                        ? new Rectangle(1, 1, Microbot.getClient().getCanvasWidth(), Microbot.getClient().getCanvasHeight())
+                        : canvas.getBounds();
+            }, () -> Rs2Camera.turnTo(localPoint1, Rs2UiHelper.COVERED_TURN_MAX_ANGLE), getName());
+            if (bounds == null) {
+                return false;
+            }
             int worldViewId = localPoint1.getWorldView();
             Microbot.doInvoke(new NewMenuEntry()
                             .option(action)

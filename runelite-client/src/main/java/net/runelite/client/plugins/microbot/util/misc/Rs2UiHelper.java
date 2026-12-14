@@ -9,6 +9,7 @@ import net.runelite.api.widgets.Widget;
 import net.runelite.client.RuneLiteProperties;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.antiban.Rs2AntibanSettings;
+import net.runelite.client.plugins.microbot.util.camera.Rs2Camera;
 import net.runelite.client.plugins.microbot.util.input.PointerState;
 import net.runelite.client.plugins.microbot.util.math.Rs2Random;
 import net.runelite.client.plugins.microbot.util.menu.NewMenuEntry;
@@ -16,7 +17,10 @@ import net.runelite.client.plugins.microbot.util.text.Rs2TextSanitizer;
 
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,29 +58,69 @@ public class Rs2UiHelper {
         return visible.isEmpty() ? null : visible;
     }
 
-    private static final int[] SCENE_OVERLAY_COMPONENTS = {
+    private static final int[] STRETCH_OVERLAY_COMPONENTS = {
             InterfaceID.ToplevelOsrsStretch.SIDE_MENU,
             InterfaceID.ToplevelOsrsStretch.CHAT_CONTAINER,
-            InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER,
+            InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER
+    };
+
+    private static final int[] PRE_EOC_OVERLAY_COMPONENTS = {
             InterfaceID.ToplevelPreEoc.SIDE_CONTAINER,
             InterfaceID.ToplevelPreEoc.CHAT_CONTAINER,
             InterfaceID.ToplevelPreEoc.MAP_CONTAINER
     };
 
     static final int INTERFACE_CLEARANCE_PX = 4;
+    static final int OVERLAY_CHILD_DEPTH = 4;
 
     public static List<Rectangle> visibleSceneOverlayBounds() {
         return Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Client client = Microbot.getClient();
+            Rectangle viewport = sceneViewportBounds();
+            int[] components = client.getTopLevelInterfaceId() == InterfaceID.TOPLEVEL_PRE_EOC
+                    ? PRE_EOC_OVERLAY_COMPONENTS
+                    : STRETCH_OVERLAY_COMPONENTS;
+            List<Widget> level = new ArrayList<>();
+            for (int componentId : components) {
+                level.add(client.getWidget(componentId));
+            }
             List<Rectangle> bounds = new ArrayList<>();
-            for (int componentId : SCENE_OVERLAY_COMPONENTS) {
-                Widget widget = client.getWidget(componentId);
-                if (widget != null && !widget.isHidden()) {
-                    bounds.add(widget.getBounds());
+            for (int depth = 0; depth <= OVERLAY_CHILD_DEPTH && !level.isEmpty(); depth++) {
+                List<Widget> next = new ArrayList<>();
+                for (Widget widget : level) {
+                    if (widget == null || widget.isHidden()) {
+                        continue;
+                    }
+                    Rectangle widgetBounds = widget.getBounds();
+                    if (widgetBounds == null || widgetBounds.isEmpty()) {
+                        continue;
+                    }
+                    if (!coversMostOf(widgetBounds, viewport)) {
+                        bounds.add(widgetBounds);
+                        continue;
+                    }
+                    addChildren(next, widget.getStaticChildren());
+                    addChildren(next, widget.getDynamicChildren());
+                    addChildren(next, widget.getNestedChildren());
                 }
+                level = next;
             }
             return bounds;
         }).orElseGet(ArrayList::new);
+    }
+
+    private static void addChildren(List<Widget> widgets, Widget[] children) {
+        if (children != null) {
+            Collections.addAll(widgets, children);
+        }
+    }
+
+    private static boolean coversMostOf(Rectangle bounds, Rectangle viewport) {
+        if (viewport == null || viewport.isEmpty()) {
+            return false;
+        }
+        Rectangle covered = bounds.intersection(viewport);
+        return !covered.isEmpty() && (long) covered.width * covered.height * 2 > (long) viewport.width * viewport.height;
     }
 
     public static Rectangle sceneViewportBounds() {
@@ -129,6 +173,82 @@ public class Rs2UiHelper {
             }
         }
         return largest;
+    }
+
+    public static Rectangle clearClickArea(Rectangle clickbox) {
+        if (isFallbackRectangle(clickbox)) {
+            return clickbox;
+        }
+        return clearClickArea(clickbox, sceneViewportBounds(), visibleSceneOverlayBounds());
+    }
+
+    static Rectangle clearClickArea(Rectangle clickbox, Rectangle viewport, List<Rectangle> interfaceBounds) {
+        if (isFallbackRectangle(clickbox)) {
+            return clickbox;
+        }
+        return clearOfInterfaces(clickbox, viewport, interfaceBounds);
+    }
+
+    public static Rectangle clearHoverArea(Rectangle clickbox) {
+        if (isFallbackRectangle(clickbox)) {
+            return null;
+        }
+        return clearHoverArea(clickbox, sceneViewportBounds(), visibleSceneOverlayBounds());
+    }
+
+    static Rectangle clearHoverArea(Rectangle clickbox, Rectangle viewport, List<Rectangle> interfaceBounds) {
+        if (isFallbackRectangle(clickbox)) {
+            return null;
+        }
+        return clearOfInterfaces(clickbox, viewport, interfaceBounds);
+    }
+
+    public static Rectangle clearClickArea(Supplier<Rectangle> clickbox, Runnable turnCamera, String name) {
+        return clearClickArea(clickbox, Rs2UiHelper::clearClickArea, turnCamera, name, System.currentTimeMillis());
+    }
+
+    static final long COVERED_WARN_INTERVAL_MS = 10_000;
+    private static long lastCoveredWarnAt;
+
+    static Rectangle clearClickArea(Supplier<Rectangle> clickbox, UnaryOperator<Rectangle> clear, Runnable turnCamera,
+                                    String name, long now) {
+        Rectangle clickArea = clear.apply(clickbox.get());
+        if (clickArea != null) {
+            return clickArea;
+        }
+        turnCamera.run();
+        clickArea = clear.apply(clickbox.get());
+        if (clickArea == null) {
+            String message = "Can't click {} - it is behind the chatbox, side panel or minimap even after turning the camera."
+                    + " If this keeps happening, zoom out or move the camera so it is in view.";
+            String target = coveredTargetName(name);
+            if (shouldWarnCovered(now)) {
+                log.warn(message, target);
+            } else {
+                log.debug(message, target);
+            }
+        }
+        return clickArea;
+    }
+
+    static String coveredTargetName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        return trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed) ? "the target" : trimmed;
+    }
+
+    static synchronized boolean shouldWarnCovered(long now) {
+        if (lastCoveredWarnAt != 0 && now - lastCoveredWarnAt < COVERED_WARN_INTERVAL_MS) {
+            return false;
+        }
+        lastCoveredWarnAt = now;
+        return true;
+    }
+
+    public static final int COVERED_TURN_MAX_ANGLE = 5;
+
+    public static Rectangle clearActorClickArea(Actor actor, String name) {
+        return clearClickArea(() -> getActorClickbox(actor),
+                () -> Rs2Camera.turnTo(actor, COVERED_TURN_MAX_ANGLE), name);
     }
 
     static final int FALLBACK_ORIGIN_INSET_PX = 2;

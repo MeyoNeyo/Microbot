@@ -34,7 +34,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -117,6 +119,7 @@ public class PathfinderConfig {
      * they survive. Loaded once in the constructor; grown by {@link #learnBlockedEdge}.
      */
     private final Set<Long> learnedBlockedEdgeKeys = ConcurrentHashMap.newKeySet();
+    private final Set<String> walkBlockedTeleports = ConcurrentHashMap.newKeySet();
 
     private final Client client;
     private final ShortestPathConfig config;
@@ -148,6 +151,8 @@ public class PathfinderConfig {
     private volatile int previousRefreshInvFingerprint;
     /** Which verification component moved on the most recent verify-miss; see the miss log. */
     private volatile String lastVerifyMissDetail = "";
+    static final int SPELL_REJECTION_LOG_RADIUS = 64;
+    private volatile String lastSpellRejectionLog = "";
     @Getter
     private volatile boolean avoidWilderness;
     @Getter
@@ -206,16 +211,17 @@ public class PathfinderConfig {
     // Used to include bank items when searching for item requirements
     private volatile boolean useBankItems = false;
 
-    private Map<Integer, Integer> refreshAvailableItemQuantities;
-    private Map<Integer, Integer> refreshAvailableRuneQuantities;
-    private int[] refreshBoostedLevels;
-    private Map<String, int[]> refreshCurrencyCache;
+    private volatile Map<Integer, Integer> refreshAvailableItemQuantities;
+    private volatile Map<Integer, Integer> refreshAvailableRuneQuantities;
+    private volatile int[] refreshBoostedLevels;
+    private volatile Map<String, int[]> refreshCurrencyCache;
     // Varplayer values snapshot for the current refreshTransports pass. Without it, every varp
     // condition on every transport paid a full cross-thread hop (getLiveVarplayerValue), and the
     // global state cache never retains zero-valued varps — ~115 varp-gated rows accounted for
     // ~2.3s of the 2.8s refilter. Captured in the same client-thread block as boosted levels.
-    private Map<Integer, Integer> refreshVarplayerValues;
+    private volatile Map<Integer, Integer> refreshVarplayerValues;
     private static final Skill[] SKILLS = Skill.values();
+    private final ReentrantLock refreshLock = new ReentrantLock();
 
     /**
      * Memo of recent {@link #refreshTransports} results, keyed by {@link #computeTransportRefreshCacheKeyHash}
@@ -346,9 +352,33 @@ public class PathfinderConfig {
     }
 
     public void refresh(WorldPoint target) {
+        tryRefresh(target);
+    }
+
+    public boolean tryRefresh() {
+        return tryRefresh(null);
+    }
+
+    public boolean tryRefresh(WorldPoint target) {
         if (client == null || config == null) {
-            return;
+            return true;
         }
+        if (client.isClientThread()) {
+            if (!refreshLock.tryLock()) {
+                return false;
+            }
+        } else {
+            refreshLock.lock();
+        }
+        try {
+            refreshLocked(target);
+        } finally {
+            refreshLock.unlock();
+        }
+        return true;
+    }
+
+    private void refreshLocked(WorldPoint target) {
         calculationCutoffMillis = (long) config.calculationCutoff() * Constants.GAME_TICK_LENGTH;
         avoidWilderness = ShortestPathPlugin.override("avoidWilderness", config.avoidWilderness());
         avoidDangerousNpcs = ShortestPathPlugin.override("avoidDangerousNpcs", config.avoidDangerousNpcs());
@@ -584,20 +614,19 @@ public class PathfinderConfig {
         long mergeTime = System.currentTimeMillis() - mergeStart;
 
         long cacheStart = System.currentTimeMillis();
-        refreshAvailableItemQuantities = new HashMap<>();
-        refreshCurrencyCache = new HashMap<>();
-        Rs2Inventory.items().forEach(item -> refreshAvailableItemQuantities.merge(
-                item.getId(), Math.max(0, item.getQuantity()), Integer::sum));
-        Rs2Equipment.all().forEach(item -> refreshAvailableItemQuantities.merge(
-                item.getId(), Math.max(0, item.getQuantity()), Integer::sum));
+        Map<Integer, Integer> availableItemQuantities = new HashMap<>();
+        addItemQuantities(availableItemQuantities, Rs2Inventory.items());
+        addItemQuantities(availableItemQuantities, Rs2Equipment.all());
         if (useBankItems) {
-            Rs2Bank.getAll().forEach(item -> refreshAvailableItemQuantities.merge(
-                    item.getId(), Math.max(0, item.getQuantity()), Integer::sum));
+            addItemQuantities(availableItemQuantities, Rs2Bank.getAll());
         }
-        refreshAvailableRuneQuantities = new HashMap<>();
+        Map<Integer, Integer> availableRuneQuantities = new HashMap<>();
         Rs2Magic.getRunes(RuneFilter.builder().includeBank(useBankItems).build())
-                .forEach((rune, quantity) -> refreshAvailableRuneQuantities.put(
+                .forEach((rune, quantity) -> availableRuneQuantities.put(
                         rune.getItemId(), quantity));
+        refreshAvailableItemQuantities = availableItemQuantities;
+        refreshAvailableRuneQuantities = availableRuneQuantities;
+        refreshCurrencyCache = new ConcurrentHashMap<>();
 
         Set<Integer> varbitIds = new HashSet<>();
         List<int[]> varbitConditions = new ArrayList<>();
@@ -640,7 +669,6 @@ public class PathfinderConfig {
         }
 
         int[] boostedLevels = new int[Transport.REQUIREMENT_LEVEL_COUNT];
-        refreshBoostedLevels = boostedLevels;
         Map<Integer, Integer> varplayerValues = new HashMap<>();
         Microbot.getClientThread().runOnClientThreadOptional(() -> {
             readRequirementLevels(client, boostedLevels);
@@ -654,6 +682,7 @@ public class PathfinderConfig {
             }
             return true;
         });
+        refreshBoostedLevels = boostedLevels;
         refreshVarplayerValues = varplayerValues;
         long cacheTime = System.currentTimeMillis() - cacheStart;
 
@@ -662,6 +691,8 @@ public class PathfinderConfig {
         int checkedTransports = 0;
         long useTransportTimeNanos = 0;
         Map<TransportType, int[]> typeStats = new java.util.EnumMap<>(TransportType.class);
+        List<String> rejectedSpellsNearTarget = new ArrayList<>();
+        boolean usableSpellNearTarget = false;
 
         // One snapshot for this refreshTransports pass (avoid re-querying unlocked regions per transport).
         // Trade-off: unlock mid-refresh is picked up on next refresh — acceptable vs client-thread churn per edge.
@@ -690,8 +721,13 @@ public class PathfinderConfig {
                 if (usable) stats[1]++;
 
                 // stats[1] is incremented when useTransport() is true; isTransportAllowed may still reject below.
+                boolean spellNearTarget = isSpellTeleportNearTarget(transport, target);
                 if (!usable) {
                     addBlockedTransportEdgeIfNeeded(transport);
+                    if (spellNearTarget) {
+                        rejectedSpellsNearTarget.add(spellRejectionLogLine(transport, target,
+                                transportRejection(transport, inCombat), Microbot::getVarbitValue));
+                    }
                     continue;
                 }
 
@@ -699,6 +735,7 @@ public class PathfinderConfig {
                     continue;
                 }
                 checkedTransports++;
+                usableSpellNearTarget |= spellNearTarget;
                 if (point == null) {
                     usableTeleports.add(transport);
                 } else {
@@ -719,6 +756,7 @@ public class PathfinderConfig {
                 transports,
                 transportsPacked,
                 typeStats);
+        logRejectedSpellsNearTarget(rejectedSpellsNearTarget, usableSpellNearTarget);
         long filterTime = System.currentTimeMillis() - filterStart;
 
         long verifyStart = System.currentTimeMillis();
@@ -955,6 +993,33 @@ public class PathfinderConfig {
         invalidateTransportRefreshCache();
         log.info("[Walker] Unlearned blocked edge {} -> {} ({})", origin, destination, reason);
         return true;
+    }
+
+    public boolean blockTeleportForWalk(String displayInfo, String reason) {
+        if (displayInfo == null || displayInfo.trim().isEmpty()) {
+            return false;
+        }
+        if (!walkBlockedTeleports.add(walkBlockedTeleportKey(displayInfo))) {
+            return false;
+        }
+        log.info("[Walker] Blocked teleport {} for this walk ({})", displayInfo.trim(), reason);
+        return true;
+    }
+
+    public boolean isWalkBlockedTeleport(Transport transport) {
+        return !walkBlockedTeleports.isEmpty()
+                && transport != null
+                && transport.getOrigin() == null
+                && transport.getDisplayInfo() != null
+                && walkBlockedTeleports.contains(walkBlockedTeleportKey(transport.getDisplayInfo()));
+    }
+
+    public void clearWalkBlockedTeleports() {
+        walkBlockedTeleports.clear();
+    }
+
+    private static String walkBlockedTeleportKey(String displayInfo) {
+        return displayInfo.trim().toLowerCase(Locale.ROOT);
     }
 
     private void addBlockedEdge(WorldPoint origin, WorldPoint destination) {
@@ -1311,6 +1376,11 @@ public class PathfinderConfig {
                 ? -1 : availableQuantities.getOrDefault(itemId, 0);
     }
 
+    static void addItemQuantities(Map<Integer, Integer> quantities, Stream<Rs2ItemModel> items) {
+        items.forEach(item -> quantities.merge(
+                item.getId(), Math.max(0, item.getQuantity()), Integer::sum));
+    }
+
     private boolean useTransport(Transport transport, boolean inCombat) {
         return transportRejection(transport, inCombat) == null;
     }
@@ -1424,6 +1494,40 @@ public class PathfinderConfig {
         return copy;
     }
 
+    static boolean isSpellTeleportNearTarget(Transport transport, WorldPoint target) {
+        return target != null
+                && transport.getType() == TELEPORTATION_SPELL
+                && transport.getOrigin() == null
+                && transport.getDestination() != null
+                && transport.getDestination().distanceTo2D(target) <= SPELL_REJECTION_LOG_RADIUS;
+    }
+
+    static String spellRejectionLogLine(Transport transport, WorldPoint target, TransportRejection rejection,
+            IntUnaryOperator varbitReader) {
+        WorldPoint destination = transport.getDestination();
+        String varbits = transport.getVarbits().stream()
+                .sorted(Comparator.comparingInt(TransportVarbit::getVarbitId))
+                .map(check -> check.getVarbitId() + " " + check.getOperator() + " " + check.getValue()
+                        + " is " + varbitReader.applyAsInt(check.getVarbitId()))
+                .collect(Collectors.joining(", "));
+        return "spell=\"" + transport.getDisplayInfo() + "\" dest=" + destination.getX() + "," + destination.getY()
+                + "," + destination.getPlane() + " goalDist=" + destination.distanceTo2D(target)
+                + " reason=" + rejection + " varbits=[" + varbits + "]";
+    }
+
+    private void logRejectedSpellsNearTarget(List<String> rejected, boolean usableSpellNearTarget) {
+        if (rejected.isEmpty() || usableSpellNearTarget) {
+            return;
+        }
+        Collections.sort(rejected);
+        String summary = String.join("; ", rejected);
+        if (summary.equals(lastSpellRejectionLog)) {
+            return;
+        }
+        lastSpellRejectionLog = summary;
+        WebWalkLog.cfgSlow("spell_teleport_rejected {}", summary);
+    }
+
     private TransportRejection transportRejection(Transport transport, boolean inCombat) {
         // This runs once per expanded catalog edge during every refresh. Keep individual rejection
         // reasons at TRACE; DEBUG already receives the per-type aggregate emitted by refreshTransports.
@@ -1478,6 +1582,7 @@ public class PathfinderConfig {
 
         // If you don't have the required currency & amount for transport
         if (transport.getCurrencyAmount() > 0) {
+            Map<String, int[]> currencyCache = refreshCurrencyCache;
             int knownCurrencyQuantity = knownCurrencyQuantity(
                     transport.getCurrencyName(), refreshAvailableItemQuantities);
             if (knownCurrencyQuantity >= 0) {
@@ -1486,12 +1591,15 @@ public class PathfinderConfig {
                 if (knownCurrencyQuantity < transport.getCurrencyAmount()) {
                     return TransportRejection.CURRENCY;
                 }
-            } else if (refreshCurrencyCache != null) {
-                int[] cached = refreshCurrencyCache.computeIfAbsent(transport.getCurrencyName(), name -> {
+            } else if (currencyCache != null) {
+                String name = transport.getCurrencyName();
+                int[] cached = currencyCache.get(name);
+                if (cached == null) {
                     int invCount = Rs2Inventory.itemQuantity(name);
                     int bankCount = useBankItems ? Rs2Bank.count(name) : 0;
-                    return new int[]{invCount, bankCount};
-                });
+                    cached = new int[]{invCount, bankCount};
+                    currencyCache.put(name, cached);
+                }
                 if (!hasAvailableCurrencyForFare(cached[0], cached[1],
                         transport.getCurrencyAmount(), useBankItems)) {
                     log.trace("Transport ( O: {} D: {} ) requires {} x {}", transport.getOrigin(), transport.getDestination(), transport.getCurrencyAmount(), transport.getCurrencyName());
@@ -1571,8 +1679,9 @@ public class PathfinderConfig {
      */
     private boolean hasRequiredLevels(Transport transport) {
         int[] requiredLevels = transport.getSkillLevels();
-        if (refreshBoostedLevels != null) {
-            return meetsRequiredLevels(requiredLevels, refreshBoostedLevels);
+        int[] boostedLevels = refreshBoostedLevels;
+        if (boostedLevels != null) {
+            return meetsRequiredLevels(requiredLevels, boostedLevels);
         }
         return IntStream.range(0, requiredLevels.length)
             .filter(i -> requiredLevels[i] > 0)
@@ -1815,8 +1924,9 @@ public class PathfinderConfig {
         if (itemId == ItemID.CHRONICLE && !hasChronicleCharges()) {
             return 0;
         }
-        if (refreshAvailableItemQuantities != null) {
-            return refreshAvailableItemQuantities.getOrDefault(itemId, 0);
+        Map<Integer, Integer> itemSnapshot = refreshAvailableItemQuantities;
+        if (itemSnapshot != null) {
+            return itemSnapshot.getOrDefault(itemId, 0);
         }
         int quantity = Rs2Inventory.itemQuantity(itemId);
         Rs2ItemModel equipped = Rs2Equipment.get(itemId);

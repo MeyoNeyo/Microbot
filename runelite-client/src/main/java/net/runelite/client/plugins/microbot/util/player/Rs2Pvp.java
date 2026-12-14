@@ -25,6 +25,7 @@ package net.runelite.client.plugins.microbot.util.player;/*
  */
 
 
+import net.runelite.client.plugins.microbot.util.item.Rs2EnsouledHead;
 import net.runelite.api.*;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.geometry.Cuboid;
@@ -78,6 +79,9 @@ public class Rs2Pvp {
      * @return the int representing the wilderness level
      */
     public static int getWildernessLevelFrom(WorldPoint point) {
+        if (point == null) {
+            return 0;
+        }
         int regionID = point.getRegionID();
         if (regionID != 12700 && regionID != 12187 && !FEROX_ENCLAVE.contains(point.getX(), point.getY())) {
             if (WILDERNESS_BH_CRATER.contains(point) && !WILDERNESS_BH_CRATER_TWO.contains(point)) {
@@ -185,14 +189,15 @@ public class Rs2Pvp {
         TreeMap<Long, Item> priceMap = new TreeMap<>(Comparator.comparingLong(Long::longValue));
         long wealth = 0;
         for (Item i : items) {
-            long value = (itemManager.getItemPrice(i.getId()) * i.getQuantity());
+            final int priceId = Rs2EnsouledHead.tradeableIdOf(i.getId());
+            long value = (itemManager.getItemPrice(priceId) * i.getQuantity());
 
             final ItemComposition itemComposition = itemManager.getItemComposition(i.getId());
-            if (!itemComposition.isTradeable() && value == 0) {
+            if (!itemComposition.isTradeable() && !Rs2EnsouledHead.isDropId(i.getId()) && value == 0) {
                 value = (long) itemComposition.getPrice() * i.getQuantity();
                 priceMap.put(value, i);
             } else {
-                value = itemManager.getItemPrice(i.getId()) * i.getQuantity();
+                value = itemManager.getItemPrice(priceId) * i.getQuantity();
                 if (i.getId() > 0 && value > 0) {
                     priceMap.put(value, i);
                 }
