@@ -34,6 +34,10 @@ public final class Requirements {
         return new TradeUnlocked();
     }
 
+    public static Requirement bankKnown() {
+        return new BankKnown();
+    }
+
     public static Requirement allOf(Requirement... parts) {
         return new AllOf(List.of(parts));
     }
@@ -111,6 +115,17 @@ public final class Requirements {
         @Override
         public Outcome check(AccountState state) {
             return new Outcome(TradeUnlock.evaluate(state).getCheck(), "Trading unlocked");
+        }
+    }
+
+    /** MET once the bank mirror holds a snapshot, live or restored from an earlier session. */
+    @Value
+    public static class BankKnown implements Requirement {
+        @Override
+        public Outcome check(AccountState state) {
+            return state.isBankKnown()
+                    ? new Outcome(Check.MET, "Bank opened")
+                    : new Outcome(Check.MISSING, "Bank never opened in this client");
         }
     }
 

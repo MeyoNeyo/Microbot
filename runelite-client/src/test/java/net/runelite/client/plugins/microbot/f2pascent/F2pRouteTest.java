@@ -59,8 +59,34 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void freshAccountStartsWithCooksAssistant() {
-        AccountState fresh = AccountState.builder().quests(finished()).levels(allSkills(1)).build();
+    public void routeStartsByOpeningTheBank() {
+        assertEquals(F2pRoute.BANK_SNAPSHOT, route.get(0).getId());
+    }
+
+    @Test
+    public void accountWhoseBankWasNeverOpenedMustOpenItFirst() {
+        AccountState state = AccountState.builder().quests(finished(Quest.COOKS_ASSISTANT)).levels(allSkills(1)).build();
+
+        Plan.Current current = Planner.plan(route, state).getCurrent().orElseThrow();
+
+        assertEquals(F2pRoute.BANK_SNAPSHOT, current.getStep().getId());
+        assertEquals(new Outcome(Check.MISSING, "Bank never opened in this client"), current.getProgress());
+    }
+
+    @Test
+    public void onceTheBankIsKnownThePlanContinuesAtTheFirstUndoneQuest() {
+        AccountState state = AccountState.builder().quests(finished(Quest.COOKS_ASSISTANT)).levels(allSkills(1))
+                .bankKnown(true).build();
+
+        Plan plan = Planner.plan(route, state);
+
+        assertEquals("quest-sheep-shearer", plan.getCurrent().orElseThrow().getStep().getId());
+        assertTrue(plan.getDone().stream().anyMatch(s -> s.getId().equals(F2pRoute.BANK_SNAPSHOT)));
+    }
+
+    @Test
+    public void freshAccountWithKnownBankStartsWithCooksAssistant() {
+        AccountState fresh = AccountState.builder().quests(finished()).levels(allSkills(1)).bankKnown(true).build();
 
         assertEquals("quest-cooks-assistant", currentId(fresh));
     }
@@ -72,6 +98,7 @@ public class F2pRouteTest {
                         Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
                         Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY))
                 .levels(allSkills(20))
+                .bankKnown(true)
                 .build();
 
         assertEquals("quest-mudfoots-big-adventure", currentId(state));
@@ -83,7 +110,8 @@ public class F2pRouteTest {
                 .filter(s -> s.getKind() == Step.Kind.QUEST)
                 .map(s -> ((Requirements.QuestDone) s.getDone()).getQuest())
                 .toArray(Quest[]::new);
-        AccountState state = AccountState.builder().quests(finished(all)).levels(allSkills(30)).questPoints(44).build();
+        AccountState state = AccountState.builder().quests(finished(all)).levels(allSkills(30)).questPoints(44)
+                .bankKnown(true).build();
 
         Plan plan = Planner.plan(route, state);
 
@@ -99,7 +127,8 @@ public class F2pRouteTest {
                 .toArray(Quest[]::new);
         Map<Skill, Integer> levels = allSkills(40);
         levels.put(Skill.SMITHING, 30);
-        AccountState state = AccountState.builder().quests(finished(beforeDs1)).levels(levels).questPoints(43).build();
+        AccountState state = AccountState.builder().quests(finished(beforeDs1)).levels(levels).questPoints(43)
+                .bankKnown(true).build();
 
         Plan.Current current = Planner.plan(route, state).getCurrent().orElseThrow();
 

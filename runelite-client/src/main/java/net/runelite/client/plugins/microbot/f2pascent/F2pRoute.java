@@ -2,6 +2,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.allOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKnown;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemOwned;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questDone;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questPointsAtLeast;
@@ -18,11 +19,15 @@ import net.runelite.api.gameval.ItemID;
  * Shield of Arrav is skipped: it needs a second player.
  */
 public final class F2pRoute {
+    public static final String BANK_SNAPSHOT = "bank-snapshot";
+
     private F2pRoute() {
     }
 
     public static List<Step> build() {
         return List.of(
+                // Item requirements count the bank, so the route starts by filling the bank cache.
+                new Step(BANK_SNAPSHOT, "Open the bank once", Step.Kind.GATE, bankKnown(), List.of()),
                 // Quest block A
                 quest(Quest.COOKS_ASSISTANT),
                 quest(Quest.SHEEP_SHEARER),
