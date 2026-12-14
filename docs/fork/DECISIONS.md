@@ -2,6 +2,23 @@
 
 Reversible decisions made without asking, newest first. Date, choice, why.
 
+## 2026-12-15
+
+- **F2P Ascent's script skips `super.run()` and `super.shutdown()`.** `Script.run()` toggles run,
+  drinks stamina potions and executes queued blocking events; `Script.shutdown()` exits the
+  shared walker and clears the global pause flag. A read-only status plugin must do none of
+  that, so it checks `Microbot.isLoggedIn()` itself and cancels only its own loop.
+- **Requirements return an `Outcome` (MET/MISSING/UNKNOWN plus progress text)** instead of a
+  boolean and a separate `describe()`, so the text on the overlay ("Clay 2/6 (bank not loaded
+  yet)") always matches the check that produced it.
+- **The DS1 readiness gate also passes once Dragon Slayer I is done.** Otherwise an account that
+  finished the quest below 40/40/40 would stay stuck on the gate.
+- **The manual "Trading unlocked" tick lives in `AccountState`** (`tradeConfirmedManually`), so
+  `TradeUnlock` and the `tradeUnlocked()` requirement read one value and cannot disagree.
+- **Quest states come from the player state cache** (`Rs2Player.getQuestState`), filled at login,
+  rather than running `Quest.getState` (a client script per quest) every second; a quest the
+  cache has not loaded yet checks as UNKNOWN.
+
 ## 2026-12-14
 
 - **Synced with upstream; kept only `wildyrunite` and `wineofzamorak`.** The user judged the other
