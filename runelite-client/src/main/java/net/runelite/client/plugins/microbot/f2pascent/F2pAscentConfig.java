@@ -8,6 +8,7 @@ import net.runelite.client.config.ConfigItem;
 public interface F2pAscentConfig extends Config {
     String GROUP = "f2pascent";
     String DRY_RUN = "dryRun";
+    String AUTO_LOGIN = "autoLogin";
 
     @ConfigItem(
             keyName = "tradingUnlockedManual",
@@ -37,5 +38,15 @@ public interface F2pAscentConfig extends Config {
     )
     default boolean dryRun() {
         return false;
+    }
+
+    @ConfigItem(
+            keyName = AUTO_LOGIN,
+            name = "Log in automatically on an F2P world",
+            description = "Turn on AutoLogin and set it to pick a random free world (it uses the active profile's account)",
+            position = 3
+    )
+    default boolean autoLogin() {
+        return true;
     }
 }

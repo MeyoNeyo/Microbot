@@ -35,6 +35,9 @@ public class F2pAscentPlugin extends Plugin {
     @Inject
     private OverlayManager overlayManager;
 
+    @Inject
+    private AutoLoginSetup autoLoginSetup;
+
     @Provides
     F2pAscentConfig provideConfig(ConfigManager configManager) {
         return configManager.getConfig(F2pAscentConfig.class);
@@ -43,7 +46,10 @@ public class F2pAscentPlugin extends Plugin {
     @Override
     protected void startUp() {
         log.info(F2paLog.format("start", "dryRun", config.dryRun(), "showOverlay", config.showOverlay(),
-                "tradeTick", config.tradingUnlockedManual()));
+                "tradeTick", config.tradingUnlockedManual(), "autoLogin", config.autoLogin()));
+        if (config.autoLogin()) {
+            autoLoginSetup.apply();
+        }
         overlayManager.add(overlay);
         script.start(config);
         if (!config.dryRun()) {
@@ -61,7 +67,18 @@ public class F2pAscentPlugin extends Plugin {
 
     @Subscribe
     public void onConfigChanged(ConfigChanged event) {
-        if (!F2pAscentConfig.GROUP.equals(event.getGroup()) || !F2pAscentConfig.DRY_RUN.equals(event.getKey())) {
+        if (!F2pAscentConfig.GROUP.equals(event.getGroup())) {
+            return;
+        }
+        if (F2pAscentConfig.AUTO_LOGIN.equals(event.getKey())) {
+            log.info(F2paLog.format("config", "autoLogin", config.autoLogin()));
+            // Turning it off leaves AutoLogin as it is: it is a separate plugin the user may want on.
+            if (config.autoLogin()) {
+                autoLoginSetup.apply();
+            }
+            return;
+        }
+        if (!F2pAscentConfig.DRY_RUN.equals(event.getKey())) {
             return;
         }
         log.info(F2paLog.format("config", "dryRun", config.dryRun()));
