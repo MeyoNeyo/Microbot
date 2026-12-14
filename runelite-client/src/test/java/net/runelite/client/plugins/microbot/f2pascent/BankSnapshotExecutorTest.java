@@ -82,6 +82,18 @@ public class BankSnapshotExecutorTest {
     }
 
     @Test
+    public void givingUpWithTheBankOpenClosesTheBank() {
+        bank.when(Rs2Bank::isOpen).thenReturn(true);
+
+        executor.execute(step);
+        executor.execute(step);
+        bank.verify(Rs2Bank::closeBank, never());
+
+        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
+        bank.verify(Rs2Bank::closeBank, times(1));
+    }
+
+    @Test
     public void anAttemptThatWorksResetsTheFailureCount() {
         bank.when(Rs2Bank::walkToBankAndUseBank).thenReturn(false, false, true, false, false);
 
