@@ -4,6 +4,22 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 
 ## 2026-12-15
 
+- **F2P Ascent splits reading from acting.** The reader (`F2pAscentScript`) stays outside
+  `Script` and remains the one source of the plan. Acting lives in `F2pAscentRunner`, which
+  does extend `Script`: it is a gameplay run, so `Script.run()`'s readiness checks and the
+  `ScriptStarted` announcement are what it should get. "Only show the plan" keeps the runner
+  off, so the plugin can still be used read-only; toggling it while enabled stops or starts
+  the runner at once.
+- **Step executors are a registry keyed by step id** (`StepExecutors.create()`), not a branch
+  per step kind in the runner. A step without an entry is shown as "No executor yet", so the
+  route can list steps before any code can perform them. `StepExecutors` is not named
+  `Executors` because the reader already imports `java.util.concurrent.Executors`.
+- **An executor reports its reason through `status()`** next to the WORKING/DONE/FAILED
+  result, so the overlay can say why a step failed. After FAILED the runner stops acting until
+  the plugin (or the runner, via the setting) is restarted; a restart gets fresh executors.
+- **The route starts with `bank-snapshot`.** Item requirements count the bank, so the plan is
+  only trustworthy once a bank snapshot exists. The executor counts a failed walk or a missing
+  snapshot as a failed attempt; any attempt that works resets the count ("3 in a row").
 - **F2P Ascent's script skips `super.run()` and `super.shutdown()`.** `Script.run()` toggles run,
   drinks stamina potions and executes queued blocking events; `Script.shutdown()` exits the
   shared walker and clears the global pause flag. A read-only status plugin must do none of
