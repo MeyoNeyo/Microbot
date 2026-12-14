@@ -1,4 +1,3 @@
-
 package net.runelite.client.plugins.microbot;
 
 import com.google.inject.Injector;
