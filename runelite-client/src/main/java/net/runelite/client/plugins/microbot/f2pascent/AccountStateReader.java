@@ -1,0 +1,71 @@
+package net.runelite.client.plugins.microbot.f2pascent;
+
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.stream.Stream;
+import net.runelite.api.Client;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
+import net.runelite.api.Skill;
+import net.runelite.api.gameval.VarClientID;
+import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+
+/** The only class in this plugin that reads the game. Reads only; never acts. */
+public final class AccountStateReader {
+    private AccountStateReader() {
+    }
+
+    /** Empty when the client thread did not answer (logged out mid-read, interrupted, timed out). */
+    public static Optional<AccountState> read(boolean tradeConfirmedManually) {
+        Optional<AccountState.AccountStateBuilder> fromClient = Microbot.getClientThread().runOnClientThreadOptional(() -> {
+            Client client = Microbot.getClient();
+            Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
+            for (Skill skill : Skill.values()) {
+                levels.put(skill, client.getRealSkillLevel(skill));
+            }
+            int playtime = client.getVarcIntValue(VarClientID.ACCOUNT_SUMMARY_PLAYTIME);
+            return AccountState.builder()
+                    .levels(Map.copyOf(levels))
+                    .totalLevel(client.getTotalLevel())
+                    .questPoints(client.getVarpValue(VarPlayerID.QP))
+                    .playtimeRaw(playtime > 0 ? OptionalInt.of(playtime) : OptionalInt.empty());
+        });
+        if (fromClient.isEmpty()) {
+            return Optional.empty();
+        }
+        boolean bankKnown = Rs2Bank.hasBankMirrorSnapshot();
+        return Optional.of(fromClient.get()
+                .quests(questStates())
+                .inventory(quantities(Rs2Inventory.items()))
+                .bank(bankKnown ? quantities(Rs2Bank.bankItems().stream()) : Map.of())
+                .bankKnown(bankKnown)
+                .tradeConfirmedManually(tradeConfirmedManually)
+                .build());
+    }
+
+    /** From the player state cache, filled at login; quests it has not loaded yet are left out. */
+    private static Map<Quest, QuestState> questStates() {
+        Map<Quest, QuestState> states = new EnumMap<>(Quest.class);
+        for (Quest quest : Quest.values()) {
+            QuestState state = Rs2Player.getQuestState(quest);
+            if (state != null) {
+                states.put(quest, state);
+            }
+        }
+        return Map.copyOf(states);
+    }
+
+    private static Map<Integer, Integer> quantities(Stream<Rs2ItemModel> items) {
+        Map<Integer, Integer> byId = new HashMap<>();
+        items.forEach(item -> byId.merge(item.getId(), item.getQuantity(), Integer::sum));
+        return Map.copyOf(byId);
+    }
+}
