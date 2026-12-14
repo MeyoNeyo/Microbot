@@ -57,12 +57,12 @@ Ask first, or put it in `HUMAN_TODO.md`:
 | Rule | Enforced by |
 |---|---|
 | Never push, PR, comment or call the API towards chsami/upstream | guard profile `~/.claude/hooks/serti/profiles/microbotfork.mjs` |
-| Never change git remotes | guard profile |
-| No force-push to or deletion of `development`; no deleting `main` or `backup/*` | guard profile |
-| Never discard uncommitted work (`reset --hard`, `checkout -- .`, `stash drop`) | guard profile |
+| Never change where git fetches or pushes (remotes, `remote.*.url`, `insteadOf`) | guard profile |
+| Force-push only to an explicitly named `claude/*` branch; never delete `main`, `development` or `backup/*` | guard profile |
+| Never discard uncommitted work (`reset --hard`, `checkout -- .`, `checkout -f`, `switch --discard-changes`, `stash drop`) | guard profile |
 | No secrets or account files staged | guard profile |
 | Login / script start only on the user's command | guard profile (`MICROBOT_USER_ASKED=1` marker) + memory |
-| User is the sole author | `attribution` in `~/.claude/settings.json` + guard rule `claude-attribution` |
+| User is the sole author | `attribution` in `~/.claude/settings.json` + guard rule `claude-attribution` + `.git/hooks/commit-msg` (local, not versioned) |
 | Pushes default to the fork | `git config remote.pushDefault origin` |
 | Fork code stays out of upstream files | `verify-changed` (upstream drift) |
 | No build output in git | `verify-changed` (tracked binaries) |

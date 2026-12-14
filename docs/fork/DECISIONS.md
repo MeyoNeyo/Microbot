@@ -21,5 +21,15 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 - **Fork rules live in `.claude/rules/fork.md`, not `CLAUDE.md`.** Upstream tracks `CLAUDE.MD`
   (upper case; Windows hid the clash), so editing it would conflict on every sync. The drift
   check caught this on its first real run.
+- **Guard hardened after an independent verifier FAIL.** Rules matched `git push` literally, so
+  `git -C <dir> push upstream`, `git push origin +main` and chained `gh` commands got through.
+  `check()` now strips git's global options and checks each part of a chain, raw and with
+  quoted text removed. Force-push is inverted to an allowlist: only a named `claude/*` branch.
+  Every bypass the verifier found is a test case (62 cases). A local `commit-msg` hook covers
+  attribution written through `git commit -F`.
+- **Removal-API scan matches the simple type name as a word**, falling back to the fully
+  qualified name when a current type shares the name, so wildcard imports and same-package use
+  are caught (the verifier showed `import ...npc.*` slipped through). Not yet proven with a
+  probe run; the full-suite proof run of verify-full.mjs was also stopped at 2750/~5000 (green).
 - **Guard profile for this repo** lives in `~/.claude/hooks/serti/profiles/`, outside the repo,
   so repository content cannot loosen its own guardrails.

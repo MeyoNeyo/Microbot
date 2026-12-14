@@ -73,35 +73,44 @@ console.log("ok   compile");
 // 3b. APIs marked @Deprecated(forRemoval = true): upstream deletes them (as it did with
 // Rs2GameObject), so fork code that uses them breaks on a later sync. Scanned from source, not
 // from compiler warnings, because incremental compiles skip warnings for unchanged class files.
+// A removal type is found by its simple name as a word (catches wildcard imports, same-package
+// use, fully qualified use and Foo.class). When another, current type shares that simple name,
+// only the fully qualified name counts, so the current type never triggers it. Removal methods
+// are found as Owner.method( calls; instance calls and static imports of them are not caught.
 function removalApis() {
   const types = new Map();
   const members = new Set();
+  const typeNameCount = new Map();
   for (const f of walk(MAIN_SRC)) {
+    const name = basename(f, ".java");
+    typeNameCount.set(name, (typeNameCount.get(name) ?? 0) + 1);
     const src = readFileSync(f, "utf8");
     if (!src.includes("forRemoval")) continue;
     const pkg = /^package\s+([\w.]+);/m.exec(src)?.[1];
-    const owner = basename(f, ".java");
     for (const m of src.matchAll(/@Deprecated\s*\([^)]*forRemoval\s*=\s*true[^)]*\)/g)) {
       const decl = src.slice(m.index + m[0].length).split(/[{;=]/)[0];
       const type = /\b(class|interface|enum|record)\s+(\w+)/.exec(decl);
       if (type) types.set(type[2], `${pkg}.${type[2]}`);
       else {
         const method = /(\w+)\s*\($/.exec(decl.trimEnd()) ?? /(\w+)\s*\(/.exec(decl);
-        if (method) members.add(`${owner}.${method[1]}`);
+        if (method) members.add(`${name}.${method[1]}`);
       }
     }
   }
-  return { types, members };
+  return { types, members, ambiguous: (simple) => (typeNameCount.get(simple) ?? 0) > 1 };
 }
-const { types: removalTypes, members: removalMembers } = removalApis();
+const { types: removalTypes, members: removalMembers, ambiguous } = removalApis();
+const esc = (s) => s.replace(/\./g, "\\.");
 const removalUse = [];
 for (const f of javaChanged.filter((f) => !f.startsWith(TEST_SRC))) {
-  const src = readFileSync(f, "utf8");
-  for (const [name, fqn] of removalTypes) {
-    if (new RegExp(`^import\\s+${fqn.replace(/\./g, "\\.")};`, "m").test(src)) removalUse.push(`${f}: imports ${fqn}`);
+  const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  for (const [simple, fqn] of removalTypes) {
+    if (basename(f, ".java") === simple) continue;
+    const pattern = ambiguous(simple) ? `\\b${esc(fqn)}\\b` : `\\b${simple}\\b`;
+    if (new RegExp(pattern).test(src)) removalUse.push(`${f}: uses ${fqn}`);
   }
   for (const member of removalMembers) {
-    if (new RegExp(`\\b${member.replace(".", "\\.")}\\s*\\(`).test(src)) removalUse.push(`${f}: calls ${member}()`);
+    if (new RegExp(`\\b${esc(member)}\\s*\\(`).test(src)) removalUse.push(`${f}: calls ${member}()`);
   }
 }
 if (removalUse.length) {
