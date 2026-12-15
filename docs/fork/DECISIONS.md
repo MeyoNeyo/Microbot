@@ -133,3 +133,22 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   upgrade still counts as worn. The step stays passed once Cook's Assistant is started, so later
   quest items in the inventory do not send the route back. One `Loadout` value feeds both the
   done check and the executor, so they cannot disagree on what "ready" means.
+- **2026-12-15: quest block A runs as trips through the built-in Quest Helper, in parts.** The
+  route lists "quest X until stage N" steps (`QUEST_PART`), with N the Quest Helper's own step
+  key for the quest (read from its helper source, e.g. Rune Mysteries 1 = Duke Horacio talked to,
+  3 = package from Sedridor). F2P Ascent selects the helper, lets it run, and deselects it once
+  the stage is observed, so quests interleave by area (Lumbridge, swamp/Draynor, Wizards' Tower,
+  Port Sarim/Karamja, Varrock, Falador) instead of one quest at a time. Gathering steps beyond
+  what a helper does itself (extra flour, onions, garlic of the item ledger) are not coded yet.
+- **2026-12-15: Quest Helper "Obtain Missing Items" = No, "Enable QuestHelper" = on.** Ironman-like:
+  the helpers' own steps gather quest items (Cook's Assistant picks the egg, milks the cow, mills
+  the flour); "Yes" would withdraw or buy them on the GE, "Ask" would block an unattended run with
+  a dialog. Both are written with `setConfiguration`, because the helper's config proxy reads the
+  plain value (the agent-server handler writes the RS-profile value, which that proxy ignores).
+  They stay set after F2P Ascent stops.
+- **2026-12-15: a Quest Helper pause longer than 2 minutes fails the step.** QuestScript pauses on
+  manual steps, unknown dialogue options, missing NPCs and unreachable targets; F2P Ascent then
+  stops with the helper's own reason instead of standing still. A test pins the pause prefixes to
+  QuestScript's constants.
+- **2026-12-15: the spade is bought at the Lumbridge General Store** before the X Marks digs
+  (the X Marks helper names that store and does not buy it itself); Pirate's Treasure reuses it.
