@@ -20,10 +20,12 @@ Stay one command away from upstream, and carry a small set of own plugins on top
 | Full suite (~5000 tests, ~12 min) | `node scripts/fork/verify-full.mjs` | once after an upstream sync; run in the background |
 | Sync with upstream | `node scripts/fork/sync-upstream.mjs` | when the fork is behind; then verify-full |
 | Compile only | `./gradlew :client:compileJava` | quick inner loop |
+| Real-client test of F2P Ascent | `MICROBOT_USER_ASKED=1 node scripts/fork/f2pascent-run.mjs [--minutes N]` | only when the user asks for a real test; read `build/f2pascent-runs/<time>/summary.md`, then `events.log` |
 
 `verify-changed` checks only what the fork's own changes can break: upstream drift, tracked
-binaries, compile, use of APIs marked `forRemoval`, checkstyle, and the unit tests related to the
-changed classes plus the four architecture guardrail tests. Never run the full suite per change.
+binaries, the fork scripts' `node --test` files, compile, use of APIs marked `forRemoval`,
+checkstyle, and the unit tests related to the changed classes plus the four architecture
+guardrail tests. Never run the full suite per change.
 
 ## How to work
 
@@ -49,7 +51,10 @@ The user is the sole author: no Co-Authored-By, "Generated with" or session line
 
 Ask first, or put it in `HUMAN_TODO.md`:
 - anything that reaches chsami/upstream or other people (push, PR, issue, comment);
-- logging in to the game or starting a script (only on the user's explicit command);
+- starting the client: only when the user asks for a real test, and only through
+  `f2pascent-run.mjs`, which refuses without `MICROBOT_USER_ASKED=1`. The user decided on
+  2026-12-15 that a started client may log in by itself (F2P Ascent turns on AutoLogin for an
+  F2P world) and that F2P Ascent may act as soon as the player is in the world;
 - deleting data, branches `main`/`development`/`backup/*`, or rewriting pushed history.
 
 ## Rule → enforced by
@@ -61,7 +66,7 @@ Ask first, or put it in `HUMAN_TODO.md`:
 | Force-push only to an explicitly named `claude/*` branch; never delete `main`, `development` or `backup/*` | guard profile |
 | Never discard uncommitted work (`reset --hard`, `checkout -- .`, `checkout -f`, `switch --discard-changes`, `stash drop`) | guard profile |
 | No secrets or account files staged | guard profile |
-| Login / script start only on the user's command | guard profile (`MICROBOT_USER_ASKED=1` marker) + memory |
+| Claude starts the client (which then logs in and lets F2P Ascent act) only when the user asks for a real test | guard profile blocks `f2pascent-run` without the `MICROBOT_USER_ASKED=1` prefix; the harness refuses without it too (`scripts/fork/f2pa-events.test.mjs`) |
 | User is the sole author | `attribution` in `~/.claude/settings.json` + guard rule `claude-attribution` + `.git/hooks/commit-msg` (local, not versioned) |
 | Pushes default to the fork | `git config remote.pushDefault origin` |
 | Fork code stays out of upstream files | `verify-changed` (upstream drift) |
@@ -69,6 +74,7 @@ Ask first, or put it in `HUMAN_TODO.md`:
 | No `forRemoval` APIs in fork code | `verify-changed` (source scan) |
 | Code compiles, checkstyle passes, related tests pass | `verify-changed`, run by the Stop hook |
 | Architecture rules (client thread, queryables, walker) | upstream guardrail tests, always run by `verify-changed` |
+| Harness parsing, stop rules and refusal behave | `node --test` on `scripts/fork/*.test.mjs`, run by `verify-changed` |
 | Guard profile behaves as intended | `node ~/.claude/hooks/serti/profiles/microbotfork.test.mjs` |
 
 A correction that happens twice becomes a row here, enforced as high as it goes: structure,

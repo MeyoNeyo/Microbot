@@ -34,6 +34,45 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 - **Quest states come from the player state cache** (`Rs2Player.getQuestState`), filled at login,
   rather than running `Quest.getState` (a client script per quest) every second; a quest the
   cache has not loaded yet checks as UNKNOWN.
+- **F2P Ascent is `alwaysOn` (and `enabledByDefault`).** `PluginManager.isPluginEnabled` answers
+  true for a locked always-on plugin before it reads the stored on/off value, so `startPlugins()`
+  starts it at client start even where an older session stored "off". The off switch is still
+  "Only show the plan" (`dryRun`); the plugin list shows "Always on" with no toggle.
+- **Auto login is set up from F2P Ascent, not by editing AutoLogin** (upstream code). At start,
+  with "Log in automatically on an F2P world" on (default), F2P Ascent writes only the AutoLogin
+  settings that differ: `Members Only` false, `usePreferredWorld` false, `worldSelectionMode`
+  RANDOM_WORLD. AutoLogin has no "free worlds only" option: `Members Only` false means "any world
+  the account can enter", which `Rs2WorldUtil.isWorldAccessible` limits to free worlds for an
+  account it does not see as a member. The preferred world (360 by default) would bypass the
+  picker, so it is turned off. RANDOM_WORLD over BEST_POPULATION/BEST_PING: it is AutoLogin's
+  default and spreads logins. A profile recorded as member is logged as
+  `problem=profile-marked-member`, because it could then get a members world.
+- **Turning "Log in automatically" off leaves AutoLogin as it is.** AutoLogin is a separate
+  plugin the user may want on for other reasons; F2P Ascent only ever turns it on.
+- **Auto login does not depend on "Only show the plan".** Logging in is not acting in game, and a
+  read-only plan still needs a logged-in account to read.
+- **Credentials are checked for presence only** (name plus password or Jagex session) and never
+  written or logged. What the user must do is in `HUMAN_TODO.md`.
+- **One `[F2PA] event=... key=value` line per event, only on change.** Runner lines log a change
+  of state, not of detail; executor lines log a change of step, result or status text; the plan
+  line logs a change of done count, prev, now or next. A 600 ms runner tick therefore logs
+  nothing while nothing changes. Plan lines use step ids (no spaces) so they grep cleanly.
+- **The plan carries `previous`**, the last done step before the current one in route order, so
+  "Prev" never names a step done out of order further down the route.
+- **Runner status is a state plus short detail** (no step title; the overlay shows the step on
+  "Now"). A new WAITING state covers "plan" and "not ready", so a failed readiness check no
+  longer leaves the previous status on screen.
+- **The overlay content is `StatusLines`, a pure function** of snapshot, dry-run flag and runner
+  status, drawn in the RuneScape small font at 190 px (was 260 px, regular font). Requirement
+  reasons in brackets become " ?", values are cut at 28 characters, at most four needs and two
+  next steps are shown. "Bank never opened in this client" became "Bank not opened".
+- **The test harness runs `gradlew :client:run --no-daemon`.** With a daemon the client JVM is a
+  child of the daemon, outside the harness's process tree, so `taskkill /T` would miss it.
+- **The harness stops on** a runner FAILED event, an `[F2PA] event=error`, `OutOfMemoryError`,
+  `Exception in thread "main"`, or F2P Ascent/AutoLogin failing to start; other plugins' WARN and
+  ERROR lines only go to `events.log`, since the client logs many unrelated ones.
+- **`verify-changed` runs the fork scripts' `node --test` files**, so the harness's parsing and
+  refusal stay proven without anyone remembering to run them.
 
 ## 2026-12-14
 
