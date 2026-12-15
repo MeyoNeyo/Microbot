@@ -8,9 +8,16 @@ import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { gradleCommand, repoRoot, testLine } from "./lib.mjs";
+import { acquireLock } from "./lock.mjs";
 
 const STALL_MINUTES = Number(process.env.STALL_MINUTES ?? 10);
 const root = repoRoot();
+// One Gradle test run per checkout at a time (see lock.mjs); a second run waits here.
+mkdirSync(join(root, "build"), { recursive: true });
+const releaseLock = acquireLock(join(root, "build", "gradle-tests.lock"), {
+  onWait: (pid) => console.log(`waiting for the test run of process ${pid} to finish`),
+});
+process.on("exit", releaseLock);
 const logDir = join(root, "build", "fork");
 mkdirSync(logDir, { recursive: true });
 const logPath = join(logDir, "verify-full.log");

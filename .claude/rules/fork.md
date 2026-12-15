@@ -74,6 +74,7 @@ Ask first, or put it in `HUMAN_TODO.md`:
 | No `forRemoval` APIs in fork code | `verify-changed` (source scan) |
 | Code compiles, checkstyle passes, related tests pass | `verify-changed`, run by the Stop hook |
 | Architecture rules (client thread, queryables, walker) | upstream guardrail tests, always run by `verify-changed` |
+| One Gradle test run per checkout at a time (parallel runs report 0 tests on Windows) | `scripts/fork/lock.mjs`, taken by `verify-changed` and `verify-full`; `lock.test.mjs` |
 | Harness parsing, stop rules and refusal behave | `node --test` on `scripts/fork/*.test.mjs`, run by `verify-changed` |
 | Guard profile behaves as intended | `node ~/.claude/hooks/serti/profiles/microbotfork.test.mjs` |
 

@@ -10,9 +10,10 @@
 //   5. unit tests related to the changed classes, plus the architecture guardrail tests
 // The full suite runs after an upstream sync instead: node scripts/fork/verify-full.mjs
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fail, git, gradle as gradleAt, lines, repoRoot, testLine } from "./lib.mjs";
+import { acquireLock } from "./lock.mjs";
 
 const UPSTREAM_REF = process.env.UPSTREAM_REF ?? "upstream/development";
 const ALLOWLIST = ".claude/fork/upstream-patches.txt";
@@ -28,6 +29,12 @@ const MAX_RELATED_TESTS = 40;
 
 const root = repoRoot();
 process.chdir(root);
+// One Gradle test run per checkout at a time (see lock.mjs); a second run waits here.
+mkdirSync(join(root, "build"), { recursive: true });
+const releaseLock = acquireLock(join(root, "build", "gradle-tests.lock"), {
+  onWait: (pid) => console.log(`waiting for the test run of process ${pid} to finish`),
+});
+process.on("exit", releaseLock);
 const gradle = (tasks, extra = []) => gradleAt(root, [...tasks, ...extra]);
 
 const mergeBase = git("merge-base", "HEAD", UPSTREAM_REF);
