@@ -231,20 +231,6 @@ public class F2pRouteTest {
                         Quest.PIRATES_TREASURE, 0))
                 .build();
 
-        // The tutorial gives one pot; the ledger's flour needs three more.
-        assertEquals(F2pRoute.BUY_POTS, currentId(state));
-    }
-
-    @Test
-    public void withFourPotsTheTripNorthStartsWithCooksItems() {
-        Map<Quest, QuestState> quests = finished();
-        quests.put(Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS);
-        quests.put(Quest.THE_RESTLESS_GHOST, QuestState.IN_PROGRESS);
-        AccountState state = freshFromTutorial().quests(quests)
-                .questStages(Map.of(Quest.RUNE_MYSTERIES, 1, Quest.THE_RESTLESS_GHOST, 1))
-                .inventory(Map.of(ItemID.POT_EMPTY, 4, ItemID.BUCKET_EMPTY, 1, ItemID.COINS, 20))
-                .build();
-
         assertEquals("quest-cooks-assistant-items", currentId(state));
     }
 
@@ -292,10 +278,10 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void millingTheFirstOfFourPotsDoesNotSendTheRouteBackToBuyPots() {
-        Map<Quest, QuestState> quests = finished();
+    public void millingTheFirstPotsDoesNotSendTheRouteBackToBuyPots() {
+        Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER);
         AccountState state = handingIn(quests, Map.of(),
-                Map.of(ItemID.POT_EMPTY, 2, ItemID.POT_FLOUR, 2, ItemID.EGG, 1, ItemID.BUCKET_MILK, 1)).build();
+                Map.of(ItemID.POT_EMPTY, 1, ItemID.POT_FLOUR, 2, ItemID.WOOL, 3, ItemID.ONION, 5)).build();
 
         assertEquals(F2pRoute.MILL_FLOUR, currentId(state));
     }
@@ -324,8 +310,8 @@ public class F2pRouteTest {
                 .bankKnown(true)
                 .build();
 
-        // Cook's is finished, so the first ledger item missing is the extra flour from the mill.
-        assertEquals(F2pRoute.MILL_FLOUR, currentId(state));
+        // The first ledger item missing is the pots for the flour, bought after Cook's hand-in.
+        assertEquals(F2pRoute.BUY_POTS, currentId(state));
     }
 
     @Test
@@ -345,13 +331,14 @@ public class F2pRouteTest {
     public void cooksItemsAndWoolAreGatheredInOneTripNorthBeforeHandingIn() {
         List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
 
-        assertTrue(ids.indexOf(F2pRoute.BUY_POTS) < ids.indexOf("quest-cooks-assistant-items"));
-        assertTrue(ids.indexOf("quest-cooks-assistant-items") < ids.indexOf(F2pRoute.MILL_FLOUR));
-        assertTrue(ids.indexOf(F2pRoute.MILL_FLOUR) < ids.indexOf("quest-sheep-shearer-wool"));
+        assertTrue(ids.indexOf("quest-cooks-assistant-items") < ids.indexOf("quest-sheep-shearer-wool"));
         assertTrue(ids.indexOf("quest-sheep-shearer-wool") < ids.indexOf("quest-cooks-assistant"));
-        assertTrue(ids.indexOf("quest-cooks-assistant") < ids.indexOf("quest-sheep-shearer"));
+        // Pots are bought beside the castle after Cook's hand-in, so the trip north has room.
+        assertTrue(ids.indexOf("quest-cooks-assistant") < ids.indexOf(F2pRoute.BUY_POTS));
+        assertTrue(ids.indexOf(F2pRoute.BUY_POTS) < ids.indexOf("quest-sheep-shearer"));
         assertTrue(ids.indexOf("quest-sheep-shearer") < ids.indexOf(F2pRoute.GATHER_WOOL));
-        assertTrue(ids.indexOf(F2pRoute.GATHER_ONIONS) < ids.indexOf(F2pRoute.DROP_SHEARS));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_ONIONS) < ids.indexOf(F2pRoute.MILL_FLOUR));
+        assertTrue(ids.indexOf(F2pRoute.MILL_FLOUR) < ids.indexOf(F2pRoute.DROP_SHEARS));
         assertTrue(ids.indexOf(F2pRoute.DROP_SHEARS) < ids.indexOf(F2pRoute.SPIN_WOOL));
         assertTrue(ids.indexOf(F2pRoute.SPIN_WOOL) < ids.indexOf("quest-the-restless-ghost-3"));
     }

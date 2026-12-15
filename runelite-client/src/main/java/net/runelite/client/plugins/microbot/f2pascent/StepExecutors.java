@@ -26,10 +26,10 @@ public final class StepExecutors {
         executors.put(F2pRoute.GATHER_ONIONS, new GatherExecutor(F2pRoute.FRED_ONION_FIELD,
                 GatherExecutor.Source.object("Onion", "Pick"), ItemID.ONION, 5, "onion"));
         executors.put(F2pRoute.DROP_SHEARS, new DropExecutor(ItemID.SHEARS, "shears"));
-        // The starter pot plus three: Cook's flour and the ledger's three.
+        // After Cook's took the starter pot's flour: three for the ledger.
         executors.put(F2pRoute.BUY_POTS,
-                new ShopBuyExecutor(F2pRoute.LUMBRIDGE_GENERAL_STORE, "Shop keeper", ItemID.POT_EMPTY, 4, "pot"));
-        executors.put(F2pRoute.MILL_FLOUR, new MillFlourExecutor(4));
+                new ShopBuyExecutor(F2pRoute.LUMBRIDGE_GENERAL_STORE, "Shop keeper", ItemID.POT_EMPTY, 3, "pot"));
+        executors.put(F2pRoute.MILL_FLOUR, new MillFlourExecutor(3));
         executors.put(F2pRoute.SPIN_WOOL, new MakeAtObjectExecutor(F2pRoute.LUMBRIDGE_SPINNING_WHEEL,
                 "Spinning wheel", "Spin", ItemID.WOOL, ItemID.BALL_OF_WOOL, 3, "Ball of wool"));
         executors.put(F2pRoute.BANK_FOR_CLAY, new BankItemsExecutor(F2pRoute.VARROCK_DEPOSIT,

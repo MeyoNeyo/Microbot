@@ -105,13 +105,9 @@ public final class F2pRoute {
                 // Trip 1, Lumbridge: start what starts here, finish what finishes here.
                 part(Quest.RUNE_MYSTERIES, 1, "Duke Horacio"),
                 part(Quest.THE_RESTLESS_GHOST, 1, "Father Aereck"),
-                // Three pots more than Cook's needs, for the ledger's flour (Prince Ali, pie, bread).
-                gather(BUY_POTS, "Buy 3 more pots",
-                        anyOf(itemsOwned(POTS, 4, "Pots"), questStarted(Quest.COOKS_ASSISTANT),
-                                questStarted(Quest.PRINCE_ALI_RESCUE))),
-                // North of Lumbridge once for both quests: gather Cook's items, mill the extra flour
-                // and shear the wool, then hand in at the castle, spin there, and go back to Fred
-                // only once. Inventory at the sheep: coins, 4 flour, egg, milk, shears, 20 wool = 28.
+                // North of Lumbridge once for both quests: gather Cook's items and shear the wool,
+                // then hand in at the castle, spin there, and go back to Fred only once. Inventory
+                // at the sheep: coins, air talisman, flour, egg, milk, shears, 20 wool = 26.
                 // Each item part stays done once its hand-in began (Cook's quest starts when the
                 // items are handed in; Fred's stage counts the balls given), so the route does not
                 // go back to a part while the hand-in or the spinning uses its items up.
@@ -119,14 +115,14 @@ public final class F2pRoute {
                         anyOf(allOf(itemCarried(ItemID.EGG, "Egg"), itemCarried(ItemID.BUCKET_MILK, "Bucket of milk"),
                                         itemCarried(ItemID.POT_FLOUR, "Pot of flour")),
                                 questStarted(Quest.COOKS_ASSISTANT))),
-                gather(MILL_FLOUR, "Mill 3 more pots of flour",
-                        anyOf(itemOwned(ItemID.POT_FLOUR, 4, "Pot of flour"),
-                                allOf(questStarted(Quest.COOKS_ASSISTANT), itemOwned(ItemID.POT_FLOUR, 3, "Pot of flour")),
-                                questStarted(Quest.PRINCE_ALI_RESCUE))),
                 partUntil(Quest.SHEEP_SHEARER, "wool", "20 wool",
                         anyOf(itemsCarried(WOOL_OR_BALLS, 20, "Wool"),
                                 questStage(Quest.SHEEP_SHEARER, SHEEP_SHEARER_BALLS_GIVEN, "balls given"))),
                 quest(Quest.COOKS_ASSISTANT),
+                // The general store is beside the castle: three pots for the ledger's flour
+                // (Prince Ali, pie, bread), filled at the mill next to Fred's farm below.
+                gather(BUY_POTS, "Buy 3 pots",
+                        anyOf(itemsOwned(POTS, 3, "Pots"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 quest(Quest.SHEEP_SHEARER),
                 // Back at Fred's farm: the ledger's wool for Ned's wig and onions for the dyes and
                 // Witch's Potion; then the shears have no use left.
@@ -134,6 +130,8 @@ public final class F2pRoute {
                         anyOf(itemsOwned(WOOL_OR_BALLS, 3, "Wool"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_ONIONS, "Pick 5 onions",
                         anyOf(itemOwned(ItemID.ONION, 5, "Onion"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(MILL_FLOUR, "Mill 3 pots of flour",
+                        anyOf(itemOwned(ItemID.POT_FLOUR, 3, "Pot of flour"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(DROP_SHEARS, "Drop the shears",
                         anyOf(allOf(questDone(Quest.SHEEP_SHEARER), itemNotCarried(ItemID.SHEARS, "Shears")),
                                 questStarted(Quest.PRINCE_ALI_RESCUE))),

@@ -184,3 +184,9 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 - **2026-12-15: not coded yet:** beers (bought through bar dialogue, Port Sarim/Blue Moon),
   beads (imp kills), pie dish (source unconfirmed), cooked meat, bucket of water. They belong to
   block B quests and come with those.
+- **2026-12-15: pots bought after Cook's hand-in, flour milled on the second visit to Fred.**
+  The verifier counted 29 items at the sheep (the air talisman from Rune Mysteries rides along),
+  which would force an extra Fred-castle round trip. Buying the pots beside the castle after
+  Cook's and milling next to Fred's farm keeps the first trip north at 26 items, and buying no
+  longer depends on whether Cook's was started earlier by hand. Known gap: grain left in the
+  hopper from an earlier session makes the mill step fail after 5 tries.

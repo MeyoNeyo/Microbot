@@ -30,7 +30,7 @@ public class F2paLogTest {
         String line = F2paLog.plan(Planner.plan(F2pRoute.build(), account));
 
         assertEquals("[F2PA] event=plan done=1/51 prev=bank-snapshot now=starter-kit"
-                + " next=quest-rune-mysteries-1,quest-the-restless-ghost-1,buy-pots", line);
+                + " next=quest-rune-mysteries-1,quest-the-restless-ghost-1,quest-cooks-assistant-items", line);
     }
 
     @Test
