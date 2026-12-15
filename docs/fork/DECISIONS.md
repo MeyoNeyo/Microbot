@@ -190,3 +190,8 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   Cook's and milling next to Fred's farm keeps the first trip north at 26 items, and buying no
   longer depends on whether Cook's was started earlier by hand. Known gap: grain left in the
   hopper from an earlier session makes the mill step fail after 5 tries.
+- **2026-12-15: a picked-clean gather spot is left by hopping world (user's suggestion).** After
+  10 s without a source (onions, redberries, sheep, clay) the gather step hops to a random F2P
+  world from `LoginManager.getRandomWorld(false)` (no PvP, high-risk, skill-total, members or
+  other special worlds) through `Microbot.hopToWorld`, at most 3 times per step; after that it
+  waits out the 90 s respawn patience and fails with the reason.

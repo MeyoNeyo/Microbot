@@ -134,7 +134,7 @@ public class GatherExecutorTest {
     public void aPickedCleanSpotIsWaitedOnUntilTheRespawnPatienceRunsOut() {
         long[] now = {1_000};
         GatherExecutor patient = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
-                ItemID.ONION, 5, "onion", () -> now[0]);
+                ItemID.ONION, 5, "onion", () -> now[0], () -> false);
         Mockito.doReturn(false).when(query).interact(anyString());
 
         assertEquals(StepExecutor.Result.WORKING, patient.execute(step));
@@ -150,7 +150,7 @@ public class GatherExecutorTest {
     public void aSourceThatGrowsBackResetsTheWait() {
         long[] now = {1_000};
         GatherExecutor patient = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
-                ItemID.ONION, 5, "onion", () -> now[0]);
+                ItemID.ONION, 5, "onion", () -> now[0], () -> false);
         picks = true;
         Mockito.doReturn(false).when(query).interact(anyString());
         patient.execute(step);
@@ -164,6 +164,54 @@ public class GatherExecutorTest {
         now[0] += 10_000;
 
         assertEquals(StepExecutor.Result.WORKING, patient.execute(step));
+    }
+
+    @Test
+    public void aPickedCleanSpotIsLeftForAnotherWorldAfterTenSeconds() {
+        long[] now = {1_000};
+        int[] hops = {0};
+        GatherExecutor hopping = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
+                ItemID.ONION, 5, "onion", () -> now[0], () -> ++hops[0] > 0);
+        Mockito.doReturn(false).when(query).interact(anyString());
+
+        assertEquals(StepExecutor.Result.WORKING, hopping.execute(step));
+        assertEquals(0, hops[0]);
+        now[0] += GatherExecutor.HOP_AFTER_MS;
+        assertEquals(StepExecutor.Result.WORKING, hopping.execute(step));
+
+        assertEquals(1, hops[0]);
+        assertEquals("No Onion left here, hopping world (1/3)", hopping.status());
+    }
+
+    @Test
+    public void afterThreeHopsItWaitsOutThePatienceThenFails() {
+        long[] now = {1_000};
+        int[] hops = {0};
+        GatherExecutor hopping = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
+                ItemID.ONION, 5, "onion", () -> now[0], () -> ++hops[0] > 0);
+        Mockito.doReturn(false).when(query).interact(anyString());
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int call = 0; call < 40 && result == StepExecutor.Result.WORKING; call++) {
+            result = hopping.execute(step);
+            now[0] += 5_000;
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+        assertEquals(GatherExecutor.MAX_HOPS, hops[0]);
+    }
+
+    @Test
+    public void aHopThatDoesNotStartKeepsWaiting() {
+        long[] now = {1_000};
+        GatherExecutor hopping = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
+                ItemID.ONION, 5, "onion", () -> now[0], () -> false);
+        Mockito.doReturn(false).when(query).interact(anyString());
+        hopping.execute(step);
+        now[0] += GatherExecutor.HOP_AFTER_MS;
+
+        assertEquals(StepExecutor.Result.WORKING, hopping.execute(step));
+        assertEquals("Waiting for a Onion to grow back (10 s)", hopping.status());
     }
 
     @Test

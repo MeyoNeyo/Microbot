@@ -10,6 +10,7 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
@@ -17,7 +18,9 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * Gathers an item until the inventory holds {@code quantity} of it, one game action per call:
  * walk to the spot, then interact with the nearest source there (shear a sheep, pick an onion,
  * search a cupboard, take a ground spawn). An action counts only when the item count is seen to
- * go up; {@value #MAX_FAILED_ATTEMPTS} actions in a row without that end the step as FAILED.
+ * go up; {@value #MAX_FAILED_ATTEMPTS} actions in a row without that end the step as FAILED. A spot
+ * picked clean is waited on briefly, then left for another F2P world (at most {@value #MAX_HOPS}
+ * hops), and only then waited on until the respawn patience runs out.
  */
 public class GatherExecutor implements StepExecutor {
     static final int MAX_FAILED_ATTEMPTS = 5;
@@ -27,6 +30,18 @@ public class GatherExecutor implements StepExecutor {
     private static final int GAIN_TIMEOUT_MS = 6000;
     /** How long to wait for picked onions, berries or sheared sheep to grow back. */
     static final long RESPAWN_PATIENCE_MS = 90_000;
+    /** An empty spot is waited on this long, then the account hops: another world's spot is full. */
+    static final long HOP_AFTER_MS = 10_000;
+    static final int MAX_HOPS = 3;
+
+    /** Starts a hop to another free-to-play world; true if the hop began. */
+    @FunctionalInterface
+    interface WorldHopper {
+        boolean hop();
+    }
+
+    /** A random F2P world the account may use (no PvP, high-risk, skill-total or members worlds). */
+    static final WorldHopper F2P_HOPPER = () -> Microbot.hopToWorld(LoginManager.getRandomWorld(false));
 
     /** Where an item comes from. Actions are tried in order; the first the source offers is used. */
     @Value
@@ -64,17 +79,21 @@ public class GatherExecutor implements StepExecutor {
     private final int quantity;
     private final String itemName;
     private final LongSupplier clock;
+    private final WorldHopper hopper;
+    private int hops;
     private int failedAttempts;
     /** When the spot was first seen without a source to use; 0 while sources are there. */
     private long emptySince;
     private String status = "Not started";
 
     public GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName) {
-        this(spot, source, itemId, quantity, itemName, System::currentTimeMillis);
+        this(spot, source, itemId, quantity, itemName, System::currentTimeMillis, F2P_HOPPER);
     }
 
-    GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName, LongSupplier clock) {
+    GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName, LongSupplier clock,
+            WorldHopper hopper) {
         this.clock = clock;
+        this.hopper = hopper;
         this.spot = spot;
         this.source = source;
         this.itemId = itemId;
@@ -112,6 +131,12 @@ public class GatherExecutor implements StepExecutor {
                 emptySince = now;
             }
             long waited = now - emptySince;
+            if (waited >= HOP_AFTER_MS && hops < MAX_HOPS && hopper.hop()) {
+                hops++;
+                emptySince = 0;
+                status = "No " + describe() + " left here, hopping world (" + hops + "/" + MAX_HOPS + ")";
+                return Result.WORKING;
+            }
             if (waited >= RESPAWN_PATIENCE_MS) {
                 status = "No " + describe() + " near the spot for " + waited / 1000 + " s";
                 return Result.FAILED;
