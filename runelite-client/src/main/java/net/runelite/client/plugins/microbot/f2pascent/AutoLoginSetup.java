@@ -14,6 +14,7 @@ import net.runelite.client.plugins.PluginInstantiationException;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.microbot.accountselector.AutoLoginConfig;
 import net.runelite.client.plugins.microbot.accountselector.AutoLoginPlugin;
+import net.runelite.client.plugins.microbot.util.security.JagexCredentials;
 import net.runelite.client.plugins.microbot.util.world.WorldSelectionMode;
 
 /**
@@ -63,14 +64,20 @@ class AutoLoginSetup {
         return changes;
     }
 
-    /** What keeps AutoLogin from logging this profile into a free world; empty when nothing does. */
-    static List<String> loginProblems(ConfigProfile profile) {
+    /**
+     * What keeps AutoLogin from logging this profile into a free world; empty when nothing does.
+     * A client started with a Jagex Account logs in with that character when the profile has no
+     * password or session of its own (LoginManager selects the launch character), so it counts as
+     * credentials.
+     */
+    static List<String> loginProblems(ConfigProfile profile, boolean launchedWithJagexAccount) {
         if (profile == null) {
             return List.of("no-profile");
         }
         List<String> problems = new ArrayList<>();
         boolean hasSecret = !isBlank(profile.getPassword()) || !isBlank(profile.getJagexSessionId());
-        if (isBlank(profile.getName()) || !hasSecret) {
+        boolean profileCanLogIn = !isBlank(profile.getName()) && hasSecret;
+        if (!profileCanLogIn && !launchedWithJagexAccount) {
             problems.add("no-credentials");
         }
         if (profile.isMember()) {
@@ -87,7 +94,7 @@ class AutoLoginSetup {
         }
         log.info(F2paLog.format("autologin", "changed", changes.isEmpty() ? "none"
                 : changes.stream().map(c -> c.getKey() + ":" + c.getValue()).collect(Collectors.joining(","))));
-        for (String problem : loginProblems(configManager.getProfile())) {
+        for (String problem : loginProblems(configManager.getProfile(), JagexCredentials.fromLaunch() != null)) {
             log.warn(F2paLog.format("autologin", "problem", problem));
         }
         startAutoLogin();

@@ -74,26 +74,37 @@ public class AutoLoginSetupTest {
 
     @Test
     public void profileWithNameAndPasswordHasNoLoginProblem() {
-        assertEquals(List.of(), AutoLoginSetup.loginProblems(profile("account", "secret", null, false)));
+        assertEquals(List.of(), AutoLoginSetup.loginProblems(profile("account", "secret", null, false), false));
     }
 
     @Test
     public void jagexAccountSessionCountsAsCredentials() {
-        assertEquals(List.of(), AutoLoginSetup.loginProblems(profile("account", "", "session", false)));
+        assertEquals(List.of(), AutoLoginSetup.loginProblems(profile("account", "", "session", false), false));
     }
 
     @Test
     public void profileWithoutPasswordOrSessionCannotLogIn() {
-        assertEquals(List.of("no-credentials"), AutoLoginSetup.loginProblems(profile("default", null, " ", false)));
+        assertEquals(List.of("no-credentials"), AutoLoginSetup.loginProblems(profile("default", null, " ", false), false));
     }
 
     @Test
     public void memberProfileIsReportedBecauseItMayGetAMembersWorld() {
-        assertEquals(List.of("profile-marked-member"), AutoLoginSetup.loginProblems(profile("account", "secret", null, true)));
+        assertEquals(List.of("profile-marked-member"), AutoLoginSetup.loginProblems(profile("account", "secret", null, true), false));
     }
 
     @Test
     public void missingProfileIsReported() {
-        assertEquals(List.of("no-profile"), AutoLoginSetup.loginProblems(null));
+        assertEquals(List.of("no-profile"), AutoLoginSetup.loginProblems(null, false));
+    }
+
+    @Test
+    public void jagexAccountTheClientWasStartedWithCountsAsCredentials() {
+        // The 2026-12-15 run: an empty profile, logged in with the launch Jagex Account character.
+        assertEquals(List.of(), AutoLoginSetup.loginProblems(profile("", null, null, false), true));
+    }
+
+    @Test
+    public void launchAccountDoesNotHideAMemberProfile() {
+        assertEquals(List.of("profile-marked-member"), AutoLoginSetup.loginProblems(profile("", null, null, true), true));
     }
 }
