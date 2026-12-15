@@ -4,6 +4,7 @@ import static net.runelite.client.plugins.microbot.f2pascent.Requirements.allOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKnown;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemCarried;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemNotCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemOwned;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.loadoutReady;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questDone;
@@ -20,6 +21,7 @@ import net.runelite.api.Quest;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.NpcID;
 
 /**
  * The free-to-play route from docs/fork/f2p-route.md (sections 3, 4 and phase 6) as data, with
@@ -32,6 +34,25 @@ public final class F2pRoute {
     public static final String BUY_SPADE = "buy-spade";
     /** Where the spade for X Marks the Spot and Pirate's Treasure is bought. */
     static final WorldPoint LUMBRIDGE_GENERAL_STORE = new WorldPoint(3212, 3247, 0);
+
+    // Ledger steps (docs/fork/f2p-ascent-steps.md section 2). Spots come from the Quest Helper's
+    // own steps where it has them (sheep, garlic cupboard, Thessalia); onions and redberries are
+    // the wiki's fields, not yet checked in game.
+    public static final String GATHER_WOOL = "gather-wool";
+    public static final String GATHER_ONIONS = "gather-onions";
+    public static final String DROP_SHEARS = "drop-shears";
+    public static final String GATHER_GARLIC = "gather-garlic";
+    public static final String GATHER_REDBERRIES = "gather-redberries";
+    public static final String BUY_PINK_SKIRT = "buy-pink-skirt";
+    static final WorldPoint FRED_SHEEP_FIELD = new WorldPoint(3201, 3268, 0);
+    static final WorldPoint FRED_ONION_FIELD = new WorldPoint(3189, 3266, 0);
+    static final WorldPoint MORGAN_GARLIC_CUPBOARD = new WorldPoint(3096, 3270, 1);
+    static final WorldPoint VARROCK_REDBERRY_BUSHES = new WorldPoint(3274, 3372, 0);
+    static final WorldPoint THESSALIA = new WorldPoint(3206, 3417, 0);
+    /** Unsheared sheep only; a sheared one has no wool to give. */
+    static final Set<Integer> UNSHEARED_SHEEP = Set.of(NpcID.SHEEPUNSHEERED, NpcID.SHEEPUNSHEEREDG,
+            NpcID.SHEEPUNSHEEREDW, NpcID.SHEEPUNSHEERED2, NpcID.SHEEPUNSHEERED2G, NpcID.SHEEPUNSHEERED2W,
+            NpcID.SHEEPUNSHEERED3, NpcID.SHEEPUNSHEERED3G, NpcID.SHEEPUNSHEERED3W, NpcID.SHEEPUNSHEEREDSHAGGY);
 
     /** The quests of quest block A; starting any of them means the starter kit was dealt with. */
     static final List<Quest> BLOCK_A = List.of(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER,
@@ -65,8 +86,24 @@ public final class F2pRoute {
                 // Trip 1, Lumbridge: start what starts here, finish what finishes here.
                 part(Quest.RUNE_MYSTERIES, 1, "Duke Horacio"),
                 part(Quest.THE_RESTLESS_GHOST, 1, "Father Aereck"),
+                // North of Lumbridge once for both quests: gather Cook's items and shear the wool,
+                // then hand in at the castle, spin there, and go back to Fred only once.
+                partUntil(Quest.COOKS_ASSISTANT, "items", "egg, milk, flour",
+                        allOf(itemCarried(ItemID.EGG, "Egg"), itemCarried(ItemID.BUCKET_MILK, "Bucket of milk"),
+                                itemCarried(ItemID.POT_FLOUR, "Pot of flour"))),
+                partUntil(Quest.SHEEP_SHEARER, "wool", "20 wool",
+                        anyOf(itemCarried(ItemID.WOOL, 20, "Wool"), itemCarried(ItemID.BALL_OF_WOOL, 20, "Ball of wool"))),
                 quest(Quest.COOKS_ASSISTANT),
                 quest(Quest.SHEEP_SHEARER),
+                // Back at Fred's farm: the ledger's wool for Ned's wig and onions for the dyes and
+                // Witch's Potion; then the shears have no use left.
+                gather(GATHER_WOOL, "Shear 3 wool for Prince Ali",
+                        anyOf(itemOwned(ItemID.WOOL, 3, "Wool"), itemOwned(ItemID.BALL_OF_WOOL, 3, "Ball of wool"),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(GATHER_ONIONS, "Pick 5 onions",
+                        anyOf(itemOwned(ItemID.ONION, 5, "Onion"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(DROP_SHEARS, "Drop the shears",
+                        anyOf(itemNotCarried(ItemID.SHEARS, "Shears"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // Trip 2, Lumbridge swamp and Draynor: ghost, then the X Marks digs.
                 part(Quest.THE_RESTLESS_GHOST, 3, "Urhney, ghost"),
                 new Step(BUY_SPADE, "Buy a spade", Step.Kind.GATE,
@@ -74,6 +111,8 @@ public final class F2pRoute {
                                 allOf(questDone(Quest.X_MARKS_THE_SPOT), questDone(Quest.PIRATES_TREASURE))),
                         List.of()),
                 part(Quest.X_MARKS_THE_SPOT, 6, "four digs"),
+                gather(GATHER_GARLIC, "Garlic from Morgan's house",
+                        anyOf(itemOwned(ItemID.GARLIC, 1, "Garlic"), questStarted(Quest.VAMPYRE_SLAYER))),
                 // Trip 3, Wizards' Tower: package from Sedridor, skull from the basement.
                 part(Quest.RUNE_MYSTERIES, 3, "Sedridor package"),
                 part(Quest.THE_RESTLESS_GHOST, 4, "skull"),
@@ -84,6 +123,10 @@ public final class F2pRoute {
                 part(Quest.RUNE_MYSTERIES, 5, "Aubury notes"),
                 quest(Quest.ROMEO__JULIET),
                 part(Quest.PIRATES_TREASURE, 3, "treasure map"),
+                gather(GATHER_REDBERRIES, "Pick 5 redberries",
+                        anyOf(itemOwned(ItemID.REDBERRIES, 5, "Redberries"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(BUY_PINK_SKIRT, "Buy a pink skirt",
+                        anyOf(itemOwned(ItemID.PINK_SKIRT, 1, "Pink skirt"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // Trip 6, Falador park dig, then back via the Wizards' Tower to Lumbridge.
                 quest(Quest.PIRATES_TREASURE),
                 quest(Quest.RUNE_MYSTERIES),
@@ -125,13 +168,30 @@ public final class F2pRoute {
     }
 
     private static Step quest(Quest quest, Requirement... requires) {
-        return new Step(questId(quest), quest.getName(), Step.Kind.QUEST, questDone(quest), List.of(requires));
+        return new Step(questId(quest), quest.getName(), Step.Kind.QUEST, questDone(quest), List.of(requires), quest);
     }
 
     /** Id "quest-<name>-<stage>", for example quest-rune-mysteries-3. */
     private static Step part(Quest quest, int stage, String what) {
         return new Step(questId(quest) + "-" + stage, quest.getName() + ": " + what, Step.Kind.QUEST_PART,
-                questStage(quest, stage, what), List.of());
+                questStage(quest, stage, what), List.of(), quest);
+    }
+
+    /**
+     * A part that ends when {@code until} holds instead of at a quest stage, for example once the
+     * helper gathered the items; it also counts as done once the quest is finished.
+     */
+    private static Step partUntil(Quest quest, String idSuffix, String what, Requirement until) {
+        return new Step(questId(quest) + "-" + idSuffix, quest.getName() + ": " + what, Step.Kind.QUEST_PART,
+                anyOf(until, questDone(quest)), List.of(), quest);
+    }
+
+    /**
+     * A ledger step: done once the item is owned, or once the quest that uses it is started, so a
+     * later consumer using it up does not send the route back here.
+     */
+    private static Step gather(String id, String title, Requirement done) {
+        return new Step(id, title, Step.Kind.GATHER, done, List.of());
     }
 
     private static Requirement anyStarted(List<Quest> quests) {

@@ -152,3 +152,18 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   QuestScript's constants.
 - **2026-12-15: the spade is bought at the Lumbridge General Store** before the X Marks digs
   (the X Marks helper names that store and does not buy it itself); Pirate's Treasure reuses it.
+- **2026-12-15: trip 1 gathers everything north of Lumbridge in one go.** The first client run
+  walked north twice (Cook's items, back to the kitchen, then north again for wool). Cook's
+  Assistant and Sheep Shearer now each start with an item part ("done when the quest items are
+  carried or the quest is finished"), so the helpers gather egg, milk, flour and 20 wool before
+  either hand-in, and the ledger wool and onions for Prince Ali follow in the same area.
+- **2026-12-15: item-ledger steps are done when the items are owned or the quest using them has
+  started.** `GATHER` steps (3 wool, 5 onions, garlic, 5 redberries, pink skirt) gather with the
+  coded `GatherExecutor`, not a Quest Helper. Once the consuming quest starts the items may be
+  used up, so "started" keeps the step passed and the route never goes back for them.
+- **2026-12-15: only the shears are dropped** after Sheep Shearer (no later F2P use); everything
+  else stays banked or carried, as in the starter kit.
+- **2026-12-15: onion field (3189,3266) and Varrock redberry bushes (3274,3372) are unverified
+  coordinates.** A wrong spot fails the gather step after 5 tries with "No Onion to use near the
+  spot", which the next client run will show. Spinning the 3 extra wool, extra flour/pots, pie
+  dish, clay, beers and beads are not coded yet.

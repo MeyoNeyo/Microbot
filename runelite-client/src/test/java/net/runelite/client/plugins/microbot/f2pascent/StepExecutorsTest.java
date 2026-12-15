@@ -37,6 +37,21 @@ public class StepExecutorsTest {
     }
 
     @Test
+    public void everyGatherStepHasAnExecutor() {
+        Map<String, StepExecutor> executors = StepExecutors.create();
+        for (Step step : F2pRoute.build()) {
+            if (step.getKind() == Step.Kind.GATHER) {
+                assertNotNull(step.getId(), executors.get(step.getId()));
+            }
+        }
+    }
+
+    @Test
+    public void theShearsAreDroppedNotGathered() {
+        assertTrue(StepExecutors.create().get(F2pRoute.DROP_SHEARS) instanceof DropExecutor);
+    }
+
+    @Test
     public void theSpadeIsBoughtAtTheShop() {
         assertTrue(StepExecutors.create().get(F2pRoute.BUY_SPADE) instanceof ShopBuyExecutor);
     }

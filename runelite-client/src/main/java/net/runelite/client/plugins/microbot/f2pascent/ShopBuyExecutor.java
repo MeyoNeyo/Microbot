@@ -9,8 +9,8 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
- * Buys one item from a shop, one game action per call: walk to the shop, open it, buy, close it.
- * Done once the item is observed in the inventory; {@value #MAX_FAILED_ATTEMPTS} failed attempts in
+ * Buys items from a shop, one game action per call: walk to the shop, open it, buy one, and close
+ * it once the inventory holds the wanted quantity. Each buy counts only when the count goes up; {@value #MAX_FAILED_ATTEMPTS} failed attempts in
  * a row (no route, shop did not open, nothing bought, for example out of coins) end it as FAILED.
  */
 public class ShopBuyExecutor implements StepExecutor {
@@ -21,23 +21,31 @@ public class ShopBuyExecutor implements StepExecutor {
     private final WorldPoint shop;
     private final String shopkeeper;
     private final int itemId;
+    private final int quantity;
     private final String itemName;
     private int failedAttempts;
     private String status = "Not started";
 
     public ShopBuyExecutor(WorldPoint shop, String shopkeeper, int itemId, String itemName) {
+        this(shop, shopkeeper, itemId, 1, itemName);
+    }
+
+    /** Buys one at a time until the inventory holds {@code quantity}. */
+    public ShopBuyExecutor(WorldPoint shop, String shopkeeper, int itemId, int quantity, String itemName) {
         this.shop = shop;
         this.shopkeeper = shopkeeper;
         this.itemId = itemId;
+        this.quantity = quantity;
         this.itemName = itemName;
     }
 
     @Override
     public Result execute(Step step) {
-        if (Rs2Inventory.hasItem(itemId)) {
+        int before = Rs2Inventory.count(itemId);
+        if (before >= quantity) {
             failedAttempts = 0;
             Rs2Shop.closeShop();
-            status = "Bought a " + itemName;
+            status = quantity == 1 ? "Bought a " + itemName : "Bought " + quantity + " " + itemName;
             return Result.DONE;
         }
         if (!Rs2Shop.isOpen()) {
@@ -53,7 +61,7 @@ public class ShopBuyExecutor implements StepExecutor {
             }
             return working("Shop opened");
         }
-        if (!Rs2Shop.buyItem(itemId, "1") || !sleepUntil(() -> Rs2Inventory.hasItem(itemId), BUY_TIMEOUT_MS)) {
+        if (!Rs2Shop.buyItem(itemId, "1") || !sleepUntil(() -> Rs2Inventory.count(itemId) > before, BUY_TIMEOUT_MS)) {
             return failedAttempt("Could not buy a " + itemName + " (out of stock or coins?)");
         }
         return working("Bought a " + itemName);

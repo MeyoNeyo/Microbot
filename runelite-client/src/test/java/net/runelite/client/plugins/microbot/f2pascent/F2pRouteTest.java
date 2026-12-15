@@ -19,6 +19,10 @@ import org.junit.Test;
 public class F2pRouteTest {
     private final List<Step> route = F2pRoute.build();
 
+    /** What the ledger steps of quest block A collect for later quests. */
+    private static final Map<Integer, Integer> LEDGER_A = Map.of(ItemID.WOOL, 3, ItemID.ONION, 5, ItemID.GARLIC, 1,
+            ItemID.REDBERRIES, 5, ItemID.PINK_SKIRT, 1);
+
     private static Map<Skill, Integer> allSkills(int level) {
         Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
         for (Skill skill : Skill.values()) {
@@ -95,13 +99,14 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void afterQuestBlockAAndMeleeTwentyMudfootIsNext() {
+    public void afterQuestBlockAWithItsLedgerItemsAndMeleeTwentyMudfootIsNext() {
         AccountState state = AccountState.builder()
                 .quests(finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
                         Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
                         Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY))
                 .levels(allSkills(20))
                 .bankKnown(true)
+                .bank(LEDGER_A)
                 .build();
 
         assertEquals("quest-mudfoots-big-adventure", currentId(state));
@@ -226,7 +231,7 @@ public class F2pRouteTest {
                         Quest.PIRATES_TREASURE, 0))
                 .build();
 
-        assertEquals("quest-cooks-assistant", currentId(state));
+        assertEquals("quest-cooks-assistant-items", currentId(state));
     }
 
     @Test
@@ -235,5 +240,55 @@ public class F2pRouteTest {
 
         assertTrue(ids.indexOf(F2pRoute.BUY_SPADE) < ids.indexOf("quest-x-marks-the-spot-6"));
         assertTrue(ids.indexOf("quest-x-marks-the-spot-6") < ids.indexOf("quest-x-marks-the-spot"));
+    }
+
+    @Test
+    public void blockAWithoutTheLedgerItemsSendsTheRouteToGatherThem() {
+        AccountState state = AccountState.builder()
+                .quests(finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
+                        Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
+                        Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY))
+                .levels(allSkills(20))
+                .bankKnown(true)
+                .build();
+
+        assertEquals(F2pRoute.GATHER_WOOL, currentId(state));
+    }
+
+    @Test
+    public void ledgerStepsStayDoneOnceTheQuestUsingThemIsStarted() {
+        // Prince Ali started: its wool, onions, redberries and skirt may be used up already.
+        Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
+                Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
+                Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY);
+        quests.put(Quest.PRINCE_ALI_RESCUE, QuestState.IN_PROGRESS);
+        AccountState state = AccountState.builder().quests(quests).levels(allSkills(20)).bankKnown(true)
+                .bank(Map.of(ItemID.GARLIC, 1)).build();
+
+        assertEquals("quest-mudfoots-big-adventure", currentId(state));
+    }
+
+    @Test
+    public void cooksItemsAndWoolAreGatheredInOneTripNorthBeforeHandingIn() {
+        List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
+
+        assertTrue(ids.indexOf("quest-cooks-assistant-items") < ids.indexOf("quest-sheep-shearer-wool"));
+        assertTrue(ids.indexOf("quest-sheep-shearer-wool") < ids.indexOf("quest-cooks-assistant"));
+        assertTrue(ids.indexOf("quest-cooks-assistant") < ids.indexOf("quest-sheep-shearer"));
+        assertTrue(ids.indexOf("quest-sheep-shearer") < ids.indexOf(F2pRoute.GATHER_WOOL));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_ONIONS) < ids.indexOf(F2pRoute.DROP_SHEARS));
+    }
+
+    @Test
+    public void cooksItemsPartIsDoneWithTheItemsCarriedOrTheQuestFinished() {
+        Step items = route.stream().filter(s -> s.getId().equals("quest-cooks-assistant-items")).findFirst().orElseThrow();
+        AccountState carrying = AccountState.builder().quests(finished())
+                .inventory(Map.of(ItemID.EGG, 1, ItemID.BUCKET_MILK, 1, ItemID.POT_FLOUR, 1)).build();
+        AccountState eggOnly = AccountState.builder().quests(finished()).inventory(Map.of(ItemID.EGG, 1)).build();
+
+        assertEquals(Check.MET, items.getDone().check(carrying).getCheck());
+        assertEquals(Check.MISSING, items.getDone().check(eggOnly).getCheck());
+        assertEquals(Check.MET, items.getDone().check(AccountState.builder()
+                .quests(finished(Quest.COOKS_ASSISTANT)).build()).getCheck());
     }
 }

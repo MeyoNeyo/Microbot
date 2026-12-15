@@ -21,6 +21,17 @@ public final class StepExecutors {
         executors.put(F2pRoute.STARTER_KIT, new LoadoutExecutor(F2pRoute.STARTER_LOADOUT));
         executors.put(F2pRoute.BUY_SPADE,
                 new ShopBuyExecutor(F2pRoute.LUMBRIDGE_GENERAL_STORE, "Shop keeper", ItemID.SPADE, "spade"));
+        executors.put(F2pRoute.GATHER_WOOL, new GatherExecutor(F2pRoute.FRED_SHEEP_FIELD,
+                GatherExecutor.Source.npc("Sheep", F2pRoute.UNSHEARED_SHEEP, "Shear"), ItemID.WOOL, 3, "wool"));
+        executors.put(F2pRoute.GATHER_ONIONS, new GatherExecutor(F2pRoute.FRED_ONION_FIELD,
+                GatherExecutor.Source.object("Onion", "Pick"), ItemID.ONION, 5, "onion"));
+        executors.put(F2pRoute.DROP_SHEARS, new DropExecutor(ItemID.SHEARS, "shears"));
+        executors.put(F2pRoute.GATHER_GARLIC, new GatherExecutor(F2pRoute.MORGAN_GARLIC_CUPBOARD,
+                GatherExecutor.Source.object("Cupboard", "Search", "Open"), ItemID.GARLIC, 1, "garlic"));
+        executors.put(F2pRoute.GATHER_REDBERRIES, new GatherExecutor(F2pRoute.VARROCK_REDBERRY_BUSHES,
+                GatherExecutor.Source.object("Redberry bush", "Pick-from", "Pick"), ItemID.REDBERRIES, 5, "redberries"));
+        executors.put(F2pRoute.BUY_PINK_SKIRT,
+                new ShopBuyExecutor(F2pRoute.THESSALIA, "Thessalia", ItemID.PINK_SKIRT, "pink skirt"));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())
                     .ifPresent(quest -> executors.put(step.getId(), new QuestHelperExecutor(quest)));
@@ -28,14 +39,8 @@ public final class StepExecutors {
         return Map.copyOf(executors);
     }
 
-    /** The quest a quest step or quest part is about, read from its done check. */
+    /** The quest a quest step or quest part runs through the Quest Helper. */
     static Optional<Quest> questOf(Step step) {
-        if (step.getDone() instanceof Requirements.QuestDone) {
-            return Optional.of(((Requirements.QuestDone) step.getDone()).getQuest());
-        }
-        if (step.getDone() instanceof Requirements.QuestStage) {
-            return Optional.of(((Requirements.QuestStage) step.getDone()).getQuest());
-        }
-        return Optional.empty();
+        return Optional.ofNullable(step.getQuest());
     }
 }

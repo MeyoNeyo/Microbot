@@ -49,7 +49,7 @@ public class ShopBuyExecutorTest {
         walker = Mockito.mockStatic(Rs2Walker.class);
         walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.ARRIVED);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
-        inventory.when(() -> Rs2Inventory.hasItem(any(int[].class))).thenAnswer(i -> hasSpade);
+        inventory.when(() -> Rs2Inventory.count(ItemID.SPADE)).thenAnswer(i -> hasSpade ? 1 : 0);
         global = Mockito.mockStatic(Global.class);
         // One look at the condition stands in for waiting it out.
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))

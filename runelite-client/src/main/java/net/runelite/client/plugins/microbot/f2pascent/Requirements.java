@@ -46,7 +46,16 @@ public final class Requirements {
 
     /** In the inventory itself, for items a step uses on the spot (a spade to dig). */
     public static Requirement itemCarried(int itemId, String name) {
-        return new ItemCarried(itemId, name);
+        return itemCarried(itemId, 1, name);
+    }
+
+    public static Requirement itemCarried(int itemId, int quantity, String name) {
+        return new ItemCarried(itemId, quantity, name);
+    }
+
+    /** Not in the inventory, for an item that was dropped once it had no use left. */
+    public static Requirement itemNotCarried(int itemId, String name) {
+        return new ItemNotCarried(itemId, name);
     }
 
     public static Requirement tradeUnlocked() {
@@ -196,11 +205,25 @@ public final class Requirements {
     @Value
     public static class ItemCarried implements Requirement {
         int itemId;
+        int quantity;
         String name;
 
         @Override
         public Outcome check(AccountState state) {
-            return new Outcome(Check.of(state.getInventory().getOrDefault(itemId, 0) > 0), name + " carried");
+            int carried = state.getInventory().getOrDefault(itemId, 0);
+            String detail = quantity == 1 ? name + " carried" : name + " " + carried + "/" + quantity + " carried";
+            return new Outcome(Check.of(carried >= quantity), detail);
+        }
+    }
+
+    @Value
+    public static class ItemNotCarried implements Requirement {
+        int itemId;
+        String name;
+
+        @Override
+        public Outcome check(AccountState state) {
+            return new Outcome(Check.of(!state.getInventory().containsKey(itemId)), name + " dropped");
         }
     }
 
