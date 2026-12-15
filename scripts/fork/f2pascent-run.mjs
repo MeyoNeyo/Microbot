@@ -9,7 +9,8 @@
 //   summary.md  why the run stopped, the last plan, every step transition, runner state and
 //               executor result, and each failure with the log lines around it
 // Stops the client (the whole process tree) after N minutes (default 5), or at once on a runner
-// FAILED event, an [F2PA] error or a fatal exception.
+// FAILED event, a step without an executor (where the coded route ends), an [F2PA] error or a
+// fatal exception.
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

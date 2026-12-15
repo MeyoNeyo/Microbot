@@ -55,6 +55,9 @@ export function stopReason(line) {
   if (e?.event === "runner" && e.fields.state === "FAILED") {
     return `runner FAILED at step ${e.fields.step}: ${e.fields.detail}`;
   }
+  if (e?.event === "runner" && e.fields.state === "WAITING_FOR_EXECUTOR") {
+    return `route reached ${e.fields.step}, which has no executor yet`;
+  }
   if (e?.event === "error") return `F2PA error in ${e.fields.where}: ${e.fields.reason}`;
   if (/OutOfMemoryError|Exception in thread "main"/.test(line)) return `fatal: ${line.trim()}`;
   if (/Unable to start plugin (F2pAscentPlugin|AutoLoginPlugin)/.test(line)) return `plugin did not start: ${line.trim()}`;

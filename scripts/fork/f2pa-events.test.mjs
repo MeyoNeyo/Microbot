@@ -63,6 +63,13 @@ test("stops on a failed runner, an F2PA error and fatal lines, not on other even
   assert.equal(stopReason("2026-12-15 10:00:00 CET [main] ERROR x.Y - some other plugin failed"), null);
 });
 
+test("stops where the coded route ends: the first step without an executor", () => {
+  assert.equal(
+    stopReason(at("10:00:02", '[F2PA] event=runner state=WAITING_FOR_EXECUTOR from=WORKING step=melee-20 detail=""')),
+    "route reached melee-20, which has no executor yet",
+  );
+});
+
 test("summary has the last plan, every transition and result, and failures with context", () => {
   const lines = [
     at("10:00:00", "[F2PA] event=start dryRun=false showOverlay=true tradeTick=false autoLogin=true"),
