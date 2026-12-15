@@ -20,8 +20,8 @@ public class F2pRouteTest {
     private final List<Step> route = F2pRoute.build();
 
     /** What the ledger steps of quest block A collect for later quests. */
-    private static final Map<Integer, Integer> LEDGER_A = Map.of(ItemID.WOOL, 3, ItemID.ONION, 5, ItemID.GARLIC, 1,
-            ItemID.REDBERRIES, 5, ItemID.PINK_SKIRT, 1);
+    private static final Map<Integer, Integer> LEDGER_A = Map.of(ItemID.BALL_OF_WOOL, 3, ItemID.ONION, 5,
+            ItemID.GARLIC, 1, ItemID.REDBERRIES, 5, ItemID.PINK_SKIRT, 1, ItemID.POT_FLOUR, 3, ItemID.CLAY, 7);
 
     private static Map<Skill, Integer> allSkills(int level) {
         Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
@@ -231,7 +231,79 @@ public class F2pRouteTest {
                         Quest.PIRATES_TREASURE, 0))
                 .build();
 
+        // The tutorial gives one pot; the ledger's flour needs three more.
+        assertEquals(F2pRoute.BUY_POTS, currentId(state));
+    }
+
+    @Test
+    public void withFourPotsTheTripNorthStartsWithCooksItems() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS);
+        quests.put(Quest.THE_RESTLESS_GHOST, QuestState.IN_PROGRESS);
+        AccountState state = freshFromTutorial().quests(quests)
+                .questStages(Map.of(Quest.RUNE_MYSTERIES, 1, Quest.THE_RESTLESS_GHOST, 1))
+                .inventory(Map.of(ItemID.POT_EMPTY, 4, ItemID.BUCKET_EMPTY, 1, ItemID.COINS, 20))
+                .build();
+
         assertEquals("quest-cooks-assistant-items", currentId(state));
+    }
+
+    /** Lumbridge trip in progress: Rune Mysteries and The Restless Ghost at their first stage. */
+    private static AccountState.AccountStateBuilder handingIn(Map<Quest, QuestState> quests, Map<Quest, Integer> stages,
+            Map<Integer, Integer> inventory) {
+        Map<Quest, Integer> allStages = new HashMap<>(stages);
+        allStages.put(Quest.RUNE_MYSTERIES, 1);
+        allStages.put(Quest.THE_RESTLESS_GHOST, 1);
+        quests.put(Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS);
+        quests.put(Quest.THE_RESTLESS_GHOST, QuestState.IN_PROGRESS);
+        return AccountState.builder().quests(quests).levels(allSkills(1)).bankKnown(true)
+                .questStages(allStages).inventory(inventory);
+    }
+
+    @Test
+    public void cooksHandInUsingTheItemsUpDoesNotSendTheRouteBackToGatherThem() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.COOKS_ASSISTANT, QuestState.IN_PROGRESS);
+        quests.put(Quest.SHEEP_SHEARER, QuestState.IN_PROGRESS);
+        AccountState state = handingIn(quests, Map.of(Quest.SHEEP_SHEARER, 1),
+                Map.of(ItemID.POT_FLOUR, 3, ItemID.WOOL, 20, ItemID.COINS, 20)).build();
+
+        assertEquals("quest-cooks-assistant", currentId(state));
+    }
+
+    @Test
+    public void spinningHalfTheWoolDoesNotSendTheRouteBackToShear() {
+        Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT);
+        quests.put(Quest.SHEEP_SHEARER, QuestState.IN_PROGRESS);
+        AccountState state = handingIn(quests, Map.of(Quest.SHEEP_SHEARER, 1),
+                Map.of(ItemID.POT_FLOUR, 3, ItemID.WOOL, 12, ItemID.BALL_OF_WOOL, 8)).build();
+
+        assertEquals("quest-sheep-shearer", currentId(state));
+    }
+
+    @Test
+    public void fredTakingTheBallsDoesNotSendTheRouteBackToShear() {
+        Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT);
+        quests.put(Quest.SHEEP_SHEARER, QuestState.IN_PROGRESS);
+        AccountState state = handingIn(quests, Map.of(Quest.SHEEP_SHEARER, 9),
+                Map.of(ItemID.POT_FLOUR, 3, ItemID.BALL_OF_WOOL, 12)).build();
+
+        assertEquals("quest-sheep-shearer", currentId(state));
+    }
+
+    @Test
+    public void millingTheFirstOfFourPotsDoesNotSendTheRouteBackToBuyPots() {
+        Map<Quest, QuestState> quests = finished();
+        AccountState state = handingIn(quests, Map.of(),
+                Map.of(ItemID.POT_EMPTY, 2, ItemID.POT_FLOUR, 2, ItemID.EGG, 1, ItemID.BUCKET_MILK, 1)).build();
+
+        assertEquals(F2pRoute.MILL_FLOUR, currentId(state));
+    }
+
+    @Test
+    public void sheepShearerStageIsReadBecauseTheWoolPartUsesIt() {
+        assertTrue(route.stream().flatMap(s -> AccountStateReader.questStages(s.getDone()))
+                .anyMatch(stage -> stage.getQuest() == Quest.SHEEP_SHEARER));
     }
 
     @Test
@@ -252,7 +324,8 @@ public class F2pRouteTest {
                 .bankKnown(true)
                 .build();
 
-        assertEquals(F2pRoute.GATHER_WOOL, currentId(state));
+        // Cook's is finished, so the first ledger item missing is the extra flour from the mill.
+        assertEquals(F2pRoute.MILL_FLOUR, currentId(state));
     }
 
     @Test
@@ -272,11 +345,35 @@ public class F2pRouteTest {
     public void cooksItemsAndWoolAreGatheredInOneTripNorthBeforeHandingIn() {
         List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
 
-        assertTrue(ids.indexOf("quest-cooks-assistant-items") < ids.indexOf("quest-sheep-shearer-wool"));
+        assertTrue(ids.indexOf(F2pRoute.BUY_POTS) < ids.indexOf("quest-cooks-assistant-items"));
+        assertTrue(ids.indexOf("quest-cooks-assistant-items") < ids.indexOf(F2pRoute.MILL_FLOUR));
+        assertTrue(ids.indexOf(F2pRoute.MILL_FLOUR) < ids.indexOf("quest-sheep-shearer-wool"));
         assertTrue(ids.indexOf("quest-sheep-shearer-wool") < ids.indexOf("quest-cooks-assistant"));
         assertTrue(ids.indexOf("quest-cooks-assistant") < ids.indexOf("quest-sheep-shearer"));
         assertTrue(ids.indexOf("quest-sheep-shearer") < ids.indexOf(F2pRoute.GATHER_WOOL));
         assertTrue(ids.indexOf(F2pRoute.GATHER_ONIONS) < ids.indexOf(F2pRoute.DROP_SHEARS));
+        assertTrue(ids.indexOf(F2pRoute.DROP_SHEARS) < ids.indexOf(F2pRoute.SPIN_WOOL));
+        assertTrue(ids.indexOf(F2pRoute.SPIN_WOOL) < ids.indexOf("quest-the-restless-ghost-3"));
+    }
+
+    @Test
+    public void varrockBanksTheLedgerItemsBeforeMiningClay() {
+        List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
+
+        assertTrue(ids.indexOf("quest-pirates-treasure-3") < ids.indexOf(F2pRoute.BANK_FOR_CLAY));
+        assertTrue(ids.indexOf(F2pRoute.BANK_FOR_CLAY) < ids.indexOf(F2pRoute.GATHER_CLAY));
+    }
+
+    @Test
+    public void varrockBankStepIsDoneWithThePickaxeAndNoLedgerItemsCarried() {
+        Step bank = route.stream().filter(s -> s.getId().equals(F2pRoute.BANK_FOR_CLAY)).findFirst().orElseThrow();
+        AccountState ready = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.BRONZE_PICKAXE, 1, ItemID.SPADE, 1)).build();
+        AccountState stillCarrying = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.BRONZE_PICKAXE, 1, ItemID.ONION, 5)).build();
+
+        assertEquals(Check.MET, bank.getDone().check(ready).getCheck());
+        assertEquals(Check.MISSING, bank.getDone().check(stillCarrying).getCheck());
     }
 
     @Test

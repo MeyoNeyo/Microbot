@@ -2,6 +2,8 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.Value;
@@ -51,6 +53,19 @@ public final class Requirements {
 
     public static Requirement itemCarried(int itemId, int quantity, String name) {
         return new ItemCarried(itemId, quantity, name);
+    }
+
+    /**
+     * The summed inventory count of several ids, for an item that changes form while a quest
+     * uses it (wool spun into balls, a pot filled with flour).
+     */
+    public static Requirement itemsCarried(Set<Integer> itemIds, int quantity, String name) {
+        return new ItemsCarried(itemIds, quantity, name);
+    }
+
+    /** {@link #itemsCarried} counting the bank too, like {@link #itemOwned}. */
+    public static Requirement itemsOwned(Set<Integer> itemIds, int quantity, String name) {
+        return new ItemsOwned(itemIds, quantity, name);
     }
 
     /** Not in the inventory, for an item that was dropped once it had no use left. */
@@ -214,6 +229,41 @@ public final class Requirements {
             String detail = quantity == 1 ? name + " carried" : name + " " + carried + "/" + quantity + " carried";
             return new Outcome(Check.of(carried >= quantity), detail);
         }
+    }
+
+    @Value
+    public static class ItemsCarried implements Requirement {
+        Set<Integer> itemIds;
+        int quantity;
+        String name;
+
+        @Override
+        public Outcome check(AccountState state) {
+            int carried = sum(state.getInventory(), itemIds);
+            return new Outcome(Check.of(carried >= quantity), name + " " + carried + "/" + quantity + " carried");
+        }
+    }
+
+    /** Like {@link ItemOwned}: while the bank is unknown a shortfall is UNKNOWN. */
+    @Value
+    public static class ItemsOwned implements Requirement {
+        Set<Integer> itemIds;
+        int quantity;
+        String name;
+
+        @Override
+        public Outcome check(AccountState state) {
+            int owned = sum(state.getInventory(), itemIds) + (state.isBankKnown() ? sum(state.getBank(), itemIds) : 0);
+            String detail = name + " " + owned + "/" + quantity;
+            if (owned >= quantity) {
+                return new Outcome(Check.MET, detail);
+            }
+            return new Outcome(state.isBankKnown() ? Check.MISSING : Check.UNKNOWN, detail);
+        }
+    }
+
+    private static int sum(Map<Integer, Integer> counts, Set<Integer> itemIds) {
+        return itemIds.stream().mapToInt(id -> counts.getOrDefault(id, 0)).sum();
     }
 
     @Value

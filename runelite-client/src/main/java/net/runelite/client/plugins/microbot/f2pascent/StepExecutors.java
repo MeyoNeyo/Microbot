@@ -26,6 +26,16 @@ public final class StepExecutors {
         executors.put(F2pRoute.GATHER_ONIONS, new GatherExecutor(F2pRoute.FRED_ONION_FIELD,
                 GatherExecutor.Source.object("Onion", "Pick"), ItemID.ONION, 5, "onion"));
         executors.put(F2pRoute.DROP_SHEARS, new DropExecutor(ItemID.SHEARS, "shears"));
+        // The starter pot plus three: Cook's flour and the ledger's three.
+        executors.put(F2pRoute.BUY_POTS,
+                new ShopBuyExecutor(F2pRoute.LUMBRIDGE_GENERAL_STORE, "Shop keeper", ItemID.POT_EMPTY, 4, "pot"));
+        executors.put(F2pRoute.MILL_FLOUR, new MillFlourExecutor(4));
+        executors.put(F2pRoute.SPIN_WOOL, new MakeAtObjectExecutor(F2pRoute.LUMBRIDGE_SPINNING_WHEEL,
+                "Spinning wheel", "Spin", ItemID.WOOL, ItemID.BALL_OF_WOOL, 3, "Ball of wool"));
+        executors.put(F2pRoute.BANK_FOR_CLAY, new BankItemsExecutor(F2pRoute.VARROCK_DEPOSIT,
+                Map.of(ItemID.BRONZE_PICKAXE, 1), "ledger items banked, pickaxe taken"));
+        executors.put(F2pRoute.GATHER_CLAY, new GatherExecutor(F2pRoute.VARROCK_SW_MINE,
+                GatherExecutor.Source.object("Clay rocks", "Mine"), ItemID.CLAY, 7, "clay"));
         executors.put(F2pRoute.GATHER_GARLIC, new GatherExecutor(F2pRoute.MORGAN_GARLIC_CUPBOARD,
                 GatherExecutor.Source.object("Cupboard", "Search", "Open"), ItemID.GARLIC, 1, "garlic"));
         executors.put(F2pRoute.GATHER_REDBERRIES, new GatherExecutor(F2pRoute.VARROCK_REDBERRY_BUSHES,

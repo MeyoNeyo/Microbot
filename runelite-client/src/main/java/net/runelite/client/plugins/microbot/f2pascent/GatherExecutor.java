@@ -4,6 +4,7 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import lombok.Value;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
@@ -24,6 +25,8 @@ public class GatherExecutor implements StepExecutor {
     /** How far from the spot a source may be. */
     static final int SEARCH_RADIUS = 15;
     private static final int GAIN_TIMEOUT_MS = 6000;
+    /** How long to wait for picked onions, berries or sheared sheep to grow back. */
+    static final long RESPAWN_PATIENCE_MS = 90_000;
 
     /** Where an item comes from. Actions are tried in order; the first the source offers is used. */
     @Value
@@ -60,10 +63,18 @@ public class GatherExecutor implements StepExecutor {
     private final int itemId;
     private final int quantity;
     private final String itemName;
+    private final LongSupplier clock;
     private int failedAttempts;
+    /** When the spot was first seen without a source to use; 0 while sources are there. */
+    private long emptySince;
     private String status = "Not started";
 
     public GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName) {
+        this(spot, source, itemId, quantity, itemName, System::currentTimeMillis);
+    }
+
+    GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName, LongSupplier clock) {
+        this.clock = clock;
         this.spot = spot;
         this.source = source;
         this.itemId = itemId;
@@ -95,8 +106,20 @@ public class GatherExecutor implements StepExecutor {
             return failedAttempt("Could not get to the " + itemName + " (" + walk + ")");
         }
         if (!interact()) {
-            return failedAttempt("No " + describe() + " to use near the spot");
+            // Picked clean (onions, berries) or every sheep sheared: they grow back in time.
+            long now = clock.getAsLong();
+            if (emptySince == 0) {
+                emptySince = now;
+            }
+            long waited = now - emptySince;
+            if (waited >= RESPAWN_PATIENCE_MS) {
+                status = "No " + describe() + " near the spot for " + waited / 1000 + " s";
+                return Result.FAILED;
+            }
+            status = "Waiting for a " + describe() + " to grow back (" + waited / 1000 + " s)";
+            return Result.WORKING;
         }
+        emptySince = 0;
         if (!sleepUntil(() -> Rs2Inventory.count(itemId) > before, GAIN_TIMEOUT_MS)) {
             return failedAttempt("Got no " + itemName + " from the " + describe());
         }

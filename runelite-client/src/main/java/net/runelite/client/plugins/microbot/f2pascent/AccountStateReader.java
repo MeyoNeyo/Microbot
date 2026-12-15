@@ -31,13 +31,25 @@ public final class AccountStateReader {
 
     private static Map<Quest, QuestHelperQuest> stagedQuests() {
         Map<Quest, QuestHelperQuest> staged = new EnumMap<>(Quest.class);
-        for (Step step : F2pRoute.build()) {
-            if (step.getDone() instanceof Requirements.QuestStage) {
-                Quest quest = ((Requirements.QuestStage) step.getDone()).getQuest();
-                QuestHelpers.of(quest).ifPresent(helper -> staged.put(quest, helper));
-            }
-        }
+        F2pRoute.build().stream()
+                .flatMap(step -> questStages(step.getDone()))
+                .map(Requirements.QuestStage::getQuest)
+                .forEach(quest -> QuestHelpers.of(quest).ifPresent(helper -> staged.put(quest, helper)));
         return Map.copyOf(staged);
+    }
+
+    /** Every quest-stage check in a requirement, also inside anyOf/allOf. */
+    static Stream<Requirements.QuestStage> questStages(Requirement requirement) {
+        if (requirement instanceof Requirements.QuestStage) {
+            return Stream.of((Requirements.QuestStage) requirement);
+        }
+        if (requirement instanceof Requirements.AnyOf) {
+            return ((Requirements.AnyOf) requirement).getOptions().stream().flatMap(AccountStateReader::questStages);
+        }
+        if (requirement instanceof Requirements.AllOf) {
+            return ((Requirements.AllOf) requirement).getParts().stream().flatMap(AccountStateReader::questStages);
+        }
+        return Stream.empty();
     }
 
     /** Empty when the client thread did not answer (logged out mid-read, interrupted, timed out). */

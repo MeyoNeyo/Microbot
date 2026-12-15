@@ -6,6 +6,8 @@ import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKn
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemNotCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemOwned;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemsCarried;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemsOwned;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.loadoutReady;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questDone;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questPointsAtLeast;
@@ -44,6 +46,23 @@ public final class F2pRoute {
     public static final String GATHER_GARLIC = "gather-garlic";
     public static final String GATHER_REDBERRIES = "gather-redberries";
     public static final String BUY_PINK_SKIRT = "buy-pink-skirt";
+    public static final String BUY_POTS = "buy-pots";
+    public static final String MILL_FLOUR = "mill-flour";
+    public static final String SPIN_WOOL = "spin-wool";
+    public static final String BANK_FOR_CLAY = "bank-for-clay";
+    public static final String GATHER_CLAY = "gather-clay";
+    /** Pots count in either form, so filling one with flour does not undo the purchase. */
+    static final Set<Integer> POTS = Set.of(ItemID.POT_EMPTY, ItemID.POT_FLOUR);
+    /** Wool counts in either form, so spinning it does not undo the shearing. */
+    static final Set<Integer> WOOL_OR_BALLS = Set.of(ItemID.WOOL, ItemID.BALL_OF_WOOL);
+    /** Sheep Shearer's progress value once Fred has taken at least one ball (1 = started). */
+    static final int SHEEP_SHEARER_BALLS_GIVEN = 2;
+    /** Ledger items banked in Varrock; Prince Ali, the pie and the bread come much later. */
+    static final Set<Integer> VARROCK_DEPOSIT = Set.of(ItemID.POT_FLOUR, ItemID.BALL_OF_WOOL, ItemID.ONION,
+            ItemID.GARLIC);
+    static final WorldPoint LUMBRIDGE_WHEAT_FIELD = new WorldPoint(3161, 3292, 0);
+    static final WorldPoint LUMBRIDGE_SPINNING_WHEEL = new WorldPoint(3209, 3212, 1);
+    static final WorldPoint VARROCK_SW_MINE = new WorldPoint(3181, 3371, 0);
     static final WorldPoint FRED_SHEEP_FIELD = new WorldPoint(3201, 3268, 0);
     static final WorldPoint FRED_ONION_FIELD = new WorldPoint(3189, 3266, 0);
     static final WorldPoint MORGAN_GARLIC_CUPBOARD = new WorldPoint(3096, 3270, 1);
@@ -86,24 +105,41 @@ public final class F2pRoute {
                 // Trip 1, Lumbridge: start what starts here, finish what finishes here.
                 part(Quest.RUNE_MYSTERIES, 1, "Duke Horacio"),
                 part(Quest.THE_RESTLESS_GHOST, 1, "Father Aereck"),
-                // North of Lumbridge once for both quests: gather Cook's items and shear the wool,
-                // then hand in at the castle, spin there, and go back to Fred only once.
+                // Three pots more than Cook's needs, for the ledger's flour (Prince Ali, pie, bread).
+                gather(BUY_POTS, "Buy 3 more pots",
+                        anyOf(itemsOwned(POTS, 4, "Pots"), questStarted(Quest.COOKS_ASSISTANT),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
+                // North of Lumbridge once for both quests: gather Cook's items, mill the extra flour
+                // and shear the wool, then hand in at the castle, spin there, and go back to Fred
+                // only once. Inventory at the sheep: coins, 4 flour, egg, milk, shears, 20 wool = 28.
+                // Each item part stays done once its hand-in began (Cook's quest starts when the
+                // items are handed in; Fred's stage counts the balls given), so the route does not
+                // go back to a part while the hand-in or the spinning uses its items up.
                 partUntil(Quest.COOKS_ASSISTANT, "items", "egg, milk, flour",
-                        allOf(itemCarried(ItemID.EGG, "Egg"), itemCarried(ItemID.BUCKET_MILK, "Bucket of milk"),
-                                itemCarried(ItemID.POT_FLOUR, "Pot of flour"))),
+                        anyOf(allOf(itemCarried(ItemID.EGG, "Egg"), itemCarried(ItemID.BUCKET_MILK, "Bucket of milk"),
+                                        itemCarried(ItemID.POT_FLOUR, "Pot of flour")),
+                                questStarted(Quest.COOKS_ASSISTANT))),
+                gather(MILL_FLOUR, "Mill 3 more pots of flour",
+                        anyOf(itemOwned(ItemID.POT_FLOUR, 4, "Pot of flour"),
+                                allOf(questStarted(Quest.COOKS_ASSISTANT), itemOwned(ItemID.POT_FLOUR, 3, "Pot of flour")),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
                 partUntil(Quest.SHEEP_SHEARER, "wool", "20 wool",
-                        anyOf(itemCarried(ItemID.WOOL, 20, "Wool"), itemCarried(ItemID.BALL_OF_WOOL, 20, "Ball of wool"))),
+                        anyOf(itemsCarried(WOOL_OR_BALLS, 20, "Wool"),
+                                questStage(Quest.SHEEP_SHEARER, SHEEP_SHEARER_BALLS_GIVEN, "balls given"))),
                 quest(Quest.COOKS_ASSISTANT),
                 quest(Quest.SHEEP_SHEARER),
                 // Back at Fred's farm: the ledger's wool for Ned's wig and onions for the dyes and
                 // Witch's Potion; then the shears have no use left.
                 gather(GATHER_WOOL, "Shear 3 wool for Prince Ali",
-                        anyOf(itemOwned(ItemID.WOOL, 3, "Wool"), itemOwned(ItemID.BALL_OF_WOOL, 3, "Ball of wool"),
-                                questStarted(Quest.PRINCE_ALI_RESCUE))),
+                        anyOf(itemsOwned(WOOL_OR_BALLS, 3, "Wool"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_ONIONS, "Pick 5 onions",
                         anyOf(itemOwned(ItemID.ONION, 5, "Onion"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(DROP_SHEARS, "Drop the shears",
-                        anyOf(itemNotCarried(ItemID.SHEARS, "Shears"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                        anyOf(allOf(questDone(Quest.SHEEP_SHEARER), itemNotCarried(ItemID.SHEARS, "Shears")),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
+                // Past the castle on the way to the swamp: spin the wig's wool.
+                gather(SPIN_WOOL, "Spin 3 balls of wool",
+                        anyOf(itemOwned(ItemID.BALL_OF_WOOL, 3, "Ball of wool"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // Trip 2, Lumbridge swamp and Draynor: ghost, then the X Marks digs.
                 part(Quest.THE_RESTLESS_GHOST, 3, "Urhney, ghost"),
                 new Step(BUY_SPADE, "Buy a spade", Step.Kind.GATE,
@@ -123,10 +159,17 @@ public final class F2pRoute {
                 part(Quest.RUNE_MYSTERIES, 5, "Aubury notes"),
                 quest(Quest.ROMEO__JULIET),
                 part(Quest.PIRATES_TREASURE, 3, "treasure map"),
-                gather(GATHER_REDBERRIES, "Pick 5 redberries",
-                        anyOf(itemOwned(ItemID.REDBERRIES, 5, "Redberries"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                // Varrock west bank: put the ledger items carried since Lumbridge away (quest items
+                // stay carried) and take the tutorial pickaxe for the clay. West to east from here:
+                // Thessalia, the south-west mine, the redberry bushes.
+                gather(BANK_FOR_CLAY, "Bank ledger items, take pickaxe",
+                        anyOf(allOf(itemCarried(ItemID.BRONZE_PICKAXE, "Bronze pickaxe"), noneCarried(VARROCK_DEPOSIT)),
+                                clayDone())),
                 gather(BUY_PINK_SKIRT, "Buy a pink skirt",
                         anyOf(itemOwned(ItemID.PINK_SKIRT, 1, "Pink skirt"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(GATHER_CLAY, "Mine 7 clay", clayDone()),
+                gather(GATHER_REDBERRIES, "Pick 5 redberries",
+                        anyOf(itemOwned(ItemID.REDBERRIES, 5, "Redberries"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // Trip 6, Falador park dig, then back via the Wizards' Tower to Lumbridge.
                 quest(Quest.PIRATES_TREASURE),
                 quest(Quest.RUNE_MYSTERIES),
@@ -179,11 +222,22 @@ public final class F2pRoute {
 
     /**
      * A part that ends when {@code until} holds instead of at a quest stage, for example once the
-     * helper gathered the items; it also counts as done once the quest is finished.
+     * helper gathered the items. {@code until} must stay met while the next part uses the items
+     * up; it also counts as done once the quest is finished.
      */
     private static Step partUntil(Quest quest, String idSuffix, String what, Requirement until) {
         return new Step(questId(quest) + "-" + idSuffix, quest.getName() + ": " + what, Step.Kind.QUEST_PART,
                 anyOf(until, questDone(quest)), List.of(), quest);
+    }
+
+    /** 6 for Doric's Quest, 1 soft clay for Prince Ali's key print; both quests come later. */
+    private static Requirement clayDone() {
+        return anyOf(itemOwned(ItemID.CLAY, 7, "Clay"), questStarted(Quest.PRINCE_ALI_RESCUE),
+                questStarted(Quest.DORICS_QUEST));
+    }
+
+    private static Requirement noneCarried(Set<Integer> itemIds) {
+        return allOf(itemIds.stream().sorted().map(id -> itemNotCarried(id, "item " + id)).toArray(Requirement[]::new));
     }
 
     /**

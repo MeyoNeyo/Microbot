@@ -131,6 +131,42 @@ public class GatherExecutorTest {
     }
 
     @Test
+    public void aPickedCleanSpotIsWaitedOnUntilTheRespawnPatienceRunsOut() {
+        long[] now = {1_000};
+        GatherExecutor patient = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
+                ItemID.ONION, 5, "onion", () -> now[0]);
+        Mockito.doReturn(false).when(query).interact(anyString());
+
+        assertEquals(StepExecutor.Result.WORKING, patient.execute(step));
+        now[0] += GatherExecutor.RESPAWN_PATIENCE_MS - 1;
+        assertEquals(StepExecutor.Result.WORKING, patient.execute(step));
+        assertEquals("Waiting for a Onion to grow back (89 s)", patient.status());
+        now[0] += 1;
+        assertEquals(StepExecutor.Result.FAILED, patient.execute(step));
+        assertEquals("No Onion near the spot for 90 s", patient.status());
+    }
+
+    @Test
+    public void aSourceThatGrowsBackResetsTheWait() {
+        long[] now = {1_000};
+        GatherExecutor patient = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"),
+                ItemID.ONION, 5, "onion", () -> now[0]);
+        picks = true;
+        Mockito.doReturn(false).when(query).interact(anyString());
+        patient.execute(step);
+        now[0] += GatherExecutor.RESPAWN_PATIENCE_MS - 1;
+        Mockito.doAnswer(i -> {
+            onions++;
+            return true;
+        }).when(query).interact(anyString());
+        assertEquals(StepExecutor.Result.WORKING, patient.execute(step));
+        Mockito.doReturn(false).when(query).interact(anyString());
+        now[0] += 10_000;
+
+        assertEquals(StepExecutor.Result.WORKING, patient.execute(step));
+    }
+
+    @Test
     public void fullInventoryFailsAtOnce() {
         inventory.when(Rs2Inventory::isFull).thenReturn(true);
 

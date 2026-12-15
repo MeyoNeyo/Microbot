@@ -167,3 +167,20 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   coordinates.** A wrong spot fails the gather step after 5 tries with "No Onion to use near the
   spot", which the next client run will show. Spinning the 3 extra wool, extra flour/pots, pie
   dish, clay, beers and beads are not coded yet.
+- **2026-12-15: item parts stay done once their hand-in began.** The verifier found that Cook's
+  and Sheep Shearer item parts fell back to "not done" while the hand-in or the spinning used
+  the items up, which made the runner restart the Quest Helper mid-dialogue. Wool now counts
+  wool and balls together, and a part also passes at its hand-in state: Cook's Assistant started
+  (it starts at the hand-in) and Sheep Shearer stage 2 (Fred took a ball). The reader now also
+  reads quest stages nested inside anyOf/allOf.
+- **2026-12-15: the rest of block A's ledger in Lumbridge and Varrock.** 3 extra pots bought
+  before the trip north, 3 extra flour milled right after Cook's own (bin count from varbit
+  `MILL_FLOUR`), 3 wool spun at the castle wheel on the way to the swamp, and in Varrock: bank
+  flour, balls, onions and garlic (quest items stay carried), take the tutorial pickaxe, mine
+  7 clay at the south-west mine. Inventory at the sheep is exactly 28; if that ever overflows,
+  the shearing step shows it. Ledger cutoffs are "Prince Ali started" (and Doric's for clay).
+- **2026-12-15: gather steps wait up to 90 s for a picked-clean spot to grow back** before
+  failing, instead of counting each empty tick as a failed try.
+- **2026-12-15: not coded yet:** beers (bought through bar dialogue, Port Sarim/Blue Moon),
+  beads (imp kills), pie dish (source unconfirmed), cooked meat, bucket of water. They belong to
+  block B quests and come with those.
