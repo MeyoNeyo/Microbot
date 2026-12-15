@@ -4,11 +4,12 @@
 // upstream) can break:
 //   1. upstream drift: upstream-owned files the fork modified must be listed in
 //      .claude/fork/upstream-patches.txt, so every upstream sync stays conflict-free
-//   2. no compiled binaries committed under src/
+//   2. no compiled binaries committed under src/; the fork scripts' node tests when a script changed
 //   3. compile main + test sources; changed files may not use APIs marked for removal
 //   4. checkstyle (only when main Java changed)
 //   5. unit tests related to the changed classes, plus the architecture guardrail tests
 // The full suite runs after an upstream sync instead: node scripts/fork/verify-full.mjs
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fail, git, gradle as gradleAt, lines, repoRoot, testLine } from "./lib.mjs";
@@ -56,6 +57,18 @@ console.log("ok   upstream drift");
 const binaries = lines(git("ls-files", "*/src/*.class", "*/src/*.jar"));
 if (binaries.length) fail("compiled binaries are tracked under src/", [...binaries, "git rm --cached them; build output never belongs in git."]);
 console.log("ok   no tracked binaries");
+
+// 2b. the fork scripts' own node tests, when a fork script changed
+if (changed.some((f) => f.startsWith("scripts/fork/") && f.endsWith(".mjs"))) {
+  const nodeTests = readdirSync("scripts/fork").filter((f) => f.endsWith(".test.mjs")).map((f) => `scripts/fork/${f}`);
+  if (nodeTests.length) {
+    const env = { ...process.env };
+    delete env.MICROBOT_USER_ASKED;
+    const r = spawnSync(process.execPath, ["--test", ...nodeTests], { encoding: "utf8", env });
+    if (r.status !== 0) fail("fork script tests (node --test)", [], `${r.stdout}${r.stderr}`);
+    console.log(`ok   fork script tests: ${/ℹ pass (\d+)/.exec(r.stdout)?.[1] ?? "?"} passed`);
+  }
+}
 
 // 3. compile
 const javaChanged = present.filter((f) => f.startsWith("runelite-client/src/") && f.endsWith(".java"));
