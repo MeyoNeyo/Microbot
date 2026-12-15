@@ -29,7 +29,8 @@ public class QuestHelperExecutor implements StepExecutor {
     private final LongSupplier clock;
     private int failedAttempts;
     private long pausedSince = -1;
-    private boolean started;
+    /** Written by the runner thread, read by shutdown on another thread. */
+    private volatile boolean started;
     private String status = "Not started";
 
     public QuestHelperExecutor(Quest quest) {
@@ -51,8 +52,13 @@ public class QuestHelperExecutor implements StepExecutor {
             return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
         }
         failedAttempts = 0;
-        started = true;
         String scriptStatus = control.scriptStatus();
+        if (started && !control.isOn()) {
+            // The helper stopped itself (stopQuesterWithReason) or the user turned it off.
+            status = "Quest Helper turned off: " + scriptStatus;
+            return Result.FAILED;
+        }
+        started = true;
         if (isPause(scriptStatus)) {
             long now = clock.getAsLong();
             if (pausedSince < 0) {
@@ -77,7 +83,9 @@ public class QuestHelperExecutor implements StepExecutor {
 
     @Override
     public void stop() {
-        if (started && control.selectedQuest().filter(quest.getName()::equals).isPresent()) {
+        // Nothing selected yet means the start is still queued on the client thread: stop anyway.
+        // Another quest selected means someone else is using the helper: leave it alone.
+        if (started && control.selectedQuest().map(quest.getName()::equals).orElse(true)) {
             control.stop();
         }
         started = false;

@@ -64,13 +64,6 @@ public class ShopBuyExecutor implements StepExecutor {
         return status;
     }
 
-    @Override
-    public void stop() {
-        if (Rs2Shop.isOpen()) {
-            Rs2Shop.closeShop();
-        }
-    }
-
     private Result working(String what) {
         failedAttempts = 0;
         status = what;

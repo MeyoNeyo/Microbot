@@ -13,7 +13,13 @@ interface QuestHelperControl {
      */
     boolean run(String questName);
 
-    /** Deselects the quest, which stops the helper's automation. */
+    /** Whether the helper's automation ("Enable QuestHelper") is on. */
+    boolean isOn();
+
+    /**
+     * Turns the automation off (which interrupts the iteration in flight), clears the walk it may
+     * be on, and deselects the quest, so the helper does not carry on into the next part.
+     */
     void stop();
 
     /** Text of the helper's active step, for the overlay; empty when there is none. */

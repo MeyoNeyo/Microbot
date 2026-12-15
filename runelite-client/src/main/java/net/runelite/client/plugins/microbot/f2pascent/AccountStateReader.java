@@ -26,7 +26,6 @@ public final class AccountStateReader {
     private AccountStateReader() {
     }
 
-    /** Empty when the client thread did not answer (logged out mid-read, interrupted, timed out). */
     /** Quests whose progress value is read: the ones the route runs in parts. */
     private static final Map<Quest, QuestHelperQuest> STAGED = stagedQuests();
 
@@ -41,6 +40,7 @@ public final class AccountStateReader {
         return Map.copyOf(staged);
     }
 
+    /** Empty when the client thread did not answer (logged out mid-read, interrupted, timed out). */
     public static Optional<AccountState> read(boolean tradeConfirmedManually) {
         Optional<AccountState.AccountStateBuilder> fromClient = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Client client = Microbot.getClient();

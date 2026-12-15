@@ -14,6 +14,7 @@ public class QuestHelperExecutorTest {
     /** The Quest Helper as far as the executor sees it. */
     private static final class FakeControl implements QuestHelperControl {
         boolean active = true;
+        boolean on;
         String selected;
         String scriptStatus = "";
         String stepText = "Talk to the Cook in Lumbridge Castle.";
@@ -26,15 +27,22 @@ public class QuestHelperExecutorTest {
 
         @Override
         public boolean run(String questName) {
-            if (active) {
+            if (active && !questName.equals(selected)) {
                 selected = questName;
+                on = true;
             }
             return active;
         }
 
         @Override
+        public boolean isOn() {
+            return on;
+        }
+
+        @Override
         public void stop() {
             stops++;
+            on = false;
             selected = null;
         }
 
@@ -134,5 +142,25 @@ public class QuestHelperExecutorTest {
             String text = (String) f.get(null);
             assertTrue(field + ": " + text, QuestHelperExecutor.isPause(text));
         }
+    }
+
+    @Test
+    public void helperThatTurnsItselfOffFailsTheStepWithItsReason() {
+        executor.execute(step);
+        control.on = false;
+        control.scriptStatus = "Quest helper stopped: no route to the Cook";
+
+        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
+        assertEquals("Quest Helper turned off: Quest helper stopped: no route to the Cook", executor.status());
+    }
+
+    @Test
+    public void stopWhileTheStartIsStillQueuedStillStopsTheHelper() {
+        executor.execute(step);
+        control.selected = null;
+
+        executor.stop();
+
+        assertEquals(1, control.stops);
     }
 }

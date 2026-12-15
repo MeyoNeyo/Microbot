@@ -57,7 +57,7 @@ public class F2pAscentRunner extends Script {
     private volatile Status status = NOT_STARTED;
     private ExecutorReport lastReport;
     /** The step whose executor ran last; its executor is stopped once another step is current. */
-    private String activeStepId;
+    private volatile String activeStepId;
 
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
