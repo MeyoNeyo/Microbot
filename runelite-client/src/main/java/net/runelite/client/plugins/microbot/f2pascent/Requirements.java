@@ -125,7 +125,7 @@ public final class Requirements {
         public Outcome check(AccountState state) {
             return state.isBankKnown()
                     ? new Outcome(Check.MET, "Bank opened")
-                    : new Outcome(Check.MISSING, "Bank never opened in this client");
+                    : new Outcome(Check.MISSING, "Bank not opened");
         }
     }
 

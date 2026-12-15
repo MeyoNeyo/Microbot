@@ -70,7 +70,7 @@ public class F2pRouteTest {
         Plan.Current current = Planner.plan(route, state).getCurrent().orElseThrow();
 
         assertEquals(F2pRoute.BANK_SNAPSHOT, current.getStep().getId());
-        assertEquals(new Outcome(Check.MISSING, "Bank never opened in this client"), current.getProgress());
+        assertEquals(new Outcome(Check.MISSING, "Bank not opened"), current.getProgress());
     }
 
     @Test
