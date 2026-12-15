@@ -19,6 +19,7 @@ public class F2pAscentRunnerTest {
     private static final class FixedExecutor implements StepExecutor {
         private final Result result;
         private int calls;
+        private int stops;
 
         FixedExecutor(Result result) {
             this.result = result;
@@ -33,6 +34,11 @@ public class F2pAscentRunnerTest {
         @Override
         public String status() {
             return "fixed " + result;
+        }
+
+        @Override
+        public void stop() {
+            stops++;
         }
     }
 
@@ -165,5 +171,40 @@ public class F2pAscentRunnerTest {
         List<String> lines = f2paLines(() -> runner.act(snapshot(false)));
 
         assertEquals("[F2PA] event=runner state=FAILED from=IDLE step=bank-snapshot detail=\"fixed FAILED\"", lines.get(1));
+    }
+
+    @Test
+    public void stepChangeStopsThePreviousStepsExecutorOnce() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(snapshot(false));
+        assertEquals(0, bank.stops);
+        // The bank is known now, so the plan moved on to the starter kit.
+        runner.act(snapshot(true));
+        runner.act(snapshot(true));
+
+        assertEquals(1, bank.stops);
+    }
+
+    @Test
+    public void failedStepStopsItsExecutor() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.FAILED);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(snapshot(false));
+
+        assertEquals(1, bank.stops);
+    }
+
+    @Test
+    public void shutdownStopsTheRunningExecutor() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(snapshot(false));
+        runner.shutdown();
+
+        assertEquals(1, bank.stops);
     }
 }

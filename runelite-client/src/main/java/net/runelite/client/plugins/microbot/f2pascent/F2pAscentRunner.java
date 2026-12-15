@@ -56,6 +56,8 @@ public class F2pAscentRunner extends Script {
     private volatile Map<String, StepExecutor> executors;
     private volatile Status status = NOT_STARTED;
     private ExecutorReport lastReport;
+    /** The step whose executor ran last; its executor is stopped once another step is current. */
+    private String activeStepId;
 
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
@@ -78,6 +80,7 @@ public class F2pAscentRunner extends Script {
         }
         executors = newExecutors.get();
         lastReport = null;
+        activeStepId = null;
         setStatus(WAITING_FOR_PLAN, null);
         mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
             try {
@@ -92,6 +95,7 @@ public class F2pAscentRunner extends Script {
     @Override
     public void shutdown() {
         super.shutdown();
+        stopActive();
         setStatus(NOT_STARTED, null);
     }
 
@@ -113,10 +117,14 @@ public class F2pAscentRunner extends Script {
         }
         Optional<Plan.Current> current = snapshot.get().getPlan().getCurrent();
         if (current.isEmpty()) {
+            stopActive();
             setStatus(new Status(State.IDLE, "route complete"), null);
             return;
         }
         Step step = current.get().getStep();
+        if (!step.getId().equals(activeStepId)) {
+            stopActive();
+        }
         StepExecutor executor = executors.get(step.getId());
         if (executor == null) {
             setStatus(new Status(State.WAITING_FOR_EXECUTOR, ""), step);
@@ -126,11 +134,32 @@ public class F2pAscentRunner extends Script {
             setStatus(new Status(State.WAITING, "not ready"), step);
             return;
         }
+        activeStepId = step.getId();
         StepExecutor.Result result = executor.execute(step);
         report(new ExecutorReport(step.getId(), result, executor.status()));
         State state = result == StepExecutor.Result.FAILED ? State.FAILED : State.WORKING;
+        if (result == StepExecutor.Result.FAILED) {
+            stopActive();
+        }
         setStatus(new Status(state, executor.status()), step);
-        Microbot.status = step.getTitle() + ": " + executor.status();
+        if (executor.ownsScriptStatus()) {
+            Microbot.status = step.getTitle() + ": " + executor.status();
+        }
+    }
+
+    /** Stops the executor of the step that ran last, once; a no-op when none ran. */
+    private void stopActive() {
+        String stepId = activeStepId;
+        activeStepId = null;
+        StepExecutor executor = stepId == null ? null : executors.get(stepId);
+        if (executor == null) {
+            return;
+        }
+        try {
+            executor.stop();
+        } catch (Exception ex) {
+            log.error(F2paLog.format("error", "where", "stop", "step", stepId, "reason", ex), ex);
+        }
     }
 
     private void report(ExecutorReport report) {

@@ -48,7 +48,7 @@ public class StatusLinesTest {
                 "Now: Open the bank once",
                 "Need: Bank not opened",
                 "Next: Gear up, bank the rest",
-                " Cook's Assistant",
+                " Rune Mysteries: Duke Horacio",
                 "Run: working: Bank opened",
                 "Trade: QP 0/10 · Lvl 0/100 · h ?"), text(lines));
     }

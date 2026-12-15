@@ -8,6 +8,8 @@ import lombok.Value;
 public class Step {
     public enum Kind {
         QUEST,
+        /** One part of a quest, done at a quest stage; the rest of the quest is a later step. */
+        QUEST_PART,
         TRAIN,
         GATE
     }

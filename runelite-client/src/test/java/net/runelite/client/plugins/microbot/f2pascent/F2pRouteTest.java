@@ -82,7 +82,7 @@ public class F2pRouteTest {
 
         Plan plan = Planner.plan(route, state);
 
-        assertEquals("quest-sheep-shearer", plan.getCurrent().orElseThrow().getStep().getId());
+        assertEquals("quest-rune-mysteries-1", plan.getCurrent().orElseThrow().getStep().getId());
         assertTrue(plan.getDone().stream().anyMatch(s -> s.getId().equals(F2pRoute.BANK_SNAPSHOT)));
     }
 
@@ -173,14 +173,14 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void gearWornAndOnlyCarryItemsLeftMovesOnToCooksAssistant() {
+    public void gearWornAndOnlyCarryItemsLeftMovesOnToTheFirstQuestPart() {
         AccountState state = freshFromTutorial()
                 .equipment(Map.of(EquipmentInventorySlot.WEAPON, ItemID.BRONZE_SWORD,
                         EquipmentInventorySlot.SHIELD, ItemID.WOODEN_SHIELD))
                 .inventory(Map.of(ItemID.POT_EMPTY, 1, ItemID.BUCKET_EMPTY, 1, ItemID.COINS, 25))
                 .build();
 
-        assertEquals("quest-cooks-assistant", currentId(state));
+        assertEquals("quest-rune-mysteries-1", currentId(state));
     }
 
     @Test
@@ -194,10 +194,46 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void onceCooksAssistantIsStartedTheStarterKitStaysPassed() {
+    public void onceABlockAQuestIsStartedTheStarterKitStaysPassed() {
+        // Inventory still holds the whole starter kit, but a started quest means the route is past it.
         Map<Quest, QuestState> quests = finished();
         quests.put(Quest.COOKS_ASSISTANT, QuestState.IN_PROGRESS);
 
-        assertEquals("quest-cooks-assistant", currentId(freshFromTutorial().quests(quests).build()));
+        assertEquals("quest-rune-mysteries-1", currentId(freshFromTutorial().quests(quests).build()));
+    }
+
+    @Test
+    public void questPartIsDoneAtItsStageAndWhenTheQuestIsFinished() {
+        Requirement part = Requirements.questStage(Quest.RUNE_MYSTERIES, 3, "Sedridor package");
+        Map<Quest, QuestState> started = finished();
+        started.put(Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS);
+
+        assertEquals(Check.UNKNOWN, part.check(AccountState.builder().quests(started).build()).getCheck());
+        assertEquals(new Outcome(Check.MISSING, "Rune Mysteries: Sedridor package (stage 2/3)"),
+                part.check(AccountState.builder().quests(started).questStages(Map.of(Quest.RUNE_MYSTERIES, 2)).build()));
+        assertEquals(Check.MET,
+                part.check(AccountState.builder().quests(started).questStages(Map.of(Quest.RUNE_MYSTERIES, 3)).build()).getCheck());
+        assertEquals(Check.MET, part.check(AccountState.builder().quests(finished(Quest.RUNE_MYSTERIES)).build()).getCheck());
+    }
+
+    @Test
+    public void questPartsAreSkippedOnceReachedSoTheRouteInterleavesQuests() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS);
+        quests.put(Quest.THE_RESTLESS_GHOST, QuestState.IN_PROGRESS);
+        AccountState state = freshFromTutorial().quests(quests)
+                .questStages(Map.of(Quest.RUNE_MYSTERIES, 1, Quest.THE_RESTLESS_GHOST, 1, Quest.X_MARKS_THE_SPOT, 0,
+                        Quest.PIRATES_TREASURE, 0))
+                .build();
+
+        assertEquals("quest-cooks-assistant", currentId(state));
+    }
+
+    @Test
+    public void spadeIsBoughtBeforeTheXMarksDigs() {
+        List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
+
+        assertTrue(ids.indexOf(F2pRoute.BUY_SPADE) < ids.indexOf("quest-x-marks-the-spot-6"));
+        assertTrue(ids.indexOf("quest-x-marks-the-spot-6") < ids.indexOf("quest-x-marks-the-spot"));
     }
 }

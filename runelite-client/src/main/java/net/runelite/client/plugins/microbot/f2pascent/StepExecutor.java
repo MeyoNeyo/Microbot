@@ -18,4 +18,19 @@ public interface StepExecutor {
 
     /** What the last call did, or why it failed. */
     String status();
+
+    /**
+     * Ends whatever the executor left running in game (a delegated helper, an open interface).
+     * Called when its step stops being current, when it failed, and when the runner shuts down.
+     */
+    default void stop() {
+    }
+
+    /**
+     * Whether the runner writes this executor's status to {@code Microbot.status}. An executor that
+     * delegates to a script which writes that status itself returns false, so the two do not fight.
+     */
+    default boolean ownsScriptStatus() {
+        return true;
+    }
 }

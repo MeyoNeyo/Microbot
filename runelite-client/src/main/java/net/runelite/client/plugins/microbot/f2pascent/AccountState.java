@@ -19,6 +19,12 @@ import net.runelite.api.Skill;
 public class AccountState {
     @Builder.Default
     Map<Quest, QuestState> quests = Map.of();
+    /**
+     * Quest progress value (the varp or varbit the Quest Helper keys its steps on) for the quests
+     * the route runs in parts; a quest missing here has not been read and checks as UNKNOWN.
+     */
+    @Builder.Default
+    Map<Quest, Integer> questStages = Map.of();
     int questPoints;
     /** Real (unboosted) levels. */
     @Builder.Default

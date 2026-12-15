@@ -29,15 +29,15 @@ public class F2paLogTest {
 
         String line = F2paLog.plan(Planner.plan(F2pRoute.build(), account));
 
-        assertEquals("[F2PA] event=plan done=1/28 prev=bank-snapshot now=starter-kit"
-                + " next=quest-cooks-assistant,quest-sheep-shearer,quest-x-marks-the-spot", line);
+        assertEquals("[F2PA] event=plan done=1/38 prev=bank-snapshot now=starter-kit"
+                + " next=quest-rune-mysteries-1,quest-the-restless-ghost-1,quest-cooks-assistant", line);
     }
 
     @Test
     public void planLineBeforeAnythingIsDoneHasNoPreviousStep() {
         String line = F2paLog.plan(Planner.plan(F2pRoute.build(), AccountState.builder().build()));
 
-        assertEquals("[F2PA] event=plan done=0/28 prev=- now=bank-snapshot"
-                + " next=starter-kit,quest-cooks-assistant,quest-sheep-shearer", line);
+        assertEquals("[F2PA] event=plan done=0/38 prev=- now=bank-snapshot"
+                + " next=starter-kit,quest-rune-mysteries-1,quest-the-restless-ghost-1", line);
     }
 }

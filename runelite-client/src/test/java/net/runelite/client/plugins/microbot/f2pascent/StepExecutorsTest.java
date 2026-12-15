@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -22,5 +23,32 @@ public class StepExecutorsTest {
     @Test
     public void theBankSnapshotStepHasAnExecutor() {
         assertTrue(StepExecutors.create().get(F2pRoute.BANK_SNAPSHOT) instanceof BankSnapshotExecutor);
+    }
+
+    @Test
+    public void everyQuestOfBlockAAndEachOfItsPartsRunsThroughTheQuestHelper() {
+        Map<String, StepExecutor> executors = StepExecutors.create();
+        for (Step step : F2pRoute.build()) {
+            boolean blockA = StepExecutors.questOf(step).filter(F2pRoute.BLOCK_A::contains).isPresent();
+            if (blockA) {
+                assertTrue(step.getId(), executors.get(step.getId()) instanceof QuestHelperExecutor);
+            }
+        }
+    }
+
+    @Test
+    public void theSpadeIsBoughtAtTheShop() {
+        assertTrue(StepExecutors.create().get(F2pRoute.BUY_SPADE) instanceof ShopBuyExecutor);
+    }
+
+    /** Training has no executor yet, so an unattended run stops there instead of skipping it. */
+    @Test
+    public void trainingStepsHaveNoExecutorYet() {
+        Map<String, StepExecutor> executors = StepExecutors.create();
+        for (Step step : F2pRoute.build()) {
+            if (step.getKind() == Step.Kind.TRAIN) {
+                assertFalse(step.getId(), executors.containsKey(step.getId()));
+            }
+        }
     }
 }

@@ -14,6 +14,7 @@ import net.runelite.api.Skill;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
@@ -26,6 +27,20 @@ public final class AccountStateReader {
     }
 
     /** Empty when the client thread did not answer (logged out mid-read, interrupted, timed out). */
+    /** Quests whose progress value is read: the ones the route runs in parts. */
+    private static final Map<Quest, QuestHelperQuest> STAGED = stagedQuests();
+
+    private static Map<Quest, QuestHelperQuest> stagedQuests() {
+        Map<Quest, QuestHelperQuest> staged = new EnumMap<>(Quest.class);
+        for (Step step : F2pRoute.build()) {
+            if (step.getDone() instanceof Requirements.QuestStage) {
+                Quest quest = ((Requirements.QuestStage) step.getDone()).getQuest();
+                QuestHelpers.of(quest).ifPresent(helper -> staged.put(quest, helper));
+            }
+        }
+        return Map.copyOf(staged);
+    }
+
     public static Optional<AccountState> read(boolean tradeConfirmedManually) {
         Optional<AccountState.AccountStateBuilder> fromClient = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Client client = Microbot.getClient();
@@ -34,8 +49,11 @@ public final class AccountStateReader {
                 levels.put(skill, client.getRealSkillLevel(skill));
             }
             int playtime = client.getVarcIntValue(VarClientID.ACCOUNT_SUMMARY_PLAYTIME);
+            Map<Quest, Integer> stages = new EnumMap<>(Quest.class);
+            STAGED.forEach((quest, helper) -> stages.put(quest, helper.getVar(client)));
             return AccountState.builder()
                     .levels(Map.copyOf(levels))
+                    .questStages(Map.copyOf(stages))
                     .totalLevel(client.getTotalLevel())
                     .questPoints(client.getVarpValue(VarPlayerID.QP))
                     .playtimeRaw(playtime > 0 ? OptionalInt.of(playtime) : OptionalInt.empty());

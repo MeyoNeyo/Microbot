@@ -23,6 +23,11 @@ public final class Requirements {
         return new QuestStarted(quest);
     }
 
+    /** MET once the quest's progress value reached {@code stage}, or the quest is finished. */
+    public static Requirement questStage(Quest quest, int stage, String what) {
+        return new QuestStage(quest, stage, what);
+    }
+
     public static Requirement loadoutReady(Loadout loadout) {
         return new LoadoutReady(loadout);
     }
@@ -37,6 +42,11 @@ public final class Requirements {
 
     public static Requirement itemOwned(int itemId, int quantity, String name) {
         return new ItemOwned(itemId, quantity, name);
+    }
+
+    /** In the inventory itself, for items a step uses on the spot (a spade to dig). */
+    public static Requirement itemCarried(int itemId, String name) {
+        return new ItemCarried(itemId, name);
     }
 
     public static Requirement tradeUnlocked() {
@@ -80,6 +90,30 @@ public final class Requirements {
                 return new Outcome(Check.UNKNOWN, quest.getName() + " (quest state not loaded)");
             }
             return new Outcome(Check.of(questState != QuestState.NOT_STARTED), quest.getName() + " started");
+        }
+    }
+
+    /**
+     * {@code stage} is the Quest Helper's step key for the quest (its varp or varbit value), and
+     * {@code what} names the part of the quest that reaching it means is done.
+     */
+    @Value
+    public static class QuestStage implements Requirement {
+        Quest quest;
+        int stage;
+        String what;
+
+        @Override
+        public Outcome check(AccountState state) {
+            String detail = quest.getName() + ": " + what;
+            if (state.getQuests().get(quest) == QuestState.FINISHED) {
+                return new Outcome(Check.MET, detail);
+            }
+            Integer current = state.getQuestStages().get(quest);
+            if (current == null) {
+                return new Outcome(Check.UNKNOWN, detail + " (stage not loaded)");
+            }
+            return new Outcome(Check.of(current >= stage), detail + " (stage " + current + "/" + stage + ")");
         }
     }
 
@@ -156,6 +190,17 @@ public final class Requirements {
                 return new Outcome(Check.UNKNOWN, detail + " (bank not loaded yet)");
             }
             return new Outcome(Check.MISSING, detail);
+        }
+    }
+
+    @Value
+    public static class ItemCarried implements Requirement {
+        int itemId;
+        String name;
+
+        @Override
+        public Outcome check(AccountState state) {
+            return new Outcome(Check.of(state.getInventory().getOrDefault(itemId, 0) > 0), name + " carried");
         }
     }
 
