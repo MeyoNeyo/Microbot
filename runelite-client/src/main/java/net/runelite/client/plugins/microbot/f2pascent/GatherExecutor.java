@@ -41,7 +41,19 @@ public class GatherExecutor implements StepExecutor {
     }
 
     /** A random F2P world the account may use (no PvP, high-risk, skill-total or members worlds). */
-    static final WorldHopper F2P_HOPPER = () -> Microbot.hopToWorld(LoginManager.getRandomWorld(false));
+    static final WorldHopper F2P_HOPPER = () -> otherF2pWorld().map(Microbot::hopToWorld).orElse(false);
+
+    /** A few draws so a pick of the current world (a hop that would do nothing) is drawn again. */
+    private static java.util.Optional<Integer> otherF2pWorld() {
+        int current = Microbot.getClient().getWorld();
+        for (int draw = 0; draw < 5; draw++) {
+            int world = LoginManager.getRandomWorld(false);
+            if (world != current) {
+                return java.util.Optional.of(world);
+            }
+        }
+        return java.util.Optional.empty();
+    }
 
     /** Where an item comes from. Actions are tried in order; the first the source offers is used. */
     @Value
