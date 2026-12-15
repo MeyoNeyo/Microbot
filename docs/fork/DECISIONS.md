@@ -121,3 +121,15 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   toggling, stamina drinking and blocking events went on while the overlay said "failed" or
   "no executor yet". `act(snapshot, ready)` now resolves the executor first; tests count the
   readiness calls. A failed bank step also closes the bank.
+- **2026-12-15: launch Jagex Account counts as login credentials.** The first real run warned
+  `no-credentials` and then logged in anyway: LoginManager selects the Jagex Account character
+  the client was started with when the profile has no password. `loginProblems` now takes that
+  into account (`JagexCredentials.fromLaunch()`), so the warning means what it says.
+- **2026-12-15: starter-kit step before Cook's Assistant (trip 1 of f2p-ascent-steps.md).**
+  Wear the tutorial bronze sword and wooden shield, keep pot, bucket and coins (Cook's Assistant
+  and the general store), bank the rest. **Nothing is dropped**: every other starter item is a
+  tool (axe, pickaxe, net, tinderbox), food, runes or ammo that a later step uses, so for an
+  ironman-like account none is "really unneeded". A filled slot is left alone, so a later
+  upgrade still counts as worn. The step stays passed once Cook's Assistant is started, so later
+  quest items in the inventory do not send the route back. One `Loadout` value feeds both the
+  done check and the executor, so they cannot disagree on what "ready" means.

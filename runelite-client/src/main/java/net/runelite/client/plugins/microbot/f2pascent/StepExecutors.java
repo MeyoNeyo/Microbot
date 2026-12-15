@@ -9,6 +9,8 @@ public final class StepExecutors {
 
     /** New executors each time, so a restarted runner starts with clean attempt counts. */
     public static Map<String, StepExecutor> create() {
-        return Map.of(F2pRoute.BANK_SNAPSHOT, new BankSnapshotExecutor());
+        return Map.of(
+                F2pRoute.BANK_SNAPSHOT, new BankSnapshotExecutor(),
+                F2pRoute.STARTER_KIT, new LoadoutExecutor(F2pRoute.STARTER_LOADOUT));
     }
 }

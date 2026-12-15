@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import lombok.Builder;
 import lombok.Value;
+import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
@@ -26,6 +27,9 @@ public class AccountState {
     /** Item id to quantity. */
     @Builder.Default
     Map<Integer, Integer> inventory = Map.of();
+    /** Worn item id per filled slot; an empty slot is absent. */
+    @Builder.Default
+    Map<EquipmentInventorySlot, Integer> equipment = Map.of();
     /** Item id to quantity, from the bank mirror cache; meaningful only when {@link #bankKnown}. */
     @Builder.Default
     Map<Integer, Integer> bank = Map.of();

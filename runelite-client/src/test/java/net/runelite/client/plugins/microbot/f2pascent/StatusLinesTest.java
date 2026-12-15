@@ -47,8 +47,8 @@ public class StatusLinesTest {
                 "Prev: -",
                 "Now: Open the bank once",
                 "Need: Bank not opened",
-                "Next: Cook's Assistant",
-                " Sheep Shearer",
+                "Next: Gear up, bank the rest",
+                " Cook's Assistant",
                 "Run: working: Bank opened",
                 "Trade: QP 0/10 · Lvl 0/100 · h ?"), text(lines));
     }

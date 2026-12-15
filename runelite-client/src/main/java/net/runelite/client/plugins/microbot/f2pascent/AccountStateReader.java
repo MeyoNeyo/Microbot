@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
 import net.runelite.api.Client;
+import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
@@ -14,6 +15,7 @@ import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
+import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -45,6 +47,7 @@ public final class AccountStateReader {
         return Optional.of(fromClient.get()
                 .quests(questStates())
                 .inventory(quantities(Rs2Inventory.items()))
+                .equipment(equipment())
                 .bank(bankKnown ? quantities(Rs2Bank.bankItems().stream()) : Map.of())
                 .bankKnown(bankKnown)
                 .tradeConfirmedManually(tradeConfirmedManually)
@@ -61,6 +64,18 @@ public final class AccountStateReader {
             }
         }
         return Map.copyOf(states);
+    }
+
+    /** From the equipment cache, filled by item container events. */
+    private static Map<EquipmentInventorySlot, Integer> equipment() {
+        Map<EquipmentInventorySlot, Integer> worn = new EnumMap<>(EquipmentInventorySlot.class);
+        for (EquipmentInventorySlot slot : EquipmentInventorySlot.values()) {
+            Rs2ItemModel item = Rs2Equipment.get(slot);
+            if (item != null) {
+                worn.put(slot, item.getId());
+            }
+        }
+        return Map.copyOf(worn);
     }
 
     private static Map<Integer, Integer> quantities(Stream<Rs2ItemModel> items) {

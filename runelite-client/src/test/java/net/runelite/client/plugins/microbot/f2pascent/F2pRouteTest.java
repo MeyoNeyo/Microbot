@@ -9,9 +9,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
+import net.runelite.api.gameval.ItemID;
 import org.junit.Test;
 
 public class F2pRouteTest {
@@ -85,10 +87,11 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void freshAccountWithKnownBankStartsWithCooksAssistant() {
+    public void freshAccountWithKnownBankFirstPutsOnGear() {
+        // Even with nothing to bank, an empty weapon and shield slot keep the starter-kit step open.
         AccountState fresh = AccountState.builder().quests(finished()).levels(allSkills(1)).bankKnown(true).build();
 
-        assertEquals("quest-cooks-assistant", currentId(fresh));
+        assertEquals(F2pRoute.STARTER_KIT, currentId(fresh));
     }
 
     @Test
@@ -151,5 +154,50 @@ public class F2pRouteTest {
         assertEquals("ds1-readiness", current.getStep().getId());
         assertEquals(Check.MISSING, current.getProgress().getCheck());
         assertTrue(current.getProgress().getDetail(), current.getProgress().getDetail().contains("Anti-dragon shield"));
+    }
+
+    private static AccountState.AccountStateBuilder freshFromTutorial() {
+        return AccountState.builder().quests(finished()).levels(allSkills(1)).bankKnown(true)
+                .inventory(Map.of(ItemID.BRONZE_SWORD, 1, ItemID.WOODEN_SHIELD, 1, ItemID.POT_EMPTY, 1,
+                        ItemID.BUCKET_EMPTY, 1, ItemID.BRONZE_AXE, 1, ItemID.TINDERBOX, 1));
+    }
+
+    @Test
+    public void freshAccountGearsUpAndBanksBeforeTheFirstQuest() {
+        Plan.Current current = Planner.plan(route, freshFromTutorial().build()).getCurrent().orElseThrow();
+
+        assertEquals(F2pRoute.STARTER_KIT, current.getStep().getId());
+        assertEquals(Check.MISSING, current.getProgress().getCheck());
+        assertTrue(current.getProgress().getDetail(),
+                current.getProgress().getDetail().contains("wear bronze sword, wear wooden shield, bank 4 items"));
+    }
+
+    @Test
+    public void gearWornAndOnlyCarryItemsLeftMovesOnToCooksAssistant() {
+        AccountState state = freshFromTutorial()
+                .equipment(Map.of(EquipmentInventorySlot.WEAPON, ItemID.BRONZE_SWORD,
+                        EquipmentInventorySlot.SHIELD, ItemID.WOODEN_SHIELD))
+                .inventory(Map.of(ItemID.POT_EMPTY, 1, ItemID.BUCKET_EMPTY, 1, ItemID.COINS, 25))
+                .build();
+
+        assertEquals("quest-cooks-assistant", currentId(state));
+    }
+
+    @Test
+    public void wornButStillCarryingStarterItemsIsNotDone() {
+        AccountState state = freshFromTutorial()
+                .equipment(Map.of(EquipmentInventorySlot.WEAPON, ItemID.BRONZE_SWORD,
+                        EquipmentInventorySlot.SHIELD, ItemID.WOODEN_SHIELD))
+                .build();
+
+        assertEquals(F2pRoute.STARTER_KIT, currentId(state));
+    }
+
+    @Test
+    public void onceCooksAssistantIsStartedTheStarterKitStaysPassed() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.COOKS_ASSISTANT, QuestState.IN_PROGRESS);
+
+        assertEquals("quest-cooks-assistant", currentId(freshFromTutorial().quests(quests).build()));
     }
 }

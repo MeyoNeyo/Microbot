@@ -18,6 +18,15 @@ public final class Requirements {
         return new QuestDone(quest);
     }
 
+    /** MET once the quest is in progress or finished. */
+    public static Requirement questStarted(Quest quest) {
+        return new QuestStarted(quest);
+    }
+
+    public static Requirement loadoutReady(Loadout loadout) {
+        return new LoadoutReady(loadout);
+    }
+
     public static Requirement skillAtLeast(Skill skill, int level) {
         return new SkillAtLeast(skill, level);
     }
@@ -57,6 +66,46 @@ public final class Requirements {
                 return new Outcome(Check.UNKNOWN, quest.getName() + " (quest state not loaded)");
             }
             return new Outcome(Check.of(questState == QuestState.FINISHED), quest.getName());
+        }
+    }
+
+    @Value
+    public static class QuestStarted implements Requirement {
+        Quest quest;
+
+        @Override
+        public Outcome check(AccountState state) {
+            QuestState questState = state.getQuests().get(quest);
+            if (questState == null) {
+                return new Outcome(Check.UNKNOWN, quest.getName() + " (quest state not loaded)");
+            }
+            return new Outcome(Check.of(questState != QuestState.NOT_STARTED), quest.getName() + " started");
+        }
+    }
+
+    /** Every listed slot is filled and the inventory holds only the loadout's carry items. */
+    @Value
+    public static class LoadoutReady implements Requirement {
+        Loadout loadout;
+
+        @Override
+        public Outcome check(AccountState state) {
+            List<String> missing = new ArrayList<>();
+            for (Loadout.Wear wear : loadout.getWear()) {
+                if (!state.getEquipment().containsKey(wear.getSlot())) {
+                    missing.add("wear " + wear.getName());
+                }
+            }
+            long toBank = state.getInventory().keySet().stream()
+                    .filter(id -> !loadout.getCarry().contains(id))
+                    .count();
+            if (toBank > 0) {
+                missing.add("bank " + toBank + " item" + (toBank == 1 ? "" : "s"));
+            }
+            if (missing.isEmpty()) {
+                return new Outcome(Check.MET, "Wearing gear, carrying " + loadout.getCarryName());
+            }
+            return new Outcome(Check.MISSING, String.join(", ", missing));
         }
     }
 
