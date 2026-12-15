@@ -195,3 +195,12 @@ Reversible decisions made without asking, newest first. Date, choice, why.
   world from `LoginManager.getRandomWorld(false)` (no PvP, high-risk, skill-total, members or
   other special worlds) through `Microbot.hopToWorld`, at most 3 times per step; after that it
   waits out the 90 s respawn patience and fails with the reason.
+
+## 2026-12-15: a shop executor closes a shop that does not sell its item
+
+Client run 4 failed at `buy-pots` in seconds: Wydin's food store was open (the player had logged
+in stuck in Wydin's back room, and the walk was stopped by hand), and `ShopBuyExecutor` took any
+open shop as its own, so `Rs2Shop.buyItem(pot)` failed three times. Now an open shop that does not
+list the item is closed and the walk goes on; a listed item with stock 0 fails with "out of".
+The wrong-shop count is kept apart from the other failures, because the walk and open ticks reset
+those, so a shop that never lists the item still ends the step after three closes.

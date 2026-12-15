@@ -7,11 +7,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.junit.Assert.assertEquals;
 
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.shop.Rs2Shop;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
@@ -34,10 +36,22 @@ public class ShopBuyExecutorTest {
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Global> global;
 
+    private static Rs2ItemModel shopItem(int id, int quantity) {
+        Rs2ItemModel item = Mockito.mock(Rs2ItemModel.class);
+        Mockito.when(item.getId()).thenReturn(id);
+        Mockito.when(item.getQuantity()).thenReturn(quantity);
+        return item;
+    }
+
     @Before
     public void setUp() {
+        Rs2Shop.shopItems = List.of(shopItem(ItemID.SPADE, 5));
         shop = Mockito.mockStatic(Rs2Shop.class);
         shop.when(Rs2Shop::isOpen).thenAnswer(i -> shopOpen);
+        shop.when(Rs2Shop::closeShop).thenAnswer(i -> {
+            shopOpen = false;
+            return null;
+        });
         shop.when(() -> Rs2Shop.openShop(anyString())).thenAnswer(i -> {
             shopOpen = true;
             return true;
@@ -58,6 +72,7 @@ public class ShopBuyExecutorTest {
 
     @After
     public void tearDown() {
+        Rs2Shop.shopItems = new java.util.ArrayList<>();
         global.close();
         inventory.close();
         walker.close();
@@ -93,6 +108,44 @@ public class ShopBuyExecutorTest {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
         assertEquals("Could not buy a spade (out of stock or coins?) (3/3)", executor.status());
+    }
+
+    @Test
+    public void closesAnOpenShopThatDoesNotSellTheItemInsteadOfBuyingThere() {
+        shopOpen = true;
+        Rs2Shop.shopItems = List.of(shopItem(ItemID.POT_EMPTY, 5));
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("Closed a shop that does not sell a spade", executor.status());
+        shop.verify(() -> Rs2Shop.buyItem(anyInt(), anyString()), never());
+        shop.verify(Rs2Shop::closeShop);
+    }
+
+    @Test
+    public void keepsClosingTheWrongShopOnlyUpToTheFailureLimit() {
+        Rs2Shop.shopItems = List.of(shopItem(ItemID.POT_EMPTY, 5));
+
+        for (int i = 1; i < ShopBuyExecutor.MAX_FAILED_ATTEMPTS * 3; i++) {
+            if (executor.execute(step) == StepExecutor.Result.FAILED) {
+                assertEquals("Closed a shop that does not sell a spade (3/3)", executor.status());
+                return;
+            }
+        }
+        throw new AssertionError("opening and closing a shop without the item never failed");
+    }
+
+    @Test
+    public void soldOutItemFailsWithAnOutOfStockReason() {
+        shopOpen = true;
+        Rs2Shop.shopItems = List.of(shopItem(ItemID.SPADE, 0));
+
+        executor.execute(step);
+        executor.execute(step);
+
+        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
+        assertEquals("The shop is out of spade (3/3)", executor.status());
+        shop.verify(() -> Rs2Shop.buyItem(anyInt(), anyString()), never());
     }
 
     @Test
