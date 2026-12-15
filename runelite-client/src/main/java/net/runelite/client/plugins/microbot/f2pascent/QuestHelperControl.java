@@ -8,10 +8,12 @@ interface QuestHelperControl {
     Optional<String> selectedQuest();
 
     /**
-     * Selects the quest and turns the helper's automation on. False when the helper plugin is not
-     * active or has no helper by that name.
+     * Queues, on the client thread behind any {@link #stop()} before it, one task that selects the
+     * quest and then turns the helper's automation on, so the helper never runs with "on" while the
+     * previous quest is still selected. False when the helper plugin is not active or has no
+     * helper by that name.
      */
-    boolean run(String questName);
+    boolean start(String questName);
 
     /** Whether the helper's automation ("Enable QuestHelper") is on. */
     boolean isOn();

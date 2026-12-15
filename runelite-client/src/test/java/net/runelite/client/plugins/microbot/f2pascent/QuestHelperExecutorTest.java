@@ -11,13 +11,15 @@ import net.runelite.client.plugins.microbot.questhelper.QuestScript;
 import org.junit.Test;
 
 public class QuestHelperExecutorTest {
-    /** The Quest Helper as far as the executor sees it. */
+    /** The Quest Helper as far as the executor sees it; a start shows up at once unless held. */
     private static final class FakeControl implements QuestHelperControl {
         boolean active = true;
+        boolean holdStart;
         boolean on;
         String selected;
         String scriptStatus = "";
         String stepText = "Talk to the Cook in Lumbridge Castle.";
+        int starts;
         int stops;
 
         @Override
@@ -26,12 +28,16 @@ public class QuestHelperExecutorTest {
         }
 
         @Override
-        public boolean run(String questName) {
-            if (active && !questName.equals(selected)) {
+        public boolean start(String questName) {
+            if (!active) {
+                return false;
+            }
+            starts++;
+            if (!holdStart) {
                 selected = questName;
                 on = true;
             }
-            return active;
+            return true;
         }
 
         @Override
@@ -64,11 +70,14 @@ public class QuestHelperExecutorTest {
     private final QuestHelperExecutor executor = new QuestHelperExecutor(Quest.COOKS_ASSISTANT, control, () -> now);
 
     @Test
-    public void selectsTheQuestAndShowsTheHelpersStep() {
+    public void startsTheQuestOnceThenShowsTheHelpersStep() {
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        assertEquals("Quest Helper: starting Cook's Assistant", executor.status());
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
-        assertEquals("Cook's Assistant", control.selected);
         assertEquals("Quest Helper: Talk to the Cook in Lumbridge Castle.", executor.status());
+        assertEquals("later ticks must not write the on switch again", 1, control.starts);
     }
 
     @Test
@@ -82,7 +91,55 @@ public class QuestHelperExecutorTest {
     }
 
     @Test
+    public void waitsWhileTheQueuedStartStillShowsThePreviousQuest() {
+        control.holdStart = true;
+        control.selected = "Rune Mysteries";
+        executor.execute(step);
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        assertEquals("Quest Helper: starting Cook's Assistant", executor.status());
+    }
+
+    @Test
+    public void startThatNeverShowsUpFails() {
+        control.holdStart = true;
+        control.selected = "Rune Mysteries";
+        executor.execute(step);
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < QuestHelperExecutor.MAX_START_WAITS; tick++) {
+            result = executor.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+        assertEquals("Quest Helper did not select Cook's Assistant (has Rune Mysteries)", executor.status());
+    }
+
+    @Test
+    public void oneReadBetweenSelectAndOnIsNotAFailure() {
+        executor.execute(step);
+        control.on = false;
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        control.on = true;
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+    }
+
+    @Test
+    public void helperThatTurnsItselfOffFailsTheStepWithItsReason() {
+        executor.execute(step);
+        control.on = false;
+        control.scriptStatus = "Quest helper stopped: no route to the Cook";
+
+        executor.execute(step);
+
+        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
+        assertEquals("Quest Helper turned off: Quest helper stopped: no route to the Cook", executor.status());
+    }
+
+    @Test
     public void shortPauseKeepsWorkingAndLongPauseFailsWithTheHelpersReason() {
+        executor.execute(step);
         control.scriptStatus = "Quest helper: paused, this step is not automated.";
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
@@ -95,6 +152,7 @@ public class QuestHelperExecutorTest {
 
     @Test
     public void progressBetweenPausesStartsThePauseClockAgain() {
+        executor.execute(step);
         control.scriptStatus = "Quest helper: waiting for the NPC for this step to appear.";
         executor.execute(step);
         now += QuestHelperExecutor.PAUSE_LIMIT_MS - 1;
@@ -107,24 +165,32 @@ public class QuestHelperExecutorTest {
     }
 
     @Test
-    public void stopDeselectsOnlyItsOwnQuest() {
+    public void stopAfterStartingStopsTheHelperEvenWhileTheStartIsQueued() {
+        control.holdStart = true;
         executor.execute(step);
-        control.selected = "Sheep Shearer";
-        executor.stop();
-        assertEquals(0, control.stops);
 
-        executor.execute(step);
         executor.stop();
+
         assertEquals(1, control.stops);
     }
 
     @Test
-    public void stopBeforeRunningLeavesTheHelperAlone() {
+    public void stopBeforeStartingLeavesTheHelperAlone() {
         control.selected = "Cook's Assistant";
 
         executor.stop();
 
         assertEquals(0, control.stops);
+    }
+
+    @Test
+    public void afterAStopTheNextRunStartsTheQuestAgain() {
+        executor.execute(step);
+        executor.stop();
+
+        executor.execute(step);
+
+        assertEquals(2, control.starts);
     }
 
     @Test
@@ -142,25 +208,5 @@ public class QuestHelperExecutorTest {
             String text = (String) f.get(null);
             assertTrue(field + ": " + text, QuestHelperExecutor.isPause(text));
         }
-    }
-
-    @Test
-    public void helperThatTurnsItselfOffFailsTheStepWithItsReason() {
-        executor.execute(step);
-        control.on = false;
-        control.scriptStatus = "Quest helper stopped: no route to the Cook";
-
-        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
-        assertEquals("Quest Helper turned off: Quest helper stopped: no route to the Cook", executor.status());
-    }
-
-    @Test
-    public void stopWhileTheStartIsStillQueuedStillStopsTheHelper() {
-        executor.execute(step);
-        control.selected = null;
-
-        executor.stop();
-
-        assertEquals(1, control.stops);
     }
 }

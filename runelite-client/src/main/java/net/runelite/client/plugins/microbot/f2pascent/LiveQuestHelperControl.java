@@ -1,12 +1,14 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperConfig;
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
+import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
@@ -20,31 +22,34 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     static final String TURN_ON = "TurnOn";
     static final String OBTAIN_MISSING_ITEMS = "obtainMissingItems";
 
+    /** Bumped by every stop(); a start still queued from before it then does nothing. */
+    private final AtomicLong generation = new AtomicLong();
+
     @Override
     public Optional<String> selectedQuest() {
         return plugin().map(QuestHelperPlugin::getSelectedQuest).map(helper -> helper.getQuest().getName());
     }
 
     @Override
-    public boolean run(String questName) {
+    public boolean start(String questName) {
         Optional<QuestHelperPlugin> plugin = plugin();
         PluginManager pluginManager = Microbot.getPluginManager();
-        if (plugin.isEmpty() || pluginManager == null || !pluginManager.isActive(plugin.get())) {
+        if (plugin.isEmpty() || pluginManager == null || !pluginManager.isActive(plugin.get())
+                || QuestHelperQuest.getByName(questName) == null) {
             return false;
-        }
-        if (selectedQuest().filter(questName::equals).isPresent()) {
-            // Already running: leave "Enable QuestHelper" alone, so a helper that turned itself
-            // off (stopQuesterWithReason) or a user who turned it off stays off.
-            return true;
         }
         // The config proxy reads the plain (not RS-profile) value, so that is the one to write.
         ConfigManager config = Microbot.getConfigManager();
         config.setConfiguration(QuestHelperConfig.QUEST_HELPER_GROUP, OBTAIN_MISSING_ITEMS,
                 QuestHelperConfig.ObtainMissingItemsOption.NO.name());
-        if (!plugin.get().startQuestHelper(questName)) {
-            return false;
-        }
-        config.setConfiguration(QuestHelperConfig.QUEST_HELPER_GROUP, TURN_ON, "true");
+        // One client-thread task, queued behind stop()'s shutDownQuest: on the client thread
+        // startQuestHelper selects at once, so "on" is written only after the new quest is selected.
+        long startedIn = generation.get();
+        Microbot.getClientThread().invokeLater(() -> {
+            if (generation.get() == startedIn && plugin.get().startQuestHelper(questName)) {
+                config.setConfiguration(QuestHelperConfig.QUEST_HELPER_GROUP, TURN_ON, "true");
+            }
+        });
         return true;
     }
 
@@ -55,16 +60,21 @@ final class LiveQuestHelperControl implements QuestHelperControl {
 
     @Override
     public void stop() {
+        generation.incrementAndGet();
         Optional<QuestHelperPlugin> plugin = plugin();
         if (plugin.isEmpty()) {
             return;
         }
         // TurnOn going false makes QuestHelperPlugin interrupt the iteration in flight, which ends
         // a blocking walk; clearing the route covers a walk that is between iterations.
-        Microbot.getConfigManager().setConfiguration(QuestHelperConfig.QUEST_HELPER_GROUP, TURN_ON, "false");
+        ConfigManager config = Microbot.getConfigManager();
+        config.setConfiguration(QuestHelperConfig.QUEST_HELPER_GROUP, TURN_ON, "false");
         Rs2Walker.clearWalkingRoute("f2pascent: quest part done");
-        // shutDownQuest touches the client; invoke queues it without blocking the caller.
-        Microbot.getClientThread().invoke(() -> plugin.get().getQuestManager().shutDownQuest(true));
+        // Queued behind any start() still waiting, so that start cannot leave the helper on.
+        Microbot.getClientThread().invokeLater(() -> {
+            plugin.get().getQuestManager().shutDownQuest(true);
+            config.setConfiguration(QuestHelperConfig.QUEST_HELPER_GROUP, TURN_ON, "false");
+        });
     }
 
     @Override

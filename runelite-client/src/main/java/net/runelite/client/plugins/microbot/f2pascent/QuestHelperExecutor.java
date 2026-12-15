@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.LongSupplier;
 import net.runelite.api.Quest;
 
@@ -17,6 +18,8 @@ import net.runelite.api.Quest;
 public class QuestHelperExecutor implements StepExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     static final long PAUSE_LIMIT_MS = 120_000;
+    /** Ticks (600 ms) to wait for the queued start to show; the client thread takes about a frame. */
+    static final int MAX_START_WAITS = 10;
     private static final int STEP_TEXT_LENGTH = 60;
     /** Starts of the statuses QuestScript writes while it waits for the player; pinned by a test. */
     static final List<String> PAUSE_PREFIXES = List.of(
@@ -29,6 +32,9 @@ public class QuestHelperExecutor implements StepExecutor {
     private final LongSupplier clock;
     private int failedAttempts;
     private long pausedSince = -1;
+    /** Ticks the selection has not shown the quest since it was started. */
+    private int startWaits;
+    private int offTicks;
     /** Written by the runner thread, read by shutdown on another thread. */
     private volatile boolean started;
     private String status = "Not started";
@@ -45,20 +51,41 @@ public class QuestHelperExecutor implements StepExecutor {
 
     @Override
     public Result execute(Step step) {
-        if (!control.run(quest.getName())) {
-            failedAttempts++;
-            status = "Quest Helper is not active or has no helper for " + quest.getName()
-                    + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-            return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+        if (!started) {
+            if (!control.start(quest.getName())) {
+                failedAttempts++;
+                status = "Quest Helper is not active or has no helper for " + quest.getName()
+                        + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
+                return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+            }
+            failedAttempts = 0;
+            started = true;
+            status = "Quest Helper: starting " + quest.getName();
+            return Result.WORKING;
         }
-        failedAttempts = 0;
+        Optional<String> selected = control.selectedQuest();
+        if (selected.isEmpty() || !selected.get().equals(quest.getName())) {
+            // The start is queued on the client thread; the previous quest may still show here.
+            if (++startWaits >= MAX_START_WAITS) {
+                status = "Quest Helper did not select " + quest.getName() + selected.map(q -> " (has " + q + ")").orElse("");
+                return Result.FAILED;
+            }
+            status = "Quest Helper: starting " + quest.getName();
+            return Result.WORKING;
+        }
+        startWaits = 0;
         String scriptStatus = control.scriptStatus();
-        if (started && !control.isOn()) {
-            // The helper stopped itself (stopQuesterWithReason) or the user turned it off.
-            status = "Quest Helper turned off: " + scriptStatus;
-            return Result.FAILED;
+        if (!control.isOn()) {
+            // Selection and "on" are written in one client-thread task, so one read may fall
+            // between them; off on two ticks in a row means the helper stopped itself
+            // (stopQuesterWithReason) or the user turned it off.
+            if (++offTicks >= 2) {
+                status = "Quest Helper turned off: " + scriptStatus;
+                return Result.FAILED;
+            }
+            return Result.WORKING;
         }
-        started = true;
+        offTicks = 0;
         if (isPause(scriptStatus)) {
             long now = clock.getAsLong();
             if (pausedSince < 0) {
@@ -83,12 +110,14 @@ public class QuestHelperExecutor implements StepExecutor {
 
     @Override
     public void stop() {
-        // Nothing selected yet means the start is still queued on the client thread: stop anyway.
-        // Another quest selected means someone else is using the helper: leave it alone.
-        if (started && control.selectedQuest().map(quest.getName()::equals).orElse(true)) {
+        // While it runs, F2P Ascent owns the helper; its start may still be queued, so stop even
+        // when the selection does not show this quest yet.
+        if (started) {
             control.stop();
         }
         started = false;
+        startWaits = 0;
+        offTicks = 0;
         pausedSince = -1;
     }
 
