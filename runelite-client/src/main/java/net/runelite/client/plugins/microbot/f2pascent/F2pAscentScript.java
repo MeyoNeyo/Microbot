@@ -36,6 +36,7 @@ public class F2pAscentScript {
     /** The last logged plan line; a plan is logged only when this line changes. */
     private String lastPlanLine;
     private volatile Boolean lastLoggedIn;
+    private final LoginSettle loginSettle = new LoginSettle();
 
     /** The latest published state; empty until the first read after login. */
     public Optional<Snapshot> getSnapshot() {
@@ -77,7 +78,9 @@ public class F2pAscentScript {
             lastLoggedIn = loggedIn;
             log.info(F2paLog.format("login", "loggedIn", loggedIn));
         }
-        if (!loggedIn) {
+        if (!loginSettle.settled(loggedIn)) {
+            // Logged out, or just logged in with the caches still filling: publish nothing, so
+            // the runner waits rather than acting on a half-read account.
             snapshot.set(null);
             return;
         }
