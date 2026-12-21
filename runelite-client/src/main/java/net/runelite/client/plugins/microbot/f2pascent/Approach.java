@@ -13,27 +13,68 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * {@link Rs2Walker#walkTo}, which can. Its answer becomes ARRIVED or UNREACHABLE; after a failed
  * hand-over every tick answers UNREACHABLE until the player gets closer, so the executor's own
  * failure count (which a MOVING tick resets) ends a walk that cannot be made.
+ *
+ * <p>The aggressive dark wizards in the stone circle south of Varrock are kept away from (run of
+ * 2026-12-22: the walk from the clay mine to the redberries went straight through them). A walk
+ * between two spots south of Varrock that would pass them goes by {@link #SOUTH_OF_WIZARDS}
+ * first. Any other walk past them (through Varrock's south gate) waits out of their reach until
+ * run energy is at {@value #RUN_ENERGY_TO_PASS}%, then runs through.
  */
 @Slf4j
 final class Approach {
     /** About nine seconds at the runner's 600 ms tick; path computation takes far less. */
     static final int STALL_TICKS = 15;
+    /** The dark wizards' stone circle (the Quest Helper's Delrith spot). */
+    static final WorldPoint DARK_WIZARDS = new WorldPoint(3227, 3370, 0);
+    /** Tiles from the circle's centre within which they attack. */
+    static final int WIZARD_REACH = 12;
+    /** A walk that must pass them waits for run energy before it gets this close. */
+    static final int WAIT_DISTANCE = 18;
+    static final int RUN_ENERGY_TO_PASS = 50;
+    /** Open ground well south of the circle, between the Champions' Guild and the Lumbridge road. */
+    static final WorldPoint SOUTH_OF_WIZARDS = new WorldPoint(3227, 3343, 0);
+    /** Both ends south of this line: the detour south serves the walk. */
+    private static final int SOUTH_OF_VARROCK_Y = 3385;
+    private static final int DETOUR_ARRIVE = 4;
 
     private WorldPoint target;
     private int closest = Integer.MAX_VALUE;
     private int stalledTicks;
     private boolean handOverFailed;
+    /** Whether this walk already went by the detour south of the wizards. */
+    private boolean detoured;
 
     WalkerState step(WorldPoint spot, int distance) {
         if (!spot.equals(target)) {
             restart(spot);
+        }
+        WorldPoint here = Rs2Player.getWorldLocation();
+        if (here != null && passesWizards(here, spot)) {
+            if (!detoured && here.getY() < SOUTH_OF_VARROCK_Y && spot.getY() < SOUTH_OF_VARROCK_Y
+                    && here.distanceTo(DARK_WIZARDS) > WIZARD_REACH) {
+                if (here.distanceTo(SOUTH_OF_WIZARDS) <= DETOUR_ARRIVE) {
+                    detoured = true;
+                } else {
+                    WalkerState leg = Rs2Walker.walkStep(SOUTH_OF_WIZARDS, DETOUR_ARRIVE);
+                    if (leg == WalkerState.ARRIVED) {
+                        detoured = true;
+                    } else if (leg == WalkerState.MOVING) {
+                        return WalkerState.MOVING;
+                    } else {
+                        log.info(F2paLog.format("walk", "detour", "unreachable", "target", spot, "from", here));
+                        detoured = true;
+                    }
+                }
+            }
+            if (passesWizards(here, spot) && !readyToPassWizards(here)) {
+                return WalkerState.MOVING;
+            }
         }
         WalkerState walk = Rs2Walker.walkStep(spot, distance);
         if (walk != WalkerState.MOVING) {
             restart(spot);
             return walk;
         }
-        WorldPoint here = Rs2Player.getWorldLocation();
         int away = here == null || here.getPlane() != spot.getPlane() ? Integer.MAX_VALUE : here.distanceTo(spot);
         if (away < closest) {
             closest = away;
@@ -58,6 +99,48 @@ final class Approach {
         return WalkerState.UNREACHABLE;
     }
 
+    /**
+     * Whether the way from {@code here} to {@code spot} comes within reach of the wizards: the
+     * straight line between them passes the circle, or one end is in it. The walker's path is not
+     * straight, so this is a guide, not a guarantee.
+     */
+    static boolean passesWizards(WorldPoint here, WorldPoint spot) {
+        if (here.getPlane() != DARK_WIZARDS.getPlane() || spot.getPlane() != DARK_WIZARDS.getPlane()) {
+            return false;
+        }
+        double ax = here.getX();
+        double ay = here.getY();
+        double dx = spot.getX() - ax;
+        double dy = spot.getY() - ay;
+        double length = dx * dx + dy * dy;
+        double t = length == 0 ? 0 : ((DARK_WIZARDS.getX() - ax) * dx + (DARK_WIZARDS.getY() - ay) * dy) / length;
+        t = Math.max(0, Math.min(1, t));
+        double nx = ax + t * dx - DARK_WIZARDS.getX();
+        double ny = ay + t * dy - DARK_WIZARDS.getY();
+        return Math.sqrt(nx * nx + ny * ny) <= WIZARD_REACH;
+    }
+
+    /**
+     * Out of their reach but close: wait until run energy reaches {@value #RUN_ENERGY_TO_PASS}%,
+     * then turn run on and go. Further away, or already among them, the walk goes on (running if it can).
+     */
+    private boolean readyToPassWizards(WorldPoint here) {
+        int distance = here.distanceTo(DARK_WIZARDS);
+        boolean running = Rs2Player.isRunEnabled();
+        if (distance > WAIT_DISTANCE) {
+            return true;
+        }
+        int energy = Rs2Player.getRunEnergy();
+        if (distance > WIZARD_REACH && energy < RUN_ENERGY_TO_PASS) {
+            log.debug("waiting for run energy {} before the dark wizards", energy);
+            return false;
+        }
+        if (!running && energy > 0) {
+            Rs2Player.toggleRunEnergy(true);
+        }
+        return true;
+    }
+
     /** Forgets the walk, so a step that becomes current again starts it fresh. */
     void reset() {
         restart(null);
@@ -68,5 +151,6 @@ final class Approach {
         closest = Integer.MAX_VALUE;
         stalledTicks = 0;
         handOverFailed = false;
+        detoured = false;
     }
 }

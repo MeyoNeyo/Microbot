@@ -283,3 +283,15 @@ Why: the verifier found that the bones step needed 25 free slots next to keys an
 are never banked, and that its done check fell back while Traiborn held the bones but had not yet
 given the key (no varbit counts his bones). One step has no earlier step to fall back to.
 
+
+## 2026-12-22: walks keep away from the dark wizards south of Varrock
+
+Choice: the route's own walks (`Approach`) treat the dark wizards' circle at (3227,3370) as a
+danger zone. A walk between two spots south of Varrock that would pass it (the clay mine to the
+redberries and the south-east mine) first goes to (3227,3343), well south of it. Any other walk
+past it (through Varrock's south gate) waits out of reach (18 tiles) until run energy is 50%, then
+turns run on and goes through.
+Why: the user saw the run of 2026-12-22 walk from the clay straight through the wizards, who
+attack low levels, and asked for exactly these two remedies. The walker's own avoidance list
+(`dangerous_tiles.tsv`) is an upstream file and its restricted-tiles call is marked forRemoval, so
+the detour lives in fork code. Walks the Quest Helper makes itself are not covered.
