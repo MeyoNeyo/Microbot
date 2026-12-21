@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
@@ -15,9 +16,9 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.Client;
 import net.runelite.api.Skill;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
-import net.runelite.client.plugins.microbot.globval.WidgetIndices;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
@@ -31,16 +32,20 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class LampUserTest {
-    private static final int WINDOW = WidgetIndices.GenieLampWindow.GROUP_INDEX;
-
     private final List<Rs2ItemModel> inventory = new ArrayList<>();
     private Skill chosen = Skill.PRAYER;
     private final LampUser lamps = new LampUser(() -> chosen);
+    private static final java.util.Map<Integer, Skill> SKILL_AT = java.util.Map.of(
+            InterfaceID.Xpreward.ATTACK, Skill.ATTACK,
+            InterfaceID.Xpreward.HITPOINTS, Skill.HITPOINTS,
+            InterfaceID.Xpreward.PRAYER, Skill.PRAYER);
+
     private boolean windowOpen;
-    private Integer clickedChild;
+    private Skill selected;
     private boolean confirms = true;
-    private int prayerXp = 1_125;
-    private int attackXp;
+    /** The window names another skill than the one clicked (the layout moved again). */
+    private boolean titleLies;
+    private final java.util.Map<Skill, Integer> xp = new java.util.EnumMap<>(Skill.class);
     private boolean inDialogue;
     private MockedStatic<Rs2Inventory> rs2Inventory;
     private MockedStatic<Rs2Widget> widget;
@@ -64,28 +69,31 @@ public class LampUserTest {
             windowOpen = true;
             return true;
         });
+        // The window as the game draws it today (gameval InterfaceID.Xpreward): Sailing sits at
+        // child 7, so Hitpoints is 8 and Prayer 9, one past the old WidgetIndices numbers.
         widget = Mockito.mockStatic(Rs2Widget.class);
-        widget.when(() -> Rs2Widget.isWidgetVisible(WINDOW, 0)).thenAnswer(i -> windowOpen);
-        widget.when(() -> Rs2Widget.clickWidget(Mockito.eq(WINDOW), anyInt())).thenAnswer(i -> {
-            clickedChild = i.getArgument(1);
-            return windowOpen;
-        });
-        widget.when(() -> Rs2Widget.clickWidget("Confirm", Optional.of(WINDOW), 0, false)).thenAnswer(i -> {
-            if (!confirms || clickedChild == null) {
+        widget.when(() -> Rs2Widget.isWidgetVisible(InterfaceID.Xpreward.UNIVERSE)).thenAnswer(i -> windowOpen);
+        widget.when(() -> Rs2Widget.clickWidget(anyInt())).thenAnswer(i -> {
+            int id = i.getArgument(0);
+            if (!windowOpen) {
                 return false;
             }
-            if (clickedChild == WidgetIndices.GenieLampWindow.PRAYER_DYNAMIC_CONTAINER) {
-                prayerXp += 300;
-            } else if (clickedChild == WidgetIndices.GenieLampWindow.ATTACK_DYNAMIC_CONTAINER) {
-                attackXp += 300;
+            if (id == InterfaceID.Xpreward.CONFIRM) {
+                if (!confirms || selected == null) {
+                    return false;
+                }
+                xp.merge(selected, 300, Integer::sum);
+                inventory.removeIf(item -> item.getId() == ItemID.VEOS_LAMP);
+                windowOpen = false;
+                return true;
             }
-            inventory.removeIf(item -> item.getId() == ItemID.VEOS_LAMP);
-            windowOpen = false;
+            selected = SKILL_AT.get(id);
             return true;
         });
+        widget.when(() -> Rs2Widget.hasWidgetText(anyString(), Mockito.eq(InterfaceID.Xpreward.CONFIRM), Mockito.eq(false)))
+                .thenAnswer(i -> selected != null && !titleLies && selected.getName().equals(i.getArgument(0)));
         Client client = mock(Client.class);
-        when(client.getSkillExperience(Skill.PRAYER)).thenAnswer(i -> prayerXp);
-        when(client.getSkillExperience(Skill.ATTACK)).thenAnswer(i -> attackXp);
+        when(client.getSkillExperience(any(Skill.class))).thenAnswer(i -> xp.getOrDefault(i.<Skill>getArgument(0), 0));
         microbot = Mockito.mockStatic(Microbot.class);
         microbot.when(Microbot::getClient).thenReturn(client);
         dialogue = Mockito.mockStatic(Rs2Dialogue.class);
@@ -122,8 +130,9 @@ public class LampUserTest {
         assertTrue(lamps.due());
         assertEquals("Used an Antique lamp on Prayer", lamps.use());
 
-        assertEquals(Integer.valueOf(WidgetIndices.GenieLampWindow.PRAYER_DYNAMIC_CONTAINER), clickedChild);
-        assertEquals(1_425, prayerXp);
+        assertEquals(Skill.PRAYER, selected);
+        assertEquals(Integer.valueOf(300), xp.get(Skill.PRAYER));
+        assertEquals("run 2026-12-21 put the lamp on Hitpoints", null, xp.get(Skill.HITPOINTS));
         assertFalse(lamps.due());
     }
 
@@ -134,8 +143,20 @@ public class LampUserTest {
 
         lamps.use();
 
-        assertEquals(300, attackXp);
-        assertEquals(1_125, prayerXp);
+        assertEquals(Integer.valueOf(300), xp.get(Skill.ATTACK));
+        assertEquals(null, xp.get(Skill.PRAYER));
+    }
+
+    @Test
+    public void aWindowThatDoesNotNameTheChosenSkillIsNotConfirmedSoTheLampIsKept() {
+        inventory.add(item(ItemID.VEOS_LAMP, "Antique lamp"));
+        titleLies = true;
+
+        lamps.use();
+
+        assertTrue(xp.isEmpty());
+        assertTrue("the lamp is still carried", inventory.stream().anyMatch(i -> i.getId() == ItemID.VEOS_LAMP));
+        widget.verify(() -> Rs2Widget.clickWidget(InterfaceID.Xpreward.CONFIRM), never());
     }
 
     @Test
