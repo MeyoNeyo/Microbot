@@ -19,6 +19,7 @@ import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryabl
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import org.junit.After;
@@ -44,6 +45,8 @@ public class GatherExecutorTest {
     private MockedStatic<Rs2Player> rs2Player;
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Tile> tile;
+    private boolean fieldReachable = true;
 
     @Before
     public void setUp() {
@@ -62,6 +65,8 @@ public class GatherExecutorTest {
         rs2Player = Mockito.mockStatic(Rs2Player.class);
         rs2Player.when(Rs2Player::getWorldLocation).thenAnswer(i -> player);
         walker = Mockito.mockStatic(Rs2Walker.class);
+        tile = Mockito.mockStatic(Rs2Tile.class);
+        tile.when(() -> Rs2Tile.isTileReachable(any(WorldPoint.class))).thenAnswer(i -> fieldReachable);
         global = Mockito.mockStatic(Global.class);
         // One look at the condition stands in for waiting it out.
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
@@ -70,6 +75,7 @@ public class GatherExecutorTest {
 
     @After
     public void tearDown() {
+        tile.close();
         global.close();
         walker.close();
         rs2Player.close();
@@ -86,6 +92,52 @@ public class GatherExecutorTest {
         assertEquals(StepExecutor.Result.DONE, executor.execute(step));
         verify(query, Mockito.atLeastOnce()).withName("Onion");
         verify(query, Mockito.atLeastOnce()).withAction("Pick");
+    }
+
+    /**
+     * Run of 2026-12-21: next to Fred's sheep pen and the wheat field, within the search radius but
+     * outside a shut gate, the picks went nowhere ("Got no grain") until the user opened the gate.
+     */
+    @Test
+    public void aShutGateIsWalkedThroughBeforeTheFirstPick() {
+        fieldReachable = false;
+        walker.when(() -> Rs2Walker.walkTo(FIELD, GatherExecutor.THROUGH_GATE_DISTANCE)).thenAnswer(i -> {
+            fieldReachable = true;
+            return true;
+        });
+
+        executor.execute(step);
+
+        walker.verify(() -> Rs2Walker.walkTo(FIELD, GatherExecutor.THROUGH_GATE_DISTANCE));
+        assertEquals(1, onions);
+    }
+
+    @Test
+    public void aGateShutBySomeoneElseMidwayIsWalkedThroughAgain() {
+        walker.when(() -> Rs2Walker.walkTo(FIELD, GatherExecutor.THROUGH_GATE_DISTANCE)).thenAnswer(i -> {
+            fieldReachable = true;
+            return true;
+        });
+        executor.execute(step);
+        executor.execute(step);
+        walker.verify(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt()), never());
+
+        fieldReachable = false;
+        executor.execute(step);
+
+        walker.verify(() -> Rs2Walker.walkTo(FIELD, GatherExecutor.THROUGH_GATE_DISTANCE));
+        assertEquals(3, onions);
+    }
+
+    @Test
+    public void aGateThatCannotBePassedIsAFailedAttemptWithoutAPick() {
+        fieldReachable = false;
+        walker.when(() -> Rs2Walker.walkTo(FIELD, GatherExecutor.THROUGH_GATE_DISTANCE)).thenReturn(false);
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("Could not get past the gate to the onion (1/" + GatherExecutor.MAX_FAILED_ATTEMPTS + ")", executor.status());
+        verify(query, never()).interact(anyString());
     }
 
     @Test

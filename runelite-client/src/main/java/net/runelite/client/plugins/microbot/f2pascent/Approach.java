@@ -58,6 +58,11 @@ final class Approach {
         return WalkerState.UNREACHABLE;
     }
 
+    /** Forgets the walk, so a step that becomes current again starts it fresh. */
+    void reset() {
+        restart(null);
+    }
+
     private void restart(WorldPoint spot) {
         target = spot;
         closest = Integer.MAX_VALUE;

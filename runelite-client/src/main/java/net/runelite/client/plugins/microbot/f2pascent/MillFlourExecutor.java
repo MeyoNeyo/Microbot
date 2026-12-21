@@ -66,6 +66,14 @@ public class MillFlourExecutor implements StepExecutor {
     }
 
     @Override
+    public void stop() {
+        approach.reset();
+        if (pickWheat != null) {
+            pickWheat.stop();
+        }
+    }
+
+    @Override
     public String status() {
         return status;
     }
@@ -106,10 +114,11 @@ public class MillFlourExecutor implements StepExecutor {
     }
 
     private Result emptyBin(int flour) {
+        // The scene holds the bin by its base id; the flour form is only its impostor.
         if (!near(FLOUR_BIN)) {
             return walkTo(FLOUR_BIN, "the flour bin");
         }
-        if (!Microbot.getRs2TileObjectCache().query().withId(ObjectID.MILLBASE_FLOUR).interact("Empty")
+        if (!Microbot.getRs2TileObjectCache().query().withIds(ObjectID.MILLBASE, ObjectID.MILLBASE_FLOUR).interact("Empty")
                 || !sleepUntil(() -> Rs2Inventory.count(ItemID.POT_FLOUR) > flour, ACTION_TIMEOUT_MS)) {
             return failedAttempt("Could not fill a pot at the flour bin");
         }
@@ -125,6 +134,9 @@ public class MillFlourExecutor implements StepExecutor {
         WalkerState walk = approach.step(spot, NEAR - 1);
         if (walk == WalkerState.MOVING) {
             return working("Walking to " + what);
+        }
+        if (walk == WalkerState.ARRIVED) {
+            return working("At " + what);
         }
         return failedAttempt("Could not get to " + what + " (" + walk + ")");
     }

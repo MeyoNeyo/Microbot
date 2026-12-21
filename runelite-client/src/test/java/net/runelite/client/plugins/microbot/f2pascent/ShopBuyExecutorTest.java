@@ -115,6 +115,21 @@ public class ShopBuyExecutorTest {
     }
 
     @Test
+    public void aStepThatBecomesCurrentAgainWalksAfreshAfterAFailedHandOver() {
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
+        walker.when(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt())).thenReturn(false);
+        for (int tick = 0; tick <= Approach.STALL_TICKS; tick++) {
+            executor.execute(step);
+        }
+        walker.verify(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt()));
+
+        executor.stop();
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        assertEquals("Walking to the shop for a spade", executor.status());
+    }
+
+    @Test
     public void aStalledWalkHandsOverToTheFullWalkerAndThenOpensTheShop() {
         walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
         walker.when(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt())).thenAnswer(i -> {

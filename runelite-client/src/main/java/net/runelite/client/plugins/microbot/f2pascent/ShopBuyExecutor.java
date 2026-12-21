@@ -87,6 +87,11 @@ public class ShopBuyExecutor implements StepExecutor {
     }
 
     @Override
+    public void stop() {
+        approach.reset();
+    }
+
+    @Override
     public String status() {
         return status;
     }

@@ -10,7 +10,9 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
+import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
@@ -25,6 +27,8 @@ public class GatherExecutor implements StepExecutor {
     private final Approach approach = new Approach();
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final int ARRIVE_DISTANCE = 6;
+    /** How close to the spot the full walker takes the player when a shut gate or door is in the way. */
+    static final int THROUGH_GATE_DISTANCE = 2;
     /** How far from the spot a source may be. */
     static final int SEARCH_RADIUS = 15;
     private static final int GAIN_TIMEOUT_MS = 6000;
@@ -136,6 +140,13 @@ public class GatherExecutor implements StepExecutor {
             // ARRIVED while still away from the spot (another floor, say) counts as a failure too.
             return failedAttempt("Could not get to the " + itemName + " (" + walk + ")");
         }
+        if (!Rs2Tile.isTileReachable(spot)) {
+            // Near, but a shut gate or door is in the way: a click on a source behind it goes
+            // nowhere, so the full walker, which opens gates, takes the player in first.
+            if (!Rs2Walker.walkTo(spot, THROUGH_GATE_DISTANCE)) {
+                return failedAttempt("Could not get past the gate to the " + itemName);
+            }
+        }
         if (!interact()) {
             // Picked clean (onions, berries) or every sheep sheared: they grow back in time.
             long now = clock.getAsLong();
@@ -163,6 +174,11 @@ public class GatherExecutor implements StepExecutor {
         failedAttempts = 0;
         status = itemName + " " + Rs2Inventory.count(itemId) + "/" + quantity;
         return Result.WORKING;
+    }
+
+    @Override
+    public void stop() {
+        approach.reset();
     }
 
     @Override

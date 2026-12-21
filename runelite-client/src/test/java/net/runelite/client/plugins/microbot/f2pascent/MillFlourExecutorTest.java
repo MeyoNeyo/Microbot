@@ -22,6 +22,7 @@ import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryabl
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import org.junit.After;
@@ -47,6 +48,8 @@ public class MillFlourExecutorTest {
     private MockedStatic<Rs2Player> rs2Player;
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Global> global;
+    /** The wheat field's gate stands open; GatherExecutorTest covers a shut one. */
+    private MockedStatic<Rs2Tile> tile;
 
     @Before
     public void setUp() {
@@ -56,6 +59,14 @@ public class MillFlourExecutorTest {
         when(cache.query()).thenReturn(query);
         when(query.withId(anyInt())).thenAnswer(i -> {
             lastQueriedId = i.getArgument(0);
+            return query;
+        });
+        when(query.withIds(any(int[].class))).thenAnswer(i -> {
+            // Varargs arrive expanded. The scene holds the bin by its base id; the flour form is its
+            // impostor (run 2026-12-21).
+            boolean bin = java.util.Arrays.stream(i.getArguments())
+                    .anyMatch(id -> Integer.valueOf(ObjectID.MILLBASE).equals(id));
+            lastQueriedId = bin ? ObjectID.MILLBASE : null;
             return query;
         });
         when(query.withName(anyString())).thenAnswer(i -> {
@@ -84,6 +95,8 @@ public class MillFlourExecutorTest {
             player = i.getArgument(0); // one call takes the character there
             return WalkerState.MOVING;
         });
+        tile = Mockito.mockStatic(Rs2Tile.class);
+        tile.when(() -> Rs2Tile.isTileReachable(any(WorldPoint.class))).thenReturn(true);
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
                 .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
@@ -99,7 +112,7 @@ public class MillFlourExecutorTest {
             inBin++;
             return true;
         }
-        if ("Empty".equals(action) && Integer.valueOf(ObjectID.MILLBASE_FLOUR).equals(lastQueriedId)
+        if ("Empty".equals(action) && Integer.valueOf(ObjectID.MILLBASE).equals(lastQueriedId)
                 && inBin > 0 && player.equals(MillFlourExecutor.FLOUR_BIN)) {
             inBin--;
             inventory.merge(ItemID.POT_EMPTY, -1, Integer::sum);
@@ -111,6 +124,7 @@ public class MillFlourExecutorTest {
 
     @After
     public void tearDown() {
+        tile.close();
         global.close();
         walker.close();
         rs2Player.close();
