@@ -34,10 +34,11 @@ Reversible decisions made without asking, newest first. Date, choice, why.
 - **Quest states come from the player state cache** (`Rs2Player.getQuestState`), filled at login,
   rather than running `Quest.getState` (a client script per quest) every second; a quest the
   cache has not loaded yet checks as UNKNOWN.
-- **F2P Ascent is `alwaysOn` (and `enabledByDefault`).** `PluginManager.isPluginEnabled` answers
-  true for a locked always-on plugin before it reads the stored on/off value, so `startPlugins()`
-  starts it at client start even where an older session stored "off". The off switch is still
-  "Only show the plan" (`dryRun`); the plugin list shows "Always on" with no toggle.
+- **2026-12-21: F2P Ascent is `enabledByDefault`, no longer `alwaysOn`** (user's request: on at
+  client start, but switchable). The plugin list shows a normal on/off switch and RuneLite keeps
+  the choice: a fresh profile starts it, a profile where the user switched it off keeps it off
+  until switched on again. The real-client harness relies on the stored value being on.
+  `F2pAscentEnabledByDefaultTest` pins both halves.
 - **Auto login is set up from F2P Ascent, not by editing AutoLogin** (upstream code). At start,
   with "Log in automatically on an F2P world" on (default), F2P Ascent writes only the AutoLogin
   settings that differ: `Members Only` false, `usePreferredWorld` false, `worldSelectionMode`
