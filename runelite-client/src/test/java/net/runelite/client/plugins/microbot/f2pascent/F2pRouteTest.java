@@ -519,8 +519,7 @@ public class F2pRouteTest {
                 "quest-vampyre-slayer", F2pRoute.TRAIN_MINING, F2pRoute.GATHER_IRON, F2pRoute.BUY_MED_HELM,
                 "quest-dorics-quest", F2pRoute.BUY_WOAD, F2pRoute.BUY_CHAINBODY, F2pRoute.GATHER_CABBAGE,
                 F2pRoute.WEAR_BKF_DISGUISE, "quest-black-knights-fortress", F2pRoute.MAKE_BLUE_DYE,
-                F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer-two-keys", F2pRoute.GATHER_BONES,
-                "quest-demon-slayer-third-key", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
+                F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
                 "quest-the-ides-of-milk", F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
                 F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS, "quest-imp-catcher",
                 "quest-below-ice-mountain", "quest-the-knights-sword");
@@ -590,25 +589,10 @@ public class F2pRouteTest {
         }
     }
 
-    /** The 25 bones go to Traiborn and the keys to Sir Prysin: neither may send the route back. */
+    /** One step, so handing Traiborn the bones or Prysin the keys never makes an earlier step current. */
     @Test
-    public void demonSlayerPartsStayDoneAsTheBonesAndKeysAreHandedOver() {
-        Map<Quest, QuestState> quests = finished();
-        quests.put(Quest.DEMON_SLAYER, QuestState.IN_PROGRESS);
-        AccountState thirdKey = AccountState.builder().quests(quests).bankKnown(true)
-                .inventory(Map.of(F2pRoute.ROVIN_KEY, 1, F2pRoute.DRAIN_KEY, 1, F2pRoute.TRAIBORN_KEY, 1)).build();
-        AccountState wielding = AccountState.builder().quests(quests).bankKnown(true)
-                .equipment(Map.of(EquipmentInventorySlot.WEAPON, ItemID.SILVERLIGHT)).build();
-        AccountState twoKeys = AccountState.builder().quests(quests).bankKnown(true)
-                .inventory(Map.of(F2pRoute.ROVIN_KEY, 1, F2pRoute.DRAIN_KEY, 1)).build();
-
-        for (AccountState state : List.of(thirdKey, wielding)) {
-            assertEquals(Check.MET, step("quest-demon-slayer-two-keys").getDone().check(state).getCheck());
-            assertEquals(Check.MET, step(F2pRoute.GATHER_BONES).getDone().check(state).getCheck());
-            assertEquals(Check.MET, step("quest-demon-slayer-third-key").getDone().check(state).getCheck());
-        }
-        assertEquals(Check.MET, step("quest-demon-slayer-two-keys").getDone().check(twoKeys).getCheck());
-        assertEquals(Check.MISSING, step(F2pRoute.GATHER_BONES).getDone().check(twoKeys).getCheck());
+    public void demonSlayerIsOneStepWithoutPartsToFallBackTo() {
+        assertTrue(ids().stream().noneMatch(id -> id.startsWith("quest-demon-slayer-")));
     }
 
     /** Block A done with its ledger, melee 20 and the ashes: the Draynor dye trip of block B. */

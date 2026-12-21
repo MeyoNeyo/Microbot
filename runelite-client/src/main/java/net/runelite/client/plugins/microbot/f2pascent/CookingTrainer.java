@@ -2,10 +2,12 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.List;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.ObjectID;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
@@ -14,7 +16,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 /**
  * Trains Cooking on cows' raw beef and keeps the food, one game action per call: kill cows in the
  * Lumbridge pen until the inventory is full of raw beef, cook it on the range in Lumbridge Castle's
- * kitchen (choosing "Cooked meat", not sinew), and again until Cooking reaches the target, the
+ * kitchen, and again until Cooking reaches the target, the
  * inventory holds {@code stock} cooked meat and {@code burnt} burnt meat (Witch's Potion uses one).
  * Cooked and burnt meat past those numbers is dropped. A cook counts once raw beef is seen to go:
  * at low levels much of it burns, which is progress too. FAILED after
@@ -27,6 +29,11 @@ public class CookingTrainer implements StepExecutor {
     private static final int NEAR = 3;
     private static final int COOK_TIMEOUT_MS = 5000;
     private static final int DROP_TIMEOUT_MS = 2000;
+    /**
+     * What to pick in the make menu, in order. The menu names the product or the raw item (the
+     * wiki does not say which); members also get "Make sinew", which neither text matches.
+     */
+    static final List<String> MENU_CHOICES = List.of("Cooked meat", "Raw beef");
 
     private final Approach approach = new Approach();
     private final FarmDropExecutor cows;
@@ -102,18 +109,26 @@ public class CookingTrainer implements StepExecutor {
             }
         }
         if (Rs2Widget.isProductionWidgetOpen()) {
-            if (!Rs2Widget.handleProcessingInterface("Cooked meat")
+            boolean picked = MENU_CHOICES.stream().anyMatch(Rs2Widget::handleProcessingInterface);
+            if (!picked || !sleepUntil(() -> Rs2Inventory.count(ItemID.RAW_BEEF) < raw, COOK_TIMEOUT_MS)) {
+                return failedAttempt("Picked cooking in the make menu but no beef went");
+            }
+            return working(progress());
+        }
+        if (Rs2Dialogue.hasSelectAnOption()) {
+            // A chat choice instead of the make menu: cook, never sinew.
+            if (!Rs2Dialogue.clickOption("Cook", false)
                     || !sleepUntil(() -> Rs2Inventory.count(ItemID.RAW_BEEF) < raw, COOK_TIMEOUT_MS)) {
-                return failedAttempt("Picked cooked meat but no beef went");
+                return failedAttempt("Picked cooking in the chat but no beef went");
             }
             return working(progress());
         }
         if (!Rs2Inventory.useItemOnObject(ItemID.RAW_BEEF, ObjectID.COOKSQUESTRANGE)
-                || !sleepUntil(() -> Rs2Widget.isProductionWidgetOpen() || Rs2Inventory.count(ItemID.RAW_BEEF) < raw,
-                        COOK_TIMEOUT_MS)) {
+                || !sleepUntil(() -> Rs2Widget.isProductionWidgetOpen() || Rs2Dialogue.hasSelectAnOption()
+                        || Rs2Inventory.count(ItemID.RAW_BEEF) < raw, COOK_TIMEOUT_MS)) {
             return failedAttempt("Used raw beef on the range but nothing happened");
         }
-        return working(Rs2Widget.isProductionWidgetOpen() ? "Choosing cooked meat" : progress());
+        return working(Rs2Inventory.count(ItemID.RAW_BEEF) < raw ? progress() : "Choosing what to cook");
     }
 
     private Result drop(int itemId, int before, String name) {

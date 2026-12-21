@@ -17,6 +17,7 @@ import net.runelite.api.Skill;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
@@ -34,12 +35,18 @@ public class CookingTrainerTest {
     private int cooking = 10;
     private int emptySlots = 10;
     private boolean widgetOpen;
+    /** The text the make menu shows for cooking; the game might name the raw item instead. */
+    private String menuName = "Cooked meat";
+    /** The range asks in the chat instead of the make menu. */
+    private boolean chatChoice;
+    private boolean chatOpen;
     /** What the next cooked piece of beef turns into. */
     private int cooksInto = ItemID.COOKED_MEAT;
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Rs2Player> player;
     private MockedStatic<Rs2Widget> widget;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Dialogue> dialogue;
 
     @Before
     public void setUp() {
@@ -48,7 +55,11 @@ public class CookingTrainerTest {
         inventory.when(() -> Rs2Inventory.count(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
         inventory.when(Rs2Inventory::emptySlotCount).thenAnswer(i -> emptySlots);
         inventory.when(() -> Rs2Inventory.useItemOnObject(ItemID.RAW_BEEF, ObjectID.COOKSQUESTRANGE)).thenAnswer(i -> {
-            widgetOpen = true;
+            if (chatChoice) {
+                chatOpen = true;
+            } else {
+                widgetOpen = true;
+            }
             return true;
         });
         inventory.when(() -> Rs2Inventory.drop(anyInt())).thenAnswer(i -> {
@@ -62,12 +73,21 @@ public class CookingTrainerTest {
         widget = Mockito.mockStatic(Rs2Widget.class);
         widget.when(Rs2Widget::isProductionWidgetOpen).thenAnswer(i -> widgetOpen);
         widget.when(() -> Rs2Widget.handleProcessingInterface(anyString())).thenAnswer(i -> {
-            if (!"Cooked meat".equals(i.getArgument(0))) {
+            if (!menuName.equals(i.getArgument(0))) {
                 return false;
             }
             widgetOpen = false;
-            carried.merge(ItemID.RAW_BEEF, -1, Integer::sum);
-            carried.merge(cooksInto, 1, Integer::sum);
+            cookOne();
+            return true;
+        });
+        dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+        dialogue.when(Rs2Dialogue::hasSelectAnOption).thenAnswer(i -> chatOpen);
+        dialogue.when(() -> Rs2Dialogue.clickOption(anyString(), Mockito.anyBoolean())).thenAnswer(i -> {
+            if (!chatOpen || !"Cook".equals(i.getArgument(0))) {
+                return false;
+            }
+            chatOpen = false;
+            cookOne();
             return true;
         });
         global = Mockito.mockStatic(Global.class);
@@ -75,8 +95,14 @@ public class CookingTrainerTest {
                 .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
     }
 
+    private void cookOne() {
+        carried.merge(ItemID.RAW_BEEF, -1, Integer::sum);
+        carried.merge(cooksInto, 1, Integer::sum);
+    }
+
     @After
     public void tearDown() {
+        dialogue.close();
         global.close();
         widget.close();
         player.close();
@@ -92,6 +118,42 @@ public class CookingTrainerTest {
 
         widget.verify(() -> Rs2Widget.handleProcessingInterface("Cooked meat"));
         assertEquals(1, (int) carried.get(ItemID.COOKED_MEAT));
+    }
+
+    @Test
+    public void aMakeMenuNamingTheRawBeefStillCooks() {
+        carried.put(ItemID.RAW_BEEF, 2);
+        menuName = "Raw beef";
+
+        trainer.execute(step);
+        trainer.execute(step);
+
+        assertEquals(1, (int) carried.get(ItemID.COOKED_MEAT));
+    }
+
+    @Test
+    public void aChatChoiceIsAnsweredWithCook() {
+        carried.put(ItemID.RAW_BEEF, 2);
+        chatChoice = true;
+
+        trainer.execute(step);
+        trainer.execute(step);
+
+        dialogue.verify(() -> Rs2Dialogue.clickOption("Cook", false));
+        assertEquals(1, (int) carried.get(ItemID.COOKED_MEAT));
+    }
+
+    @Test
+    public void aMenuWithoutACookingChoiceIsAFailedAttemptNotSinew() {
+        carried.put(ItemID.RAW_BEEF, 2);
+        menuName = "Sinew";
+
+        trainer.execute(step);
+        trainer.execute(step);
+
+        assertEquals(2, (int) carried.get(ItemID.RAW_BEEF));
+        assertEquals("Picked cooking in the make menu but no beef went (1/" + CookingTrainer.MAX_FAILED_ATTEMPTS + ")",
+                trainer.status());
     }
 
     @Test

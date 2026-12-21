@@ -116,7 +116,7 @@ never gets in a step, on a trip that passes the source anyway:
 | `gather-cabbage` | farm south of Falador (not Draynor Manor's) | Black Knights' Fortress |
 | `wear-bkf-disguise` | anywhere | the disguise is worn |
 | `make-blue-dye`, `make-orange-dye` | Aggie (2 woad, 5 coins); red + yellow mixed | Goblin Diplomacy (the Quest Helper loots and dyes the goblin mail) |
-| `gather-bones` | Lumbridge chickens, between Demon Slayer's second and third key | Traiborn's 25 bones |
+| (Demon Slayer's own executor) | Lumbridge chickens, between the drain key and Traiborn, in trips | Traiborn's 25 bones |
 | `buy-eye-of-newt` | Betty, Port Sarim | Witch's Potion |
 | `cook-food` | as `train-cooking` | 12 cooked meat for The Corsair Curse |
 | `buy-beads`, `buy-knights-sword-items`, `buy-sandwich-items` | Grand Exchange, need the trade unlock | Imp Catcher; 2 iron bars and a redberry pie; bread and a knife |
@@ -131,8 +131,11 @@ food (cooked meat, keeping the last piece for the sandwich; cooked chicken). Que
 bread, redberry pie) is never eaten. Fights get cooked meat in their kit: 6 for Count Draynor and
 Delrith, 4 for The Ides of Milk, 10 for Ithoi, 4 for the Ancient Guardian.
 
-Demon Slayer runs in three parts (the first two keys, then the bones, then Traiborn's key, then
-Silverlight and Delrith), so the 25 bones never share the inventory with the keys' errands.
+Demon Slayer is one step: `DemonSlayerExecutor` runs the Quest Helper and, between the drain key
+and Traiborn's, farms bones until 25 are carried or the inventory is full, lets the helper hand them
+over, and repeats until the key comes (Traiborn takes bones in several trips; no game value counts
+them). Quest rewards the route does not use (gold bar, gold ring, emerald, air talisman) are banked
+for room like ledger items.
 
 Since 2026-12-21 every step from Prince Ali Rescue to the Dragon Slayer I gate has an executor
 (`StepExecutorsTest.everyStepAfterPrinceAliHasAnExecutor`), except Mudfoot's Big Adventure. None of

@@ -31,7 +31,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class FarmDropExecutorTest {
-    private final Step step = new Step(F2pRoute.GATHER_BONES, "Bones", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
+    private final Step step = new Step("quest-demon-slayer", "Bones", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
     private final FarmDropExecutor executor = new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken",
             ItemID.BONES, 2, "bones");
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);

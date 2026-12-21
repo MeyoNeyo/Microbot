@@ -84,7 +84,6 @@ public final class F2pRoute {
     public static final String WEAR_BKF_DISGUISE = "wear-bkf-disguise";
     public static final String MAKE_BLUE_DYE = "make-blue-dye";
     public static final String MAKE_ORANGE_DYE = "make-orange-dye";
-    public static final String GATHER_BONES = "gather-bones";
     public static final String BUY_EYE_OF_NEWT = "buy-eye-of-newt";
     /** Cooking for The Knight's Sword; the cooked meat is the route's food, one burnt piece is Witch's Potion's. */
     static final int COOKING_LEVEL = 10;
@@ -147,7 +146,12 @@ public final class F2pRoute {
     /** Bucket spawn and sink from the Quest Helper's Demon Slayer. */
     static final WorldPoint VARROCK_PALACE_BUCKET = new WorldPoint(3221, 3497, 1);
     static final WorldPoint VARROCK_PALACE_SINK = new WorldPoint(3224, 3495, 0);
-    /** Shops and spots of quest block B, from the OSRS Wiki's map templates (raw wikitext), 2026-12-21. */
+    /**
+     * Shops and spots of quest block B, from the OSRS Wiki's map templates (raw wikitext), 2026-12-21,
+     * checked against the codebase: Wyson (3026,3378), the helmet shop (3073,3430) and Wayne
+     * (2972,3312) in the clue plugin's CrypticClue, Betty (3014,3258) in the Quest Helper's While
+     * Guthix Sleeps. The NPC names are the cache names in NpcID (WYSON, PEKSA, WAYNE, SARIM_BETTY).
+     */
     static final WorldPoint PEKSA = new WorldPoint(3075, 3429, 0);
     static final WorldPoint WYSON = new WorldPoint(3027, 3379, 0);
     static final WorldPoint WAYNE = new WorldPoint(2972, 3312, 0);
@@ -350,17 +354,8 @@ public final class F2pRoute {
                         anyOf(itemsOwned(Set.of(ItemID.ORANGEDYE, ItemID.GOBLIN_ARMOUR_ORANGE), 1, "Orange dye"),
                                 questStarted(Quest.GOBLIN_DIPLOMACY))),
                 quest(Quest.GOBLIN_DIPLOMACY),
-                // Demon Slayer in three parts, so the 25 bones never share the inventory with the
-                // first two keys' errands: Rovin's and the drain key, then the bones (Lumbridge
-                // chickens), then Traiborn's key, then Silverlight and Delrith with food.
-                partUntil(Quest.DEMON_SLAYER, "two-keys", "Rovin's and the drain key",
-                        anyOf(allOf(itemOwned(ROVIN_KEY, 1, "Rovin's key"), itemOwned(DRAIN_KEY, 1, "Drain key")),
-                                itemOwned(TRAIBORN_KEY, 1, "Traiborn's key"), silverlightHeld())),
-                gather(GATHER_BONES, "Collect " + BONES + " bones",
-                        anyOf(itemOwned(ItemID.BONES, BONES, "Bones"), itemOwned(TRAIBORN_KEY, 1, "Traiborn's key"),
-                                silverlightHeld(), questDone(Quest.DEMON_SLAYER))),
-                partUntil(Quest.DEMON_SLAYER, "third-key", "Traiborn's key",
-                        anyOf(itemOwned(TRAIBORN_KEY, 1, "Traiborn's key"), silverlightHeld())),
+                // Demon Slayer: its executor collects Traiborn's 25 bones from the Lumbridge chickens
+                // between the drain key and Traiborn, in as many trips as the inventory needs.
                 quest(Quest.DEMON_SLAYER),
                 // Port Sarim's Betty for the eye of newt, then Hetty in Rimmington.
                 gather(BUY_EYE_OF_NEWT, "Buy an eye of newt",
@@ -441,11 +436,6 @@ public final class F2pRoute {
                 allOf(anyOf(itemOwned(ItemID.BRONZE_BAR, 1, "Bronze bar"), questStarted(Quest.PRINCE_ALI_RESCUE)),
                         itemOwned(ItemID.COPPER_ORE, 4, "Copper ore")),
                 questStarted(Quest.DORICS_QUEST));
-    }
-
-    /** Silverlight in the inventory, the bank or the hand: Demon Slayer's keys are spent by then. */
-    private static Requirement silverlightHeld() {
-        return anyOf(itemOwned(ItemID.SILVERLIGHT, 1, "Silverlight"), itemWorn(ItemID.SILVERLIGHT, "Silverlight"));
     }
 
     private static Requirement noneCarried(Set<Integer> itemIds) {

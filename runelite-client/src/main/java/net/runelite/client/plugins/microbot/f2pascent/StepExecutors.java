@@ -111,8 +111,6 @@ public final class StepExecutors {
                 ItemID.BLUEDYE, 1, "blue dye", Map.of(ItemID.WOADLEAF, 2)));
         executors.put(F2pRoute.MAKE_ORANGE_DYE,
                 new CombineExecutor(ItemID.REDDYE, ItemID.YELLOWDYE, ItemID.ORANGEDYE, 1, "Orange dye"));
-        executors.put(F2pRoute.GATHER_BONES, new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken",
-                ItemID.BONES, F2pRoute.BONES, "bones"));
         executors.put(F2pRoute.BUY_EYE_OF_NEWT,
                 new ShopBuyExecutor(F2pRoute.BETTY, "Betty", ItemID.EYE_OF_NEWT, "eye of newt"));
         executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS));
@@ -121,6 +119,9 @@ public final class StepExecutors {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())
                     .ifPresent(quest -> executors.put(step.getId(), new QuestHelperExecutor(quest)));
         }
+        executors.put(F2pRoute.questId(Quest.DEMON_SLAYER), new DemonSlayerExecutor(
+                new QuestHelperExecutor(Quest.DEMON_SLAYER),
+                new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken", ItemID.BONES, F2pRoute.BONES, "bones")));
         return Map.copyOf(executors);
     }
 

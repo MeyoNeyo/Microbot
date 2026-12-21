@@ -74,9 +74,9 @@ public final class Ledger {
             Map.entry(F2pRoute.MAKE_BLUE_DYE, gains(Set.of(ItemID.BLUEDYE, ItemID.WOADLEAF), 2)),
             Map.entry(F2pRoute.MAKE_ORANGE_DYE, gains(Set.of(ItemID.ORANGEDYE), 0, ItemID.REDDYE, ItemID.YELLOWDYE)),
             Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), uses(ItemID.BLUEDYE, ItemID.ORANGEDYE)),
-            Map.entry(F2pRoute.GATHER_BONES, gains(Set.of(ItemID.BONES), F2pRoute.BONES)),
-            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER) + "-third-key", uses(ItemID.BONES)),
-            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), uses(ItemID.COOKED_MEAT)),
+            // Room for Traiborn's bones: what is not made here is farmed in more trips.
+            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), gains(Set.of(ItemID.BONES), F2pRoute.BONES,
+                    ItemID.COOKED_MEAT)),
             Map.entry(F2pRoute.BUY_EYE_OF_NEWT, gains(Set.of(ItemID.EYE_OF_NEWT), 1)),
             Map.entry(F2pRoute.questId(Quest.WITCHS_POTION), uses(ItemID.ONION, ItemID.BURNT_MEAT, ItemID.EYE_OF_NEWT)),
             Map.entry(F2pRoute.questId(Quest.THE_IDES_OF_MILK), uses(ItemID.COOKED_MEAT)),
@@ -125,7 +125,6 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), Map.of(ItemID.CABBAGE, 1)),
             Map.entry(F2pRoute.MAKE_ORANGE_DYE, Map.of(ItemID.REDDYE, 1, ItemID.YELLOWDYE, 1)),
             Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), Map.of(ItemID.BLUEDYE, 1, ItemID.ORANGEDYE, 1)),
-            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER) + "-third-key", Map.of(ItemID.BONES, F2pRoute.BONES)),
             Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), Map.of(ItemID.COOKED_MEAT, FIGHT_FOOD)),
             Map.entry(F2pRoute.questId(Quest.WITCHS_POTION), Map.of(ItemID.ONION, 1, ItemID.BURNT_MEAT, 1,
                     ItemID.EYE_OF_NEWT, 1)),
@@ -140,11 +139,17 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), F2pRoute.BEADS.stream()
                     .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
 
-    /** Every item the ledger knows; only these are banked to make room. Coins stack: never banked. */
-    static final Set<Integer> ITEMS = java.util.stream.Stream.concat(
+    /**
+     * Quest rewards no route step uses (Goblin Diplomacy's gold bar, Pirate's Treasure's ring and
+     * emerald, Rune Mysteries' talisman): bankable for room like ledger items.
+     */
+    static final Set<Integer> REWARDS = Set.of(ItemID.GOLD_BAR, ItemID.GOLD_RING, ItemID.EMERALD, ItemID.AIR_TALISMAN);
+
+    /** Every item the ledger knows, and the unused rewards; only these are banked to make room. Coins stack: never banked. */
+    static final Set<Integer> ITEMS = java.util.stream.Stream.concat(REWARDS.stream(), java.util.stream.Stream.concat(
                     CARRY.values().stream().flatMap(c -> java.util.stream.Stream.concat(
                             c.getProducts().stream(), c.getUses().stream())),
-                    KITS.values().stream().flatMap(kit -> kit.keySet().stream()))
+                    KITS.values().stream().flatMap(kit -> kit.keySet().stream())))
             .filter(id -> id != ItemID.COINS)
             .collect(Collectors.toUnmodifiableSet());
 

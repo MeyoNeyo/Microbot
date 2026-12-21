@@ -91,4 +91,12 @@ public class LedgerTest {
     public void kitItemsAreKeptWhileTheirStepIsNear() {
         assertTrue(Ledger.keep(route, F2pRoute.SMELT_BRONZE_BAR).containsAll(Set.of(ItemID.BEER, ItemID.ROPE)));
     }
+
+    /** Verifier finding 2026-12-21: Goblin Diplomacy's gold bar took a slot the bones needed, forever. */
+    @Test
+    public void unusedQuestRewardsMayBeBankedForRoom() {
+        for (int reward : List.of(ItemID.GOLD_BAR, ItemID.GOLD_RING, ItemID.EMERALD, ItemID.AIR_TALISMAN)) {
+            org.junit.Assert.assertTrue(String.valueOf(reward), Ledger.ITEMS.contains(reward));
+        }
+    }
 }

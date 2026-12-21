@@ -273,3 +273,13 @@ bronze bars), and the pie and bread need water, dough choices and a range chain 
 untested executors; the user already accepted the exchange for the beads. Reversible: the ledger
 counts and the buy steps are data.
 
+## 2026-12-21: Demon Slayer as one step with its own bone runs
+
+Choice: Demon Slayer is no longer split into parts with a bones step between them. Its executor
+wraps the Quest Helper and farms bones in inventory-sized trips once the first two keys are
+carried, handing each load to Traiborn until his key comes; a dialogue, and a short grace after a
+handover, keep the helper in charge. Unused quest rewards may be banked for room.
+Why: the verifier found that the bones step needed 25 free slots next to keys and a gold bar that
+are never banked, and that its done check fell back while Traiborn held the bones but had not yet
+given the key (no varbit counts his bones). One step has no earlier step to fall back to.
+
