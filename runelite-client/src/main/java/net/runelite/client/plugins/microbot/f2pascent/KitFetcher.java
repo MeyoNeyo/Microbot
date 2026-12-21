@@ -35,12 +35,15 @@ public class KitFetcher implements Prep {
     @Override
     public String make(Step step) {
         Optional<Map.Entry<Integer, Integer>> next = missing(step);
-        if (next.isEmpty() || Rs2Inventory.isFull()) {
+        if (next.isEmpty()) {
             bankOpenedHere = false;
             if (Rs2Bank.isOpen()) {
                 Rs2Bank.closeBank();
             }
-            return next.isEmpty() ? "Kit carried for " + step.getTitle() : "Inventory full while taking the kit";
+            return "Kit carried for " + step.getTitle();
+        }
+        if (Rs2Inventory.isFull()) {
+            return failed(step, "Inventory full while taking the kit");
         }
         if (!Rs2Bank.isOpen()) {
             if (!Rs2Bank.walkToBankAndUseBank() || !Rs2Bank.isOpen()) {

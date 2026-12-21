@@ -103,4 +103,16 @@ public class KitFetcherTest {
         assertFalse(kit.due(smelt));
         assertFalse(carried.containsKey(ItemID.COPPER_ORE));
     }
+
+    /** Verifier finding 2026-12-21: a full inventory kept the fetcher due forever. */
+    @Test
+    public void aFullInventoryIsGivenUpOnInsteadOfHoldingTheStepForever() {
+        banked.put(ItemID.COPPER_ORE, 5);
+        inventory.when(Rs2Inventory::isFull).thenReturn(true);
+
+        fetchWhileDue(smelt);
+
+        assertFalse(kit.due(smelt));
+        assertFalse(bankOpen);
+    }
 }

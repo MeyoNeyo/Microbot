@@ -15,9 +15,11 @@ import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questS
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questStarted;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.skillAtLeast;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.tradeUnlocked;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.weightedOwned;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Quest;
@@ -81,6 +83,12 @@ public final class F2pRoute {
     /** The pie dish counts in every form of the redberry pie for Thurgo. */
     static final Set<Integer> PIE_DISH_OR_PIE = Set.of(ItemID.PIEDISH, ItemID.UNCOOKED_REDBERRY_PIE,
             ItemID.REDBERRY_PIE, ItemID.HALF_A_REDBERRY_PIE);
+    /** Onions count also once Aggie made them into yellow dye (2 each), so the dyes do not undo the picking. */
+    static final Map<Integer, Integer> ONIONS_OR_DYE = Map.of(ItemID.ONION, 1, ItemID.YELLOWDYE, 2,
+            ItemID.ORANGEDYE, 2);
+    /** Redberries count also once made into red dye (3 each). */
+    static final Map<Integer, Integer> REDBERRIES_OR_DYE = Map.of(ItemID.REDBERRIES, 1, ItemID.REDDYE, 3,
+            ItemID.ORANGEDYE, 3);
     /** Imp Catcher's beads, bought on the Grand Exchange: imps drop them too rarely to farm. */
     static final List<Integer> BEADS = List.of(ItemID.RED_BEAD, ItemID.YELLOW_BEAD, ItemID.BLACK_BEAD,
             ItemID.WHITE_BEAD);
@@ -177,7 +185,7 @@ public final class F2pRoute {
                 gather(GATHER_WOOL, "Shear 3 wool for Prince Ali",
                         anyOf(itemsOwned(WOOL_OR_BALLS, 3, "Wool"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_ONIONS, "Pick 5 onions",
-                        anyOf(itemOwned(ItemID.ONION, 5, "Onion"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                        anyOf(weightedOwned(ONIONS_OR_DYE, 5, "Onions"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(MILL_FLOUR, "Mill 3 pots of flour",
                         anyOf(itemOwned(ItemID.POT_FLOUR, 3, "Pot of flour"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(DROP_SHEARS, "Drop the shears",
@@ -217,7 +225,7 @@ public final class F2pRoute {
                                         itemOwned(ItemID.BUCKET_WATER, 1, "Bucket of water")),
                                 questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_PIE_DISH, "Pie dish from the palace kitchen",
-                        anyOf(itemsOwned(PIE_DISH_OR_PIE, 1, "Pie dish"), questDone(Quest.THE_KNIGHTS_SWORD))),
+                        anyOf(itemsOwned(PIE_DISH_OR_PIE, 1, "Pie dish"), questStarted(Quest.THE_KNIGHTS_SWORD))),
                 // Varrock west bank: put the ledger items carried since Lumbridge away (quest items
                 // stay carried) and take the tutorial pickaxe for the clay. West to east from here:
                 // Thessalia, the south-west mine, the redberry bushes.
@@ -230,7 +238,8 @@ public final class F2pRoute {
                 gather(MAKE_SOFT_CLAY, "Make soft clay",
                         anyOf(itemOwned(ItemID.SOFTCLAY, 1, "Soft clay"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_REDBERRIES, "Pick 5 redberries",
-                        anyOf(itemOwned(ItemID.REDBERRIES, 5, "Redberries"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                        anyOf(weightedOwned(REDBERRIES_OR_DYE, 5, "Redberries"),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // The south-east mine is beside the bushes: copper and tin for Prince Ali's bronze
                 // bar, and Doric's 4 copper.
                 gather(GATHER_COPPER, "Mine 5 copper", copperDone()),

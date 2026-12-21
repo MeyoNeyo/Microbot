@@ -126,6 +126,14 @@ public final class Ledger {
         return Math.max(0, carry.getSlots() - held);
     }
 
+    /** Free slots the step's kit still needs: what the bank holds of each kit item not yet carried. */
+    static int kitSlotsNeeded(String stepId, IntUnaryOperator carried, IntUnaryOperator banked) {
+        return KITS.getOrDefault(stepId, Map.of()).entrySet().stream()
+                .mapToInt(e -> Math.max(0, Math.min(e.getValue() - carried.applyAsInt(e.getKey()),
+                        banked.applyAsInt(e.getKey()))))
+                .sum();
+    }
+
     /** Items the step and the next {@value #LOOK_AHEAD} route steps make or use: never banked for room. */
     static Set<Integer> keep(List<Step> route, String stepId) {
         Set<Integer> keep = new HashSet<>();

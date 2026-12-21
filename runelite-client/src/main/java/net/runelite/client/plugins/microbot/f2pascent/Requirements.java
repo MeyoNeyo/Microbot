@@ -69,6 +69,14 @@ public final class Requirements {
     }
 
     /** Not in the inventory, for an item that was dropped once it had no use left. */
+    /**
+     * Owned items counted with a weight each, for an item that may already have been turned into
+     * something else: onions count 1, a yellow dye made from two counts 2.
+     */
+    public static Requirement weightedOwned(Map<Integer, Integer> weights, int quantity, String name) {
+        return new WeightedOwned(Map.copyOf(weights), quantity, name);
+    }
+
     public static Requirement itemNotCarried(int itemId, String name) {
         return new ItemNotCarried(itemId, name);
     }
@@ -254,6 +262,26 @@ public final class Requirements {
         @Override
         public Outcome check(AccountState state) {
             int owned = sum(state.getInventory(), itemIds) + (state.isBankKnown() ? sum(state.getBank(), itemIds) : 0);
+            String detail = name + " " + owned + "/" + quantity;
+            if (owned >= quantity) {
+                return new Outcome(Check.MET, detail);
+            }
+            return new Outcome(state.isBankKnown() ? Check.MISSING : Check.UNKNOWN, detail);
+        }
+    }
+
+    /** Like {@link ItemsOwned}, each item counted {@code weight} times. */
+    @Value
+    public static class WeightedOwned implements Requirement {
+        Map<Integer, Integer> weights;
+        int quantity;
+        String name;
+
+        @Override
+        public Outcome check(AccountState state) {
+            int owned = weights.entrySet().stream().mapToInt(e -> e.getValue()
+                    * (state.getInventory().getOrDefault(e.getKey(), 0)
+                    + (state.isBankKnown() ? state.getBank().getOrDefault(e.getKey(), 0) : 0))).sum();
             String detail = name + " " + owned + "/" + quantity;
             if (owned >= quantity) {
                 return new Outcome(Check.MET, detail);

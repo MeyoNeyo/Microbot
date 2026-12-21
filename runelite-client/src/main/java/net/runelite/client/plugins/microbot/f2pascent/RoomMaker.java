@@ -66,7 +66,9 @@ public class RoomMaker implements Prep {
     }
 
     private boolean isShort(Step step) {
-        return Ledger.slotsNeeded(step.getId(), Rs2Inventory::count) > Rs2Inventory.emptySlotCount();
+        return Ledger.slotsNeeded(step.getId(), Rs2Inventory::count)
+                + Ledger.kitSlotsNeeded(step.getId(), Rs2Inventory::count, Rs2Bank::count)
+                > Rs2Inventory.emptySlotCount();
     }
 
     /** The first carried ledger item this stretch of the route does not use. */

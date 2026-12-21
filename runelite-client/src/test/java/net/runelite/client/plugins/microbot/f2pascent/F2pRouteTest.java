@@ -515,4 +515,53 @@ public class F2pRouteTest {
 
         assertEquals(ids.indexOf("quest-below-ice-mountain") - 1, ids.indexOf(F2pRoute.GATHER_COOKED_MEAT));
     }
+
+    /** Block A done with its ledger, melee 20 and the ashes: the Draynor dye trip of block B. */
+    private static Map<Integer, Integer> draynorTrip(Map<Integer, Integer> changes) {
+        Map<Integer, Integer> bank = new HashMap<>(LEDGER_A);
+        bank.put(ItemID.ASHES, 1);
+        changes.forEach((id, n) -> {
+            if (n == 0) {
+                bank.remove(id);
+            } else {
+                bank.put(id, n);
+            }
+        });
+        return bank;
+    }
+
+    private AccountState blockADone(Map<Integer, Integer> bank) {
+        return AccountState.builder()
+                .quests(finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
+                        Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
+                        Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY))
+                .levels(allSkills(20)).bankKnown(true).bank(bank).build();
+    }
+
+    /** Verifier finding 2026-12-21: Aggie taking the onions sent the route back to Fred's farm. */
+    @Test
+    public void makingTheYellowDyesDoesNotSendTheRouteBackForOnions() {
+        AccountState oneDye = blockADone(draynorTrip(Map.of(ItemID.ONION, 3, ItemID.YELLOWDYE, 1)));
+        AccountState bothDyes = blockADone(draynorTrip(Map.of(ItemID.ONION, 1, ItemID.YELLOWDYE, 2)));
+
+        assertEquals(F2pRoute.MAKE_YELLOW_DYE, currentId(oneDye));
+        assertEquals(F2pRoute.MAKE_RED_DYE, currentId(bothDyes));
+    }
+
+    @Test
+    public void makingTheRedDyeDoesNotSendTheRouteBackForRedberries() {
+        AccountState state = blockADone(draynorTrip(Map.of(ItemID.ONION, 1, ItemID.YELLOWDYE, 2,
+                ItemID.REDBERRIES, 2, ItemID.REDDYE, 1)));
+
+        assertEquals(F2pRoute.BUY_ROPE, currentId(state));
+    }
+
+    @Test
+    public void handingThurgoThePieDoesNotSendTheRouteBackForAPieDish() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.THE_KNIGHTS_SWORD, QuestState.IN_PROGRESS);
+        AccountState state = AccountState.builder().quests(quests).bankKnown(true).build();
+
+        assertEquals(Check.MET, step(F2pRoute.GATHER_PIE_DISH).getDone().check(state).getCheck());
+    }
 }

@@ -136,4 +136,24 @@ public class RoomMakerTest {
         assertFalse(room.due(clay));
         assertEquals(3, (int) carried.get(ItemID.BEER));
     }
+
+    /** A quest step fills no slots itself, but its kit does: room is made for the banked kit. */
+    @Test
+    public void roomIsMadeForAKitTheBankHolds() {
+        Step princeAli = route.stream().filter(s -> s.getId().equals("quest-prince-ali-rescue")).findFirst()
+                .orElseThrow();
+        bank.when(() -> Rs2Bank.count(anyInt())).thenAnswer(i ->
+                Ledger.KITS.get("quest-prince-ali-rescue").containsKey(i.<Integer>getArgument(0)) ? 5 : 0);
+        // Doric's clay is used within the look-ahead and stays; the pie dish waits for Thurgo.
+        carried.put(ItemID.CLAY, 6);
+        carried.put(ItemID.PIEDISH, 1);
+        otherSlots = 14;
+
+        assertTrue(room.due(princeAli));
+        for (int tick = 0; tick < 20 && room.due(princeAli); tick++) {
+            room.make(princeAli);
+        }
+        assertFalse(carried.containsKey(ItemID.PIEDISH));
+        assertTrue(carried.containsKey(ItemID.CLAY));
+    }
 }
