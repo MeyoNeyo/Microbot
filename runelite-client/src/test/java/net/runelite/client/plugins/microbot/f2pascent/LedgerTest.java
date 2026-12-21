@@ -99,4 +99,13 @@ public class LedgerTest {
             org.junit.Assert.assertTrue(String.valueOf(reward), Ledger.ITEMS.contains(reward));
         }
     }
+
+    @Test
+    public void piratesTreasureKeepsRoomForTheCasketAndItsReward() {
+        // A real run reached the Falador Park dig with 28 of 28 slots full.
+        String step = F2pRoute.questId(net.runelite.api.Quest.PIRATES_TREASURE);
+
+        assertEquals(2, Ledger.slotsNeeded(step, id -> 0));
+        assertEquals(0, Ledger.slotsNeeded(step, id -> id == ItemID.GOLD_RING || id == ItemID.EMERALD ? 1 : 0));
+    }
 }

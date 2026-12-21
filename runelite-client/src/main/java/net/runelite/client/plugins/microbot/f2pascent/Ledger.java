@@ -54,6 +54,9 @@ public final class Ledger {
             Map.entry(F2pRoute.GATHER_REDBERRIES, gains(Set.of(ItemID.REDBERRIES), 4)),
             Map.entry(F2pRoute.GATHER_COPPER, gains(Set.of(ItemID.COPPER_ORE), 5, ItemID.BRONZE_PICKAXE)),
             Map.entry(F2pRoute.GATHER_TIN, gains(Set.of(ItemID.TIN_ORE), 1, ItemID.BRONZE_PICKAXE)),
+            // The Falador Park dig gives a casket, opened into a gold ring and an emerald (coins stack).
+            Map.entry(F2pRoute.questId(Quest.PIRATES_TREASURE), gains(Set.of(ItemID.PIRATE_CASKET, ItemID.GOLD_RING,
+                    ItemID.EMERALD), 2, ItemID.SPADE)),
             Map.entry(F2pRoute.GATHER_ASHES, gains(Set.of(ItemID.ASHES, ItemID.LOGS), 2, ItemID.BRONZE_AXE,
                     ItemID.TINDERBOX)),
             Map.entry(F2pRoute.BUY_HAMMER, gains(Set.of(ItemID.HAMMER), 1)),
