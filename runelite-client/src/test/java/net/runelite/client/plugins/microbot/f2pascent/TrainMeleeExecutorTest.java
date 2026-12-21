@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -99,8 +100,26 @@ public class TrainMeleeExecutorTest {
     }
 
     @Test
-    public void trainsTheLowestSkillBelowTheTarget() {
+    public void trainsInRoundsOfFiveStrengthFirst() {
+        levels.putAll(Map.of(Skill.STRENGTH, 1, Skill.ATTACK, 1, Skill.DEFENCE, 1));
         assertEquals(Skill.STRENGTH, executor.skillToTrain().orElseThrow());
+        levels.put(Skill.STRENGTH, 5);
+        assertEquals(Skill.ATTACK, executor.skillToTrain().orElseThrow());
+        levels.put(Skill.ATTACK, 5);
+        assertEquals(Skill.DEFENCE, executor.skillToTrain().orElseThrow());
+        levels.put(Skill.DEFENCE, 5);
+        assertEquals("the next round starts with Strength again", Skill.STRENGTH, executor.skillToTrain().orElseThrow());
+    }
+
+    @Test
+    public void aSkillAtItsOwnTargetSitsOutTheLaterRounds() {
+        TrainMeleeExecutor beforeVampyre = new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS);
+        levels.putAll(Map.of(Skill.STRENGTH, 15, Skill.ATTACK, 15, Skill.DEFENCE, 15));
+        assertEquals(Skill.STRENGTH, beforeVampyre.skillToTrain().orElseThrow());
+        levels.put(Skill.STRENGTH, 20);
+        assertEquals("Attack stops at 15 before Vampyre Slayer", Skill.DEFENCE, beforeVampyre.skillToTrain().orElseThrow());
+        levels.put(Skill.DEFENCE, 20);
+        assertTrue(beforeVampyre.skillToTrain().isEmpty());
     }
 
     @Test

@@ -20,8 +20,10 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 /**
- * Trains Attack, Strength and Defence to {@code level}, one game action per call: the lowest of
- * the three below the target is trained (ties in that order), the combat style is set for it, and
+ * Trains Strength, Attack and Defence to their targets in rounds of {@value #ROUND} levels, Strength
+ * first because it raises the max hit: Strength to 5, Attack to 5, Defence to 5, then each to 10,
+ * and so on, a round never past a skill's own target. One game action per call: the combat style
+ * is set for the skill of the moment, and
  * the nearest free animal is attacked: chickens while that skill is below {@value #CHICKENS_UNTIL}
  * (3 hitpoints, quick and safe kills), cows after that. Bones beside the player are picked up and
  * buried for Prayer, feathers are picked up (one stacked slot). Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests
@@ -43,31 +45,45 @@ public class TrainMeleeExecutor implements StepExecutor {
     private static final int TIMEOUT_MS = 3000;
     /** Picked up beside the player: bones to bury, feathers (stackable) to keep. */
     static final List<Integer> LOOT = List.of(ItemID.BONES, ItemID.FEATHER);
-    static final List<Skill> SKILLS = List.of(Skill.ATTACK, Skill.STRENGTH, Skill.DEFENCE);
+    /** Levels per round; within a round the skills come in {@link #SKILLS} order. */
+    static final int ROUND = 5;
+    static final List<Skill> SKILLS = List.of(Skill.STRENGTH, Skill.ATTACK, Skill.DEFENCE);
     /** Sword styles: stab trains Attack, lunge Strength, block Defence (varp COM_MODE values). */
     static final Map<Skill, Integer> STYLE = Map.of(Skill.ATTACK, 0, Skill.STRENGTH, 1, Skill.DEFENCE, 3);
     private static final Map<Integer, Integer> STYLE_BUTTON = Map.of(0, InterfaceID.CombatInterface._0,
             1, InterfaceID.CombatInterface._1, 3, InterfaceID.CombatInterface._3);
 
     private final Approach approach = new Approach();
-    private final int level;
+    private final Map<Skill, Integer> targets;
     private int failedAttempts;
     private String status = "Not started";
 
+    /** The same target for all three. */
     public TrainMeleeExecutor(int level) {
-        this.level = level;
+        this(Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level));
     }
 
-    /** The skill to train now: the lowest of the three below the target; empty when all reached it. */
+    public TrainMeleeExecutor(Map<Skill, Integer> targets) {
+        this.targets = Map.copyOf(targets);
+    }
+
+    /** The skill to train now: the first below the current round's level; empty when all reached their target. */
     Optional<Skill> skillToTrain() {
-        Skill lowest = null;
-        for (Skill skill : SKILLS) {
-            int real = Rs2Player.getRealSkillLevel(skill);
-            if (real < level && (lowest == null || real < Rs2Player.getRealSkillLevel(lowest))) {
-                lowest = skill;
+        int highest = targets.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        for (int round = ROUND; round < highest + ROUND; round += ROUND) {
+            for (Skill skill : SKILLS) {
+                int goal = Math.min(round, targets.getOrDefault(skill, 0));
+                if (Rs2Player.getRealSkillLevel(skill) < goal) {
+                    return Optional.of(skill);
+                }
             }
         }
-        return Optional.ofNullable(lowest);
+        return Optional.empty();
+    }
+
+    private int goal(Skill skill) {
+        int real = Rs2Player.getRealSkillLevel(skill);
+        return Math.min(targets.getOrDefault(skill, 0), (real / ROUND + 1) * ROUND);
     }
 
     @Override
@@ -75,12 +91,12 @@ public class TrainMeleeExecutor implements StepExecutor {
         Optional<Skill> train = skillToTrain();
         if (train.isEmpty()) {
             failedAttempts = 0;
-            status = "Attack, Strength and Defence are " + level;
+            status = "Strength, Attack and Defence reached " + targets;
             return Result.DONE;
         }
         Skill skill = train.get();
         if (Rs2Player.isInCombat() || Rs2Player.isAnimating()) {
-            return working("Fighting (" + name(skill) + " " + Rs2Player.getRealSkillLevel(skill) + "/" + level + ")");
+            return working("Fighting (" + name(skill) + " " + Rs2Player.getRealSkillLevel(skill) + "/" + goal(skill) + ")");
         }
         if (Rs2Inventory.hasItem(ItemID.BONES)) {
             if (!Rs2Inventory.interact(ItemID.BONES, "Bury")

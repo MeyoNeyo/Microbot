@@ -82,7 +82,7 @@ public final class StepExecutors {
                 "Furnace", "Smelt", ItemID.COPPER_ORE, ItemID.BRONZE_BAR, 1, "Bronze bar"));
         executors.put(F2pRoute.GATHER_COOKED_MEAT, new GatherExecutor(F2pRoute.BARBARIAN_VILLAGE_MEAT,
                 GatherExecutor.Source.groundItem(), ItemID.COOKED_MEAT, 1, "cooked meat"));
-        executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(20));
+        executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS));
         executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(30));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())

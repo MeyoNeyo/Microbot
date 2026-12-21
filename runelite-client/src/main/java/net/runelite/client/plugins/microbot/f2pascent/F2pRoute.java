@@ -74,6 +74,9 @@ public final class F2pRoute {
     public static final String GATHER_COOKED_MEAT = "gather-cooked-meat";
     public static final String MELEE_20 = "melee-20";
     public static final String MELEE_30 = "melee-30";
+    /** The melee gate before Vampyre Slayer, whose reward is Attack experience. */
+    static final Map<Skill, Integer> MELEE_20_TARGETS = Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 15,
+            Skill.DEFENCE, 20);
     /** Prince Ali's 3 and Vampyre Slayer's 1 (for Dr. Harlow). */
     static final int BEERS = 4;
     /** Buckets count full or empty, so filling them does not undo the pick-up. */
@@ -251,7 +254,9 @@ public final class F2pRoute {
                 quest(Quest.RUNE_MYSTERIES),
                 quest(Quest.THE_RESTLESS_GHOST),
                 quest(Quest.MISTHALIN_MYSTERY),
-                train(MELEE_20, "Melee 20/20/20", melee(20)),
+                // Vampyre Slayer gives 4,825 Attack experience (1 to 20 on its own), so Attack stops
+                // at 15 before it; Count Draynor is level 34 with a max hit of 3.
+                train(MELEE_20, "Melee: Strength 20, Attack 15, Defence 20", melee(MELEE_20_TARGETS)),
                 // Quest block B. Draynor first: ashes from the trees by the bank, the dyes
                 // (ingredients from that bank) and the rope; then a hammer for Vampyre Slayer at
                 // the Lumbridge store and the bronze bar at the Al Kharid furnace on the way to
@@ -366,6 +371,11 @@ public final class F2pRoute {
 
     static String questId(Quest quest) {
         return "quest-" + quest.name().toLowerCase(Locale.ROOT).replaceAll("_+", "-");
+    }
+
+    private static Requirement melee(Map<Skill, Integer> targets) {
+        return allOf(targets.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .map(e -> skillAtLeast(e.getKey(), e.getValue())).toArray(Requirement[]::new));
     }
 
     private static Requirement melee(int level) {
