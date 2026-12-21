@@ -117,7 +117,7 @@ public class F2pAscentRunnerTest {
     }
 
     /** Room to make for a step until made once. */
-    private static final class FakeRoom implements Room {
+    private static final class FakeRoom implements Prep {
         private boolean due;
         private int makes;
 
@@ -140,7 +140,7 @@ public class F2pAscentRunnerTest {
         F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
         FakeRoom room = new FakeRoom();
         room.due = true;
-        runner.makeRoom(room);
+        runner.prepare(room);
 
         runner.act(snapshot(false));
 
@@ -157,7 +157,7 @@ public class F2pAscentRunnerTest {
         F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
         FakeRoom room = new FakeRoom();
         room.due = true;
-        runner.makeRoom(room);
+        runner.prepare(room);
 
         runner.act(snapshot(false));
 

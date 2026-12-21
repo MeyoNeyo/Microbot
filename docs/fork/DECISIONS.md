@@ -235,3 +235,14 @@ Why: the user asked that the route never pick everything up and then lack room f
 ironman guides carry what the current trip uses and bank the rest. A look-ahead of steps stands in
 for "this trip", because the route has no trip boundaries as data.
 
+## 2026-12-21: train melee on cows, fetch quest kits from the bank, Mudfoot last
+
+Choice: the melee gates run on a cow trainer (Lumbridge pen; lowest of Attack/Strength/Defence;
+bones buried for Prayer, the lamp skill). Every quest with banked items gets a kit taken out of the
+bank before it starts. Copper and tin are mined at the south-east Varrock mine beside the
+redberries; the bronze bar is smelted at Al Kharid on the way to Hassan; ashes come from a fire by
+the Draynor bank on the dye trip. Mudfoot's Big Adventure moves to the end: no Quest Helper exists
+for it, so in its old place it stopped the route. Beers go to 4 (Vampyre Slayer needs one).
+Why: the user wants a long unattended run; these were the stops between Romeo & Juliet and Prince
+Ali Rescue. Spots come from the wiki's raw map and spawn templates.
+

@@ -37,7 +37,7 @@ public class LedgerTest {
     public void slotsNeededShrinkAsTheStepCollects() {
         Map<Integer, Integer> carried = Map.of(ItemID.BEER, 2);
 
-        assertEquals(1, Ledger.slotsNeeded(F2pRoute.BUY_BEERS, id -> carried.getOrDefault(id, 0)));
+        assertEquals(F2pRoute.BEERS - 2, Ledger.slotsNeeded(F2pRoute.BUY_BEERS, id -> carried.getOrDefault(id, 0)));
         assertEquals(0, Ledger.slotsNeeded(F2pRoute.BANK_FOR_CLAY, id -> 0));
     }
 
@@ -66,5 +66,29 @@ public class LedgerTest {
     @Test
     public void coinsAreNeverBankedForRoom() {
         assertFalse(Ledger.ITEMS.contains(ItemID.COINS));
+    }
+
+    @Test
+    public void everyKitBelongsToARouteStep() {
+        Set<String> ids = route.stream().map(Step::getId).collect(Collectors.toSet());
+
+        for (String id : Ledger.KITS.keySet()) {
+            assertTrue("not on the route: " + id, ids.contains(id));
+        }
+    }
+
+    @Test
+    public void princeAlisKitHoldsEverythingItsQuestHelperAsksFor() {
+        Map<Integer, Integer> kit = Ledger.KITS.get("quest-prince-ali-rescue");
+
+        assertTrue(kit.keySet().containsAll(Set.of(ItemID.SOFTCLAY, ItemID.BALL_OF_WOOL, ItemID.YELLOWDYE,
+                ItemID.REDBERRIES, ItemID.ASHES, ItemID.BUCKET_WATER, ItemID.POT_FLOUR, ItemID.BRONZE_BAR,
+                ItemID.PINK_SKIRT, ItemID.BEER, ItemID.ROPE)));
+        assertEquals(3, (int) kit.get(ItemID.BEER));
+    }
+
+    @Test
+    public void kitItemsAreKeptWhileTheirStepIsNear() {
+        assertTrue(Ledger.keep(route, F2pRoute.SMELT_BRONZE_BAR).containsAll(Set.of(ItemID.BEER, ItemID.ROPE)));
     }
 }

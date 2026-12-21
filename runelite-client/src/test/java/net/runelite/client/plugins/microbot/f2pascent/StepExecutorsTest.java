@@ -1,6 +1,5 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -58,11 +57,11 @@ public class StepExecutorsTest {
 
     /** Training has no executor yet, so an unattended run stops there instead of skipping it. */
     @Test
-    public void trainingStepsHaveNoExecutorYet() {
+    public void meleeTrainingStepsRunOnTheTrainer() {
         Map<String, StepExecutor> executors = StepExecutors.create();
         for (Step step : F2pRoute.build()) {
             if (step.getKind() == Step.Kind.TRAIN) {
-                assertFalse(step.getId(), executors.containsKey(step.getId()));
+                assertTrue(step.getId(), executors.get(step.getId()) instanceof TrainMeleeExecutor);
             }
         }
     }

@@ -64,6 +64,16 @@ public final class F2pRoute {
     public static final String MAKE_RED_DYE = "make-red-dye";
     public static final String BUY_ROPE = "buy-rope";
     public static final String BUY_BEADS = "buy-beads";
+    public static final String GATHER_COPPER = "gather-copper";
+    public static final String GATHER_TIN = "gather-tin";
+    public static final String GATHER_ASHES = "gather-ashes";
+    public static final String BUY_HAMMER = "buy-hammer";
+    public static final String SMELT_BRONZE_BAR = "smelt-bronze-bar";
+    public static final String GATHER_COOKED_MEAT = "gather-cooked-meat";
+    public static final String MELEE_20 = "melee-20";
+    public static final String MELEE_30 = "melee-30";
+    /** Prince Ali's 3 and Vampyre Slayer's 1 (for Dr. Harlow). */
+    static final int BEERS = 4;
     /** Buckets count full or empty, so filling them does not undo the pick-up. */
     static final Set<Integer> BUCKETS = Set.of(ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER);
     /** Clay counts soft too, so making the key print's soft clay does not undo the mining. */
@@ -91,12 +101,17 @@ public final class F2pRoute {
     static final WorldPoint MORGAN_GARLIC_CUPBOARD = new WorldPoint(3096, 3270, 1);
     static final WorldPoint VARROCK_REDBERRY_BUSHES = new WorldPoint(3274, 3372, 0);
     static final WorldPoint THESSALIA = new WorldPoint(3206, 3417, 0);
-    /** Dr. Harlow's spot from the Quest Helper's Vampyre Slayer; the bartender is in the same room. */
-    static final WorldPoint BLUE_MOON_INN = new WorldPoint(3224, 3399, 0);
+    // Spots from the OSRS Wiki's map and spawn templates (raw wikitext), 2026-12-21.
+    static final WorldPoint BLUE_MOON_INN = new WorldPoint(3226, 3398, 0);
+    static final WorldPoint VARROCK_SE_MINE = new WorldPoint(3287, 3365, 0);
+    static final WorldPoint AL_KHARID_FURNACE = new WorldPoint(3273, 3187, 0);
+    static final WorldPoint BARBARIAN_VILLAGE_MEAT = new WorldPoint(3077, 3441, 0);
+    /** Trees beside the Draynor bank ("a popular spot", the wiki's Tree page). */
+    static final WorldPoint DRAYNOR_BANK_TREES = new WorldPoint(3092, 3245, 0);
     /** Bucket spawn and sink from the Quest Helper's Demon Slayer. */
     static final WorldPoint VARROCK_PALACE_BUCKET = new WorldPoint(3221, 3497, 1);
     static final WorldPoint VARROCK_PALACE_SINK = new WorldPoint(3224, 3495, 0);
-    /** The wiki places a pie dish spawn in Varrock Palace without a tile; the kitchen is the guess. */
+    /** The wiki's Varrock Palace pie dish spawn (3222,3494). */
     static final WorldPoint VARROCK_PALACE_KITCHEN = new WorldPoint(3222, 3494, 0);
     /** Aggie and Ned from the Quest Helper's Prince Ali Rescue. */
     static final WorldPoint AGGIE = new WorldPoint(3086, 3257, 0);
@@ -192,8 +207,8 @@ public final class F2pRoute {
                 part(Quest.PIRATES_TREASURE, 3, "treasure map"),
                 // Still in the Blue Moon Inn: Prince Ali's beers. Then the palace kitchen: two
                 // buckets of water (soft clay, Aggie's paste) and the pie dish for Thurgo's pie.
-                gather(BUY_BEERS, "Buy 3 beers",
-                        anyOf(itemOwned(ItemID.BEER, 3, "Beer"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(BUY_BEERS, "Buy " + BEERS + " beers",
+                        anyOf(itemOwned(ItemID.BEER, BEERS, "Beer"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_BUCKETS, "Pick up 2 buckets",
                         anyOf(itemsOwned(BUCKETS, 2, "Buckets"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(FILL_BUCKETS, "Fill 2 buckets with water",
@@ -216,15 +231,24 @@ public final class F2pRoute {
                         anyOf(itemOwned(ItemID.SOFTCLAY, 1, "Soft clay"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_REDBERRIES, "Pick 5 redberries",
                         anyOf(itemOwned(ItemID.REDBERRIES, 5, "Redberries"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                // The south-east mine is beside the bushes: copper and tin for Prince Ali's bronze
+                // bar, and Doric's 4 copper.
+                gather(GATHER_COPPER, "Mine 5 copper", copperDone()),
+                gather(GATHER_TIN, "Mine 1 tin",
+                        anyOf(itemOwned(ItemID.TIN_ORE, 1, "Tin ore"), itemOwned(ItemID.BRONZE_BAR, 1, "Bronze bar"),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // Trip 6, Falador park dig, then back via the Wizards' Tower to Lumbridge.
                 quest(Quest.PIRATES_TREASURE),
                 quest(Quest.RUNE_MYSTERIES),
                 quest(Quest.THE_RESTLESS_GHOST),
                 quest(Quest.MISTHALIN_MYSTERY),
-                train("melee-20", "Melee 20/20/20", melee(20)),
-                quest(Quest.MUDFOOTS_BIG_ADVENTURE),
-                // Quest block B. Draynor first: the dyes (ingredients from the bank beside Aggie)
-                // and the rope, which the Quest Helper needs but does not fetch.
+                train(MELEE_20, "Melee 20/20/20", melee(20)),
+                // Quest block B. Draynor first: ashes from the trees by the bank, the dyes
+                // (ingredients from that bank) and the rope; then a hammer for Vampyre Slayer at
+                // the Lumbridge store and the bronze bar at the Al Kharid furnace on the way to
+                // Hassan. The Quest Helper needs all of these but does not fetch them.
+                gather(GATHER_ASHES, "Burn logs for ashes",
+                        anyOf(itemOwned(ItemID.ASHES, 1, "Ashes"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(MAKE_YELLOW_DYE, "2 yellow dye from Aggie",
                         anyOf(itemOwned(ItemID.YELLOWDYE, 2, "Yellow dye"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(MAKE_RED_DYE, "Red dye from Aggie",
@@ -232,6 +256,10 @@ public final class F2pRoute {
                                 questStarted(Quest.GOBLIN_DIPLOMACY))),
                 gather(BUY_ROPE, "Buy a rope from Ned",
                         anyOf(itemOwned(ItemID.ROPE, 1, "Rope"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(BUY_HAMMER, "Buy a hammer",
+                        anyOf(itemOwned(ItemID.HAMMER, 1, "Hammer"), questDone(Quest.VAMPYRE_SLAYER))),
+                gather(SMELT_BRONZE_BAR, "Smelt a bronze bar",
+                        anyOf(itemOwned(ItemID.BRONZE_BAR, 1, "Bronze bar"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 quest(Quest.PRINCE_ALI_RESCUE),
                 quest(Quest.ERNEST_THE_CHICKEN),
                 quest(Quest.VAMPYRE_SLAYER),
@@ -242,11 +270,13 @@ public final class F2pRoute {
                 quest(Quest.GOBLIN_DIPLOMACY),
                 quest(Quest.BLACK_KNIGHTS_FORTRESS, questPointsAtLeast(12)),
                 quest(Quest.DEMON_SLAYER),
+                gather(GATHER_COOKED_MEAT, "Cooked meat from Barbarian Village",
+                        anyOf(itemOwned(ItemID.COOKED_MEAT, 1, "Cooked meat"), questStarted(Quest.BELOW_ICE_MOUNTAIN))),
                 quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
                 quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
                 quest(Quest.WITCHS_POTION),
                 quest(Quest.THE_IDES_OF_MILK),
-                train("melee-30", "Melee 30/30/30", melee(30)),
+                train(MELEE_30, "Melee 30/30/30", melee(30)),
                 quest(Quest.THE_CORSAIR_CURSE),
                 // Imp Catcher waits for the Grand Exchange: the beads are bought, not farmed.
                 new Step(BUY_BEADS, "Buy the 4 beads on the Grand Exchange", Step.Kind.GATHER,
@@ -254,6 +284,8 @@ public final class F2pRoute {
                                 questDone(Quest.IMP_CATCHER)),
                         List.of(tradeUnlocked())),
                 quest(Quest.IMP_CATCHER),
+                // No Quest Helper exists for it: last, so it holds up nothing else.
+                quest(Quest.MUDFOOTS_BIG_ADVENTURE),
                 // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an
                 // account that did the quest below these levels does not stall here.
                 new Step("ds1-readiness", "Dragon Slayer I readiness", Step.Kind.GATE,
@@ -292,6 +324,14 @@ public final class F2pRoute {
     /** 6 for Doric's Quest, 1 soft clay for Prince Ali's key print; both quests come later. */
     private static Requirement clayDone() {
         return anyOf(itemsOwned(CLAY_OR_SOFT, 7, "Clay"), questStarted(Quest.PRINCE_ALI_RESCUE),
+                questStarted(Quest.DORICS_QUEST));
+    }
+
+    /** 5 copper: 1 for the bronze bar, 4 for Doric's Quest. */
+    private static Requirement copperDone() {
+        return anyOf(itemOwned(ItemID.COPPER_ORE, 5, "Copper ore"),
+                allOf(anyOf(itemOwned(ItemID.BRONZE_BAR, 1, "Bronze bar"), questStarted(Quest.PRINCE_ALI_RESCUE)),
+                        itemOwned(ItemID.COPPER_ORE, 4, "Copper ore")),
                 questStarted(Quest.DORICS_QUEST));
     }
 

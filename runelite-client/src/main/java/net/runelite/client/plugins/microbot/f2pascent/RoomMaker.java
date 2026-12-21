@@ -18,7 +18,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
  * not land it gives up for that step, so the step runs and reports the full inventory itself.
  */
 @Slf4j
-public class RoomMaker implements Room {
+public class RoomMaker implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int BANK_TIMEOUT_MS = 3000;
 

@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -60,8 +61,8 @@ public class F2pAscentRunner extends Script {
     private volatile String activeStepId;
     /** XP lamps to use between actions; none until the plugin hands them over. */
     private volatile Lamps lamps;
-    /** Makes inventory room before a step; none until the plugin hands it over. */
-    private volatile Room room;
+    /** What gets a step ready before it acts (room, kit), in order; none until the plugin hands them over. */
+    private volatile List<Prep> preps = List.of();
 
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
@@ -74,9 +75,9 @@ public class F2pAscentRunner extends Script {
         this.executors = newExecutors.get();
     }
 
-    /** Banks ledger items the coming steps do not use when a step needs more free slots. */
-    void makeRoom(Room room) {
-        this.room = room;
+    /** Gets each step ready before it acts, the first prep that is due taking the tick. */
+    void prepare(Prep... preps) {
+        this.preps = List.of(preps);
     }
 
     /** Uses XP lamps from the inventory between the route's actions. */
@@ -154,10 +155,13 @@ public class F2pAscentRunner extends Script {
             setStatus(new Status(State.WORKING, carried.use()), step);
             return;
         }
-        Room space = room;
-        if (space != null && !executor.busy() && space.due(step)) {
-            setStatus(new Status(State.WORKING, space.make(step)), step);
-            return;
+        if (!executor.busy()) {
+            for (Prep prep : preps) {
+                if (prep.due(step)) {
+                    setStatus(new Status(State.WORKING, prep.make(step)), step);
+                    return;
+                }
+            }
         }
         activeStepId = step.getId();
         StepExecutor.Result result = executor.execute(step);

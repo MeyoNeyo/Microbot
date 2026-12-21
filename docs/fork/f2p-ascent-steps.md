@@ -107,9 +107,20 @@ never gets in a step, on a trip that passes the source anyway:
 | `make-yellow-dye`, `make-red-dye` | Aggie; ingredients from the Draynor bank | wig, orange dye |
 | `buy-rope` | Ned's shop | Prince Ali |
 | `buy-beads` | Grand Exchange, needs the trade unlock | Imp Catcher |
+| `gather-copper`, `gather-tin` | South-east Varrock mine, beside the redberries | bronze bar, Doric's |
+| `gather-ashes` | trees by the Draynor bank: chop, light, take the ashes | Aggie's paste |
+| `buy-hammer` | Lumbridge general store | Vampyre Slayer |
+| `smelt-bronze-bar` | Al Kharid furnace, on the way to Hassan | Prince Ali |
+| `gather-cooked-meat` | Barbarian Village long hall spawn | Below Ice Mountain |
 
-Still open: ashes and the bronze bar (Prince Ali) and cooked meat (Below Ice Mountain) have no
-route step yet.
+`melee-20` and `melee-30` train on the Lumbridge cows (lowest of Attack, Strength, Defence first;
+bones are buried). Mudfoot's Big Adventure has no Quest Helper, so it sits last before Dragon
+Slayer I. Before a step acts, `KitFetcher` takes its kit (`Ledger.KITS`) out of the bank, because
+the Quest Helper does not; then `RoomMaker` makes inventory room.
+
+Known gaps after Prince Ali: Vampyre Slayer needs food for Count Draynor; Doric's Quest needs 2
+iron ore (Mining 15); Goblin Diplomacy, Black Knights' Fortress, Witch's Potion and The Knight's
+Sword items are not fetched yet.
 
 ## 3. Inventory policy
 

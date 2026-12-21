@@ -48,7 +48,7 @@ public final class StepExecutors {
         executors.put(F2pRoute.BUY_PINK_SKIRT,
                 new ShopBuyExecutor(F2pRoute.THESSALIA, "Thessalia", ItemID.PINK_SKIRT, "pink skirt"));
         executors.put(F2pRoute.BUY_BEERS, new TalkBuyExecutor(F2pRoute.BLUE_MOON_INN, "Bartender",
-                List.of("A glass of your finest ale please."), ItemID.BEER, 3, "beer"));
+                List.of("A glass of your finest ale please."), ItemID.BEER, F2pRoute.BEERS, "beer"));
         executors.put(F2pRoute.GATHER_BUCKETS, new GatherExecutor(F2pRoute.VARROCK_PALACE_BUCKET,
                 GatherExecutor.Source.groundItem(), ItemID.BUCKET_EMPTY, 2, "bucket"));
         executors.put(F2pRoute.FILL_BUCKETS, new UseItemOnObjectExecutor(F2pRoute.VARROCK_PALACE_SINK,
@@ -71,6 +71,19 @@ public final class StepExecutors {
                 new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead"),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.BLACK_BEAD, "Black bead"),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.WHITE_BEAD, "White bead")), BEAD_MAX_PRICE));
+        executors.put(F2pRoute.GATHER_COPPER, new GatherExecutor(F2pRoute.VARROCK_SE_MINE,
+                GatherExecutor.Source.object("Copper rocks", "Mine"), ItemID.COPPER_ORE, 5, "copper ore"));
+        executors.put(F2pRoute.GATHER_TIN, new GatherExecutor(F2pRoute.VARROCK_SE_MINE,
+                GatherExecutor.Source.object("Tin rocks", "Mine"), ItemID.TIN_ORE, 1, "tin ore"));
+        executors.put(F2pRoute.GATHER_ASHES, new AshesExecutor(F2pRoute.DRAYNOR_BANK_TREES));
+        executors.put(F2pRoute.BUY_HAMMER,
+                new ShopBuyExecutor(F2pRoute.LUMBRIDGE_GENERAL_STORE, "Shop keeper", ItemID.HAMMER, "hammer"));
+        executors.put(F2pRoute.SMELT_BRONZE_BAR, new MakeAtObjectExecutor(F2pRoute.AL_KHARID_FURNACE,
+                "Furnace", "Smelt", ItemID.COPPER_ORE, ItemID.BRONZE_BAR, 1, "Bronze bar"));
+        executors.put(F2pRoute.GATHER_COOKED_MEAT, new GatherExecutor(F2pRoute.BARBARIAN_VILLAGE_MEAT,
+                GatherExecutor.Source.groundItem(), ItemID.COOKED_MEAT, 1, "cooked meat"));
+        executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(20));
+        executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(30));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())
                     .ifPresent(quest -> executors.put(step.getId(), new QuestHelperExecutor(quest)));

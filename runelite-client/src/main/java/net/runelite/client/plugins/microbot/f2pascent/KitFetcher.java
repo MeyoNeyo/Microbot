@@ -1,0 +1,86 @@
+package net.runelite.client.plugins.microbot.f2pascent;
+
+import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
+
+import java.util.Map;
+import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+
+/**
+ * Takes a step's kit ({@link Ledger#KITS}) out of the bank before the step acts: the Quest Helper
+ * runs with its own item fetching off, so a quest whose items are banked would stall. Only items
+ * the bank cache holds are fetched; one short in the bank is left for the step to report. One
+ * action per call: open the nearest bank, take one item, close the bank once the kit is carried.
+ * After {@value #MAX_FAILED_ATTEMPTS} actions in a row that do not land it gives up for that step.
+ */
+@Slf4j
+public class KitFetcher implements Prep {
+    static final int MAX_FAILED_ATTEMPTS = 3;
+    private static final int BANK_TIMEOUT_MS = 3000;
+
+    private boolean bankOpenedHere;
+    private int failedAttempts;
+    private String failedStepId;
+
+    @Override
+    public boolean due(Step step) {
+        if (bankOpenedHere) {
+            return true;
+        }
+        return !step.getId().equals(failedStepId) && missing(step).isPresent();
+    }
+
+    @Override
+    public String make(Step step) {
+        Optional<Map.Entry<Integer, Integer>> next = missing(step);
+        if (next.isEmpty() || Rs2Inventory.isFull()) {
+            bankOpenedHere = false;
+            if (Rs2Bank.isOpen()) {
+                Rs2Bank.closeBank();
+            }
+            return next.isEmpty() ? "Kit carried for " + step.getTitle() : "Inventory full while taking the kit";
+        }
+        if (!Rs2Bank.isOpen()) {
+            if (!Rs2Bank.walkToBankAndUseBank() || !Rs2Bank.isOpen()) {
+                return failed(step, "Could not reach a bank for the kit");
+            }
+            bankOpenedHere = true;
+            failedAttempts = 0;
+            return "Bank opened for the kit of " + step.getTitle();
+        }
+        bankOpenedHere = true;
+        int id = next.get().getKey();
+        int carried = Rs2Inventory.count(id);
+        int amount = Math.min(next.get().getValue() - carried, Rs2Bank.count(id));
+        if (!Rs2Bank.withdrawX(id, amount) || !sleepUntil(() -> Rs2Inventory.count(id) > carried, BANK_TIMEOUT_MS)) {
+            return failed(step, "Could not take item " + id + " out of the bank");
+        }
+        failedAttempts = 0;
+        log.info(F2paLog.format("kit", "step", step.getId(), "item", id, "amount", amount));
+        return "Took item " + id + " out of the bank";
+    }
+
+    /** The first kit item short in the inventory that the bank holds. */
+    private static Optional<Map.Entry<Integer, Integer>> missing(Step step) {
+        return Ledger.KITS.getOrDefault(step.getId(), Map.of()).entrySet().stream()
+                .filter(e -> Rs2Inventory.count(e.getKey()) < e.getValue() && Rs2Bank.count(e.getKey()) > 0)
+                .sorted(Map.Entry.comparingByKey())
+                .findFirst();
+    }
+
+    private String failed(Step step, String reason) {
+        failedAttempts++;
+        if (failedAttempts < MAX_FAILED_ATTEMPTS) {
+            return reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
+        }
+        failedAttempts = 0;
+        failedStepId = step.getId();
+        bankOpenedHere = false;
+        if (Rs2Bank.isOpen()) {
+            Rs2Bank.closeBank();
+        }
+        return reason + ": the step goes on without it";
+    }
+}

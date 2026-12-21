@@ -43,7 +43,7 @@ public final class Ledger {
             Map.entry(F2pRoute.SPIN_WOOL, uses(ItemID.WOOL, ItemID.BALL_OF_WOOL)),
             Map.entry(F2pRoute.BUY_SPADE, gains(Set.of(ItemID.SPADE), 1)),
             Map.entry(F2pRoute.GATHER_GARLIC, gains(Set.of(ItemID.GARLIC), 1)),
-            Map.entry(F2pRoute.BUY_BEERS, gains(Set.of(ItemID.BEER), 3)),
+            Map.entry(F2pRoute.BUY_BEERS, gains(Set.of(ItemID.BEER), F2pRoute.BEERS)),
             Map.entry(F2pRoute.GATHER_BUCKETS, gains(F2pRoute.BUCKETS, 2)),
             Map.entry(F2pRoute.FILL_BUCKETS, uses(ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER)),
             Map.entry(F2pRoute.GATHER_PIE_DISH, gains(Set.of(ItemID.PIEDISH), 1)),
@@ -51,6 +51,14 @@ public final class Ledger {
             Map.entry(F2pRoute.GATHER_CLAY, gains(F2pRoute.CLAY_OR_SOFT, 7, ItemID.BRONZE_PICKAXE)),
             Map.entry(F2pRoute.MAKE_SOFT_CLAY, uses(ItemID.BUCKET_WATER, ItemID.CLAY, ItemID.SOFTCLAY)),
             Map.entry(F2pRoute.GATHER_REDBERRIES, gains(Set.of(ItemID.REDBERRIES), 5)),
+            Map.entry(F2pRoute.GATHER_COPPER, gains(Set.of(ItemID.COPPER_ORE), 5, ItemID.BRONZE_PICKAXE)),
+            Map.entry(F2pRoute.GATHER_TIN, gains(Set.of(ItemID.TIN_ORE), 1, ItemID.BRONZE_PICKAXE)),
+            Map.entry(F2pRoute.GATHER_ASHES, gains(Set.of(ItemID.ASHES, ItemID.LOGS), 2, ItemID.BRONZE_AXE,
+                    ItemID.TINDERBOX)),
+            Map.entry(F2pRoute.BUY_HAMMER, gains(Set.of(ItemID.HAMMER), 1)),
+            Map.entry(F2pRoute.SMELT_BRONZE_BAR, gains(Set.of(ItemID.BRONZE_BAR), 0, ItemID.COPPER_ORE, ItemID.TIN_ORE)),
+            Map.entry(F2pRoute.GATHER_COOKED_MEAT, gains(Set.of(ItemID.COOKED_MEAT), 1)),
+            Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), uses(ItemID.COOKED_MEAT)),
             // The dye steps take their onions and redberries out of the bank: room for those too.
             Map.entry(F2pRoute.MAKE_YELLOW_DYE, gains(Set.of(ItemID.YELLOWDYE, ItemID.ONION), 4)),
             Map.entry(F2pRoute.MAKE_RED_DYE, gains(Set.of(ItemID.REDDYE, ItemID.REDBERRIES), 3)),
@@ -58,14 +66,38 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.PRINCE_ALI_RESCUE), uses(ItemID.BALL_OF_WOOL, ItemID.YELLOWDYE,
                     ItemID.REDBERRIES, ItemID.POT_FLOUR, ItemID.BUCKET_WATER, ItemID.SOFTCLAY, ItemID.PINK_SKIRT,
                     ItemID.BEER, ItemID.ROPE, ItemID.ASHES, ItemID.BRONZE_BAR)),
-            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), uses(ItemID.GARLIC)),
+            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), uses(ItemID.GARLIC, ItemID.BEER, ItemID.HAMMER)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), uses(ItemID.CLAY, ItemID.COPPER_ORE, ItemID.IRON_ORE)),
             Map.entry(F2pRoute.BUY_BEADS, gains(Set.copyOf(F2pRoute.BEADS), 4)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), uses(F2pRoute.BEADS.stream().mapToInt(i -> i).toArray())));
 
+    /**
+     * Per step, the items it needs carried that may sit in the bank, taken out by {@link KitFetcher}
+     * before it acts. Quests are the main users: the Quest Helper does not take items out itself.
+     */
+    static final Map<String, Map<Integer, Integer>> KITS = Map.ofEntries(
+            Map.entry(F2pRoute.questId(Quest.PIRATES_TREASURE), Map.of(ItemID.SPADE, 1)),
+            Map.entry(F2pRoute.GATHER_CLAY, Map.of(ItemID.BRONZE_PICKAXE, 1)),
+            Map.entry(F2pRoute.GATHER_COPPER, Map.of(ItemID.BRONZE_PICKAXE, 1)),
+            Map.entry(F2pRoute.GATHER_TIN, Map.of(ItemID.BRONZE_PICKAXE, 1)),
+            Map.entry(F2pRoute.GATHER_ASHES, Map.of(ItemID.BRONZE_AXE, 1, ItemID.TINDERBOX, 1)),
+            Map.entry(F2pRoute.SMELT_BRONZE_BAR, Map.of(ItemID.COPPER_ORE, 1, ItemID.TIN_ORE, 1)),
+            Map.entry(F2pRoute.questId(Quest.PRINCE_ALI_RESCUE), Map.ofEntries(Map.entry(ItemID.BALL_OF_WOOL, 3),
+                    Map.entry(ItemID.YELLOWDYE, 1), Map.entry(ItemID.REDBERRIES, 1), Map.entry(ItemID.POT_FLOUR, 1),
+                    Map.entry(ItemID.BUCKET_WATER, 1), Map.entry(ItemID.SOFTCLAY, 1), Map.entry(ItemID.PINK_SKIRT, 1),
+                    Map.entry(ItemID.BEER, 3), Map.entry(ItemID.ROPE, 1), Map.entry(ItemID.ASHES, 1),
+                    Map.entry(ItemID.BRONZE_BAR, 1))),
+            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), Map.of(ItemID.GARLIC, 1, ItemID.BEER, 1, ItemID.HAMMER, 1)),
+            Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), Map.of(ItemID.CLAY, 6, ItemID.COPPER_ORE, 4, ItemID.IRON_ORE, 2)),
+            Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), Map.of(ItemID.COOKED_MEAT, 1)),
+            Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), F2pRoute.BEADS.stream()
+                    .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
+
     /** Every item the ledger knows; only these are banked to make room. Coins stack: never banked. */
-    static final Set<Integer> ITEMS = CARRY.values().stream()
-            .flatMap(c -> java.util.stream.Stream.concat(c.getProducts().stream(), c.getUses().stream()))
+    static final Set<Integer> ITEMS = java.util.stream.Stream.concat(
+                    CARRY.values().stream().flatMap(c -> java.util.stream.Stream.concat(
+                            c.getProducts().stream(), c.getUses().stream())),
+                    KITS.values().stream().flatMap(kit -> kit.keySet().stream()))
             .filter(id -> id != ItemID.COINS)
             .collect(Collectors.toUnmodifiableSet());
 
@@ -114,5 +146,6 @@ public final class Ledger {
             keep.addAll(carry.getProducts());
             keep.addAll(carry.getUses());
         }
+        keep.addAll(KITS.getOrDefault(stepId, Map.of()).keySet());
     }
 }

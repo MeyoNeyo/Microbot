@@ -24,7 +24,8 @@ public class F2pRouteTest {
             Map.entry(ItemID.ONION, 5), Map.entry(ItemID.GARLIC, 1), Map.entry(ItemID.REDBERRIES, 5),
             Map.entry(ItemID.PINK_SKIRT, 1), Map.entry(ItemID.POT_FLOUR, 3), Map.entry(ItemID.CLAY, 6),
             Map.entry(ItemID.SOFTCLAY, 1), Map.entry(ItemID.BUCKET_WATER, 1), Map.entry(ItemID.BUCKET_EMPTY, 1),
-            Map.entry(ItemID.BEER, 3), Map.entry(ItemID.PIEDISH, 1));
+            Map.entry(ItemID.BEER, 4), Map.entry(ItemID.PIEDISH, 1), Map.entry(ItemID.COPPER_ORE, 5),
+            Map.entry(ItemID.TIN_ORE, 1));
 
     private static Map<Skill, Integer> allSkills(int level) {
         Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
@@ -102,7 +103,7 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void afterQuestBlockAWithItsLedgerItemsAndMeleeTwentyMudfootIsNext() {
+    public void afterQuestBlockAWithItsLedgerItemsAndMeleeTwentyBlockBStartsWithTheAshes() {
         AccountState state = AccountState.builder()
                 .quests(finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
                         Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
@@ -112,7 +113,7 @@ public class F2pRouteTest {
                 .bank(LEDGER_A)
                 .build();
 
-        assertEquals("quest-mudfoots-big-adventure", currentId(state));
+        assertEquals(F2pRoute.GATHER_ASHES, currentId(state));
     }
 
     @Test
@@ -325,9 +326,10 @@ public class F2pRouteTest {
                 Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY);
         quests.put(Quest.PRINCE_ALI_RESCUE, QuestState.IN_PROGRESS);
         AccountState state = AccountState.builder().quests(quests).levels(allSkills(20)).bankKnown(true)
-                .bank(Map.of(ItemID.GARLIC, 1, ItemID.PIEDISH, 1)).build();
+                .bank(Map.of(ItemID.GARLIC, 1, ItemID.PIEDISH, 1, ItemID.COPPER_ORE, 4, ItemID.REDDYE, 1,
+                        ItemID.HAMMER, 1)).build();
 
-        assertEquals("quest-mudfoots-big-adventure", currentId(state));
+        assertEquals("quest-prince-ali-rescue", currentId(state));
     }
 
     @Test
@@ -430,7 +432,7 @@ public class F2pRouteTest {
     public void dyesAndRopeComeFromDraynorBeforePrinceAli() {
         List<String> ids = ids();
 
-        assertTrue(ids.indexOf("quest-mudfoots-big-adventure") < ids.indexOf(F2pRoute.MAKE_YELLOW_DYE));
+        assertTrue(ids.indexOf(F2pRoute.MELEE_20) < ids.indexOf(F2pRoute.MAKE_YELLOW_DYE));
         assertTrue(ids.indexOf(F2pRoute.MAKE_YELLOW_DYE) < ids.indexOf(F2pRoute.MAKE_RED_DYE));
         assertTrue(ids.indexOf(F2pRoute.MAKE_RED_DYE) < ids.indexOf(F2pRoute.BUY_ROPE));
         assertTrue(ids.indexOf(F2pRoute.BUY_ROPE) < ids.indexOf("quest-prince-ali-rescue"));
@@ -467,5 +469,50 @@ public class F2pRouteTest {
         assertEquals(Check.MET, beads.getDone().check(four).getCheck());
         assertEquals(Check.MET, beads.getDone().check(AccountState.builder()
                 .quests(finished(Quest.IMP_CATCHER)).build()).getCheck());
+    }
+
+    @Test
+    public void copperAndTinAreMinedBesideTheRedberriesBeforeLeavingVarrock() {
+        List<String> ids = ids();
+
+        assertTrue(ids.indexOf(F2pRoute.GATHER_REDBERRIES) < ids.indexOf(F2pRoute.GATHER_COPPER));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_COPPER) < ids.indexOf(F2pRoute.GATHER_TIN));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_TIN) < ids.indexOf("quest-pirates-treasure"));
+    }
+
+    @Test
+    public void smeltingTheBarKeepsDoricsCopperGathered() {
+        AccountState state = AccountState.builder().quests(finished()).bankKnown(true)
+                .bank(Map.of(ItemID.COPPER_ORE, 4, ItemID.BRONZE_BAR, 1)).build();
+
+        assertEquals(Check.MET, step(F2pRoute.GATHER_COPPER).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.GATHER_TIN).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.SMELT_BRONZE_BAR).getDone().check(state).getCheck());
+    }
+
+    @Test
+    public void princeAliIsPreparedInDraynorLumbridgeAndAlKharidRightBeforeIt() {
+        List<String> ids = ids();
+        int princeAli = ids.indexOf("quest-prince-ali-rescue");
+
+        assertTrue(ids.indexOf(F2pRoute.MELEE_20) < ids.indexOf(F2pRoute.GATHER_ASHES));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_ASHES) < ids.indexOf(F2pRoute.MAKE_YELLOW_DYE));
+        assertTrue(ids.indexOf(F2pRoute.BUY_ROPE) < ids.indexOf(F2pRoute.BUY_HAMMER));
+        assertTrue(ids.indexOf(F2pRoute.BUY_HAMMER) < ids.indexOf(F2pRoute.SMELT_BRONZE_BAR));
+        assertEquals(princeAli - 1, ids.indexOf(F2pRoute.SMELT_BRONZE_BAR));
+    }
+
+    @Test
+    public void mudfootWithoutAQuestHelperComesLastBeforeDragonSlayer() {
+        List<String> ids = ids();
+
+        assertEquals(ids.indexOf("ds1-readiness") - 1, ids.indexOf("quest-mudfoots-big-adventure"));
+    }
+
+    @Test
+    public void cookedMeatIsTakenBeforeBelowIceMountain() {
+        List<String> ids = ids();
+
+        assertEquals(ids.indexOf("quest-below-ice-mountain") - 1, ids.indexOf(F2pRoute.GATHER_COOKED_MEAT));
     }
 }
