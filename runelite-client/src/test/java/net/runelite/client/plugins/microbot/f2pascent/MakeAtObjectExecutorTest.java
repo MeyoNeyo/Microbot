@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
@@ -21,6 +22,7 @@ import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectM
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
@@ -51,13 +53,20 @@ public class MakeAtObjectExecutorTest {
     private MockedStatic<Rs2Widget> widget;
     private MockedStatic<Global> global;
     private boolean wheelReachable = true;
+    private MockedStatic<Rs2Tile> tile;
 
     @Before
     public void setUp() {
         Rs2TileObjectCache cache = mock(Rs2TileObjectCache.class);
         when(cache.query()).thenReturn(query);
         Rs2TileObjectModel wheel = mock(Rs2TileObjectModel.class);
-        when(wheel.isReachable()).thenAnswer(i -> wheelReachable);
+        TileObject wheelObject = mock(TileObject.class);
+        when(wheel.getTileObject()).thenReturn(wheelObject);
+        // Live, the model's own check answered "reachable" from the corridor behind the wall: it
+        // looks at the tiles beside the wheel, not at the wall edge between them.
+        when(wheel.isReachable()).thenReturn(true);
+        tile = Mockito.mockStatic(Rs2Tile.class);
+        tile.when(() -> Rs2Tile.isTileObjectReachable(wheelObject)).thenAnswer(i -> wheelReachable);
         when(query.nearestOnClientThread()).thenReturn(wheel);
         when(query.interact(anyString())).thenAnswer(i -> {
             if (!wheelReachable) {
@@ -102,6 +111,7 @@ public class MakeAtObjectExecutorTest {
 
     @After
     public void tearDown() {
+        tile.close();
         global.close();
         widget.close();
         walker.close();

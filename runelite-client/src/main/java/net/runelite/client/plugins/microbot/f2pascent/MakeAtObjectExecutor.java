@@ -7,6 +7,7 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
@@ -82,9 +83,13 @@ public class MakeAtObjectExecutor implements StepExecutor {
         if (!Rs2Widget.isProductionWidgetOpen()) {
             // Near in tiles is not in the same room: from behind a wall a click is "can't reach",
             // so the full walker, which opens doors, takes the player beside the object first.
+            // Rs2TileObjectModel.isReachable() is not enough: it accepts a reachable tile beside
+            // the object even across a wall (the castle corridor below the spinning wheel), so
+            // ask the check that reads the wall edge between that tile and the object.
             Rs2TileObjectModel object = Microbot.getRs2TileObjectCache().query().withName(objectName)
                     .within(spot, NEAR + 2).nearestOnClientThread();
-            if (object != null && !object.isReachable() && !Rs2Walker.walkTo(spot, THROUGH_DOOR_DISTANCE)) {
+            if (object != null && !Rs2Tile.isTileObjectReachable(object.getTileObject())
+                    && !Rs2Walker.walkTo(spot, THROUGH_DOOR_DISTANCE)) {
                 return failedAttempt("Could not get past the door to the " + objectName);
             }
             if (!Microbot.getRs2TileObjectCache().query().withName(objectName).within(spot, NEAR + 2).interact(action)
