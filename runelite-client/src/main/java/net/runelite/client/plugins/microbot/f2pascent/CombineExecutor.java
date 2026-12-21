@@ -44,6 +44,11 @@ public class CombineExecutor implements StepExecutor {
             return Result.FAILED;
         }
         if (Rs2Widget.isProductionWidgetOpen()) {
+            if (target - made == 1) {
+                // The menu remembers "All": soft clay made from every bucket left Doric's clay short
+                // (run 2026-12-22). Where there is no quantity row, this finds nothing and does nothing.
+                Rs2Widget.enableQuantityOption("1");
+            }
             if (Rs2Widget.handleProcessingInterface(productName)
                     && sleepUntil(() -> Rs2Inventory.count(productId) > made, PRODUCT_TIMEOUT_MS)) {
                 return made();

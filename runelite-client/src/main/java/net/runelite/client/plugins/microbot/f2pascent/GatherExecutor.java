@@ -71,7 +71,7 @@ public class GatherExecutor implements StepExecutor {
         Kind kind;
         /** NPC or object name; unused for ground items. */
         String name;
-        /** NPC ids to accept (for example unsheared sheep only); empty accepts any id. */
+        /** NPC or object ids to accept (unsheared sheep, bushes with berries left); empty accepts any id. */
         Set<Integer> ids;
         List<String> actions;
 
@@ -82,6 +82,11 @@ public class GatherExecutor implements StepExecutor {
         /** Actions in order of preference, for example "Search" before "Open" on a cupboard. */
         public static Source object(String name, String... actions) {
             return new Source(Kind.OBJECT, name, Set.of(), List.of(actions));
+        }
+
+        /** Objects of these ids only, for a source whose spent form keeps its name and action. */
+        public static Source object(String name, Set<Integer> ids, String... actions) {
+            return new Source(Kind.OBJECT, name, Set.copyOf(ids), List.of(actions));
         }
 
         public static Source groundItem() {
@@ -206,6 +211,7 @@ public class GatherExecutor implements StepExecutor {
             case OBJECT:
                 return Microbot.getRs2TileObjectCache().query()
                         .withName(source.getName())
+                        .where(object -> source.getIds().isEmpty() || source.getIds().contains(object.getId()))
                         .withAction(action)
                         .within(spot, SEARCH_RADIUS)
                         .interact(action);

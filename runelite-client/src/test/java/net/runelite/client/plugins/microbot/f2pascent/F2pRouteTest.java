@@ -324,13 +324,14 @@ public class F2pRouteTest {
 
     @Test
     public void ledgerStepsStayDoneOnceTheQuestUsingThemIsStarted() {
-        // Prince Ali started: its wool, onions, redberries and skirt may be used up already.
+        // Prince Ali started: its wool, onions, redberries and skirt may be used up already. Doric's
+        // copper and plain clay are still banked: Prince Ali does not use them.
         Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
                 Quest.RUNE_MYSTERIES, Quest.THE_RESTLESS_GHOST, Quest.ROMEO__JULIET,
                 Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY);
         quests.put(Quest.PRINCE_ALI_RESCUE, QuestState.IN_PROGRESS);
         AccountState state = AccountState.builder().quests(quests).levels(allSkills(20)).bankKnown(true)
-                .bank(Map.of(ItemID.GARLIC, 1, ItemID.PIEDISH, 1, ItemID.COPPER_ORE, 4, ItemID.REDDYE, 1,
+                .bank(Map.of(ItemID.GARLIC, 1, ItemID.CLAY, 6, ItemID.COPPER_ORE, 4, ItemID.REDDYE, 1,
                         ItemID.HAMMER, 1)).build();
 
         assertEquals("quest-prince-ali-rescue", currentId(state));
@@ -635,4 +636,16 @@ public class F2pRouteTest {
         assertEquals(F2pRoute.BUY_ROPE, currentId(state));
     }
 
+
+    /** Run of 2026-12-22: two soft clay left 5 plain clay, short of Doric's 6, while the step counted 7. */
+    @Test
+    public void tooMuchSoftClaySendsTheRouteBackForDoricsClay() {
+        AccountState state = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.CLAY, 5, ItemID.SOFTCLAY, 2)).build();
+        AccountState enough = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.CLAY, 6, ItemID.SOFTCLAY, 1)).build();
+
+        assertEquals(Check.MISSING, step(F2pRoute.GATHER_CLAY).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.GATHER_CLAY).getDone().check(enough).getCheck());
+    }
 }

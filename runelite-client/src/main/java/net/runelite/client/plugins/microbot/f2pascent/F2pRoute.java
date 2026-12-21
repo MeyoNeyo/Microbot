@@ -28,6 +28,7 @@ import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.NpcID;
+import net.runelite.api.gameval.ObjectID;
 
 /**
  * The free-to-play route from docs/fork/f2p-route.md (sections 3, 4 and phase 6) as data, with
@@ -136,6 +137,12 @@ public final class F2pRoute {
     static final WorldPoint FRED_ONION_FIELD = new WorldPoint(3189, 3266, 0);
     static final WorldPoint MORGAN_GARLIC_CUPBOARD = new WorldPoint(3096, 3270, 1);
     static final WorldPoint VARROCK_REDBERRY_BUSHES = new WorldPoint(3274, 3372, 0);
+    /**
+     * The Varrock bushes with 2 or 1 berries left; a picked bush (FAI_VARROCK_REDBERRYBUSH_0) keeps
+     * its name and action but gives nothing (run 2026-12-22: five picks of empty bushes failed the step).
+     */
+    static final Set<Integer> REDBERRY_BUSHES_WITH_BERRIES = Set.of(ObjectID.FAI_VARROCK_REDBERRYBUSH_2,
+            ObjectID.FAI_VARROCK_REDBERRYBUSH_1);
     static final WorldPoint THESSALIA = new WorldPoint(3206, 3417, 0);
     // Spots from the OSRS Wiki's map and spawn templates (raw wikitext), 2026-12-21.
     static final WorldPoint BLUE_MOON_INN = new WorldPoint(3226, 3398, 0);
@@ -424,9 +431,14 @@ public final class F2pRoute {
                 anyOf(until, questDone(quest)), List.of(), quest);
     }
 
-    /** 6 for Doric's Quest, 1 soft clay for Prince Ali's key print; both quests come later. */
+    /**
+     * 6 plain clay for Doric's Quest, 1 more (soft or not) for Prince Ali's key print; both quests
+     * come later. Plain clay is counted on its own: a make-all that softened two (run 2026-12-22)
+     * left Doric's short.
+     */
     private static Requirement clayDone() {
-        return anyOf(itemsOwned(CLAY_OR_SOFT, 7, "Clay"), questStarted(Quest.PRINCE_ALI_RESCUE),
+        return anyOf(allOf(itemOwned(ItemID.CLAY, 6, "Clay"),
+                        anyOf(itemsOwned(CLAY_OR_SOFT, 7, "Clay"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 questStarted(Quest.DORICS_QUEST));
     }
 

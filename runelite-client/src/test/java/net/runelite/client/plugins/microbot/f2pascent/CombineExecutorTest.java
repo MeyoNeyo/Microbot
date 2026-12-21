@@ -49,15 +49,21 @@ public class CombineExecutorTest {
         });
         widget = Mockito.mockStatic(Rs2Widget.class);
         widget.when(Rs2Widget::isProductionWidgetOpen).thenAnswer(i -> interfaceOpen);
+        widget.when(() -> Rs2Widget.enableQuantityOption("1")).thenAnswer(i -> quantityOne = true);
+        // The game remembers "All": without a quantity of one, every bucket of water is used.
         widget.when(() -> Rs2Widget.handleProcessingInterface("Soft clay")).thenAnswer(i -> {
             interfaceOpen = false;
-            make();
+            do {
+                make();
+            } while (!quantityOne && water > 0 && clay > 0);
             return true;
         });
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
                 .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
     }
+
+    private boolean quantityOne;
 
     private void make() {
         water--;
@@ -96,6 +102,18 @@ public class CombineExecutorTest {
         assertEquals(StepExecutor.Result.DONE, run());
 
         assertEquals(1, soft);
+    }
+
+    /** Run of 2026-12-22: the make menu softened clay with both buckets, leaving Doric's clay short. */
+    @Test
+    public void aMakeMenuOnAllStillMakesOnlyTheOneSoftClay() {
+        makeInterface = true;
+        water = 2;
+
+        assertEquals(StepExecutor.Result.DONE, run());
+
+        assertEquals(1, soft);
+        assertEquals(1, water);
     }
 
     @Test

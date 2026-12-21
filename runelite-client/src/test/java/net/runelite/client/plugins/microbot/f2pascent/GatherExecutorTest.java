@@ -286,4 +286,26 @@ public class GatherExecutorTest {
         verify(query).interact("Search");
         verify(query).interact("Open");
     }
+
+    /** Run of 2026-12-22: a picked redberry bush keeps its name and action, so only bushes with berries count. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void anObjectSourceWithIdsSkipsSpentObjects() {
+        GatherExecutor berries = new GatherExecutor(FIELD, GatherExecutor.Source.object("Redberry bush",
+                F2pRoute.REDBERRY_BUSHES_WITH_BERRIES, "Pick-from"), ItemID.ONION, 5, "redberries");
+        org.mockito.ArgumentCaptor<java.util.function.Predicate<net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel>> filter =
+                org.mockito.ArgumentCaptor.forClass(java.util.function.Predicate.class);
+
+        berries.execute(step);
+
+        verify(query, Mockito.atLeastOnce()).where(filter.capture());
+        net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel full =
+                mock(net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel.class);
+        net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel spent =
+                mock(net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel.class);
+        when(full.getId()).thenReturn(net.runelite.api.gameval.ObjectID.FAI_VARROCK_REDBERRYBUSH_2);
+        when(spent.getId()).thenReturn(net.runelite.api.gameval.ObjectID.FAI_VARROCK_REDBERRYBUSH_0);
+        org.junit.Assert.assertTrue(filter.getValue().test(full));
+        org.junit.Assert.assertFalse(filter.getValue().test(spent));
+    }
 }

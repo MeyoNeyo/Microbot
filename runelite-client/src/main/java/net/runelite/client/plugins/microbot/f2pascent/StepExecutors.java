@@ -50,7 +50,8 @@ public final class StepExecutors {
         executors.put(F2pRoute.GATHER_GARLIC, new GatherExecutor(F2pRoute.MORGAN_GARLIC_CUPBOARD,
                 GatherExecutor.Source.object("Cupboard", "Search", "Open"), ItemID.GARLIC, 1, "garlic"));
         executors.put(F2pRoute.GATHER_REDBERRIES, new GatherExecutor(F2pRoute.VARROCK_REDBERRY_BUSHES,
-                GatherExecutor.Source.object("Redberry bush", "Pick-from", "Pick"), ItemID.REDBERRIES, 4, "redberries"));
+                GatherExecutor.Source.object("Redberry bush", F2pRoute.REDBERRY_BUSHES_WITH_BERRIES, "Pick-from", "Pick"),
+                ItemID.REDBERRIES, 4, "redberries"));
         executors.put(F2pRoute.BUY_PINK_SKIRT,
                 new ShopBuyExecutor(F2pRoute.THESSALIA, "Thessalia", ItemID.PINK_SKIRT, "pink skirt"));
         executors.put(F2pRoute.BUY_BEERS, new TalkBuyExecutor(F2pRoute.BLUE_MOON_INN, "Bartender",
