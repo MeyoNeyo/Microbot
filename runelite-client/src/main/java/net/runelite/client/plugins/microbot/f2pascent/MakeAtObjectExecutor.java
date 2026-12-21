@@ -5,7 +5,9 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
@@ -20,6 +22,8 @@ public class MakeAtObjectExecutor implements StepExecutor {
     private final Approach approach = new Approach();
     static final int MAX_FAILED_ATTEMPTS = 4;
     private static final int NEAR = 3;
+    /** How close to the object the full walker takes the player when a wall or shut door is in the way. */
+    static final int THROUGH_DOOR_DISTANCE = 1;
     private static final int WIDGET_TIMEOUT_MS = 4000;
     /** Spinning one ball takes about two ticks; this waits for at least one. */
     private static final int PRODUCT_TIMEOUT_MS = 5000;
@@ -64,7 +68,9 @@ public class MakeAtObjectExecutor implements StepExecutor {
             if (walk == WalkerState.MOVING) {
                 return working("Walking to the " + objectName);
             }
-            return failedAttempt("Could not get to the " + objectName + " (" + walk + ")");
+            if (walk != WalkerState.ARRIVED) {
+                return failedAttempt("Could not get to the " + objectName + " (" + walk + ")");
+            }
         }
         if (Rs2Player.isAnimating()) {
             // Still working through a make-all: wait for the next product, do not click again.
@@ -74,6 +80,13 @@ public class MakeAtObjectExecutor implements StepExecutor {
             return failedAttempt("Busy at the " + objectName + " but made no " + productName);
         }
         if (!Rs2Widget.isProductionWidgetOpen()) {
+            // Near in tiles is not in the same room: from behind a wall a click is "can't reach",
+            // so the full walker, which opens doors, takes the player beside the object first.
+            Rs2TileObjectModel object = Microbot.getRs2TileObjectCache().query().withName(objectName)
+                    .within(spot, NEAR + 2).nearestOnClientThread();
+            if (object != null && !object.isReachable() && !Rs2Walker.walkTo(spot, THROUGH_DOOR_DISTANCE)) {
+                return failedAttempt("Could not get past the door to the " + objectName);
+            }
             if (!Microbot.getRs2TileObjectCache().query().withName(objectName).within(spot, NEAR + 2).interact(action)
                     || !sleepUntil(Rs2Widget::isProductionWidgetOpen, WIDGET_TIMEOUT_MS)) {
                 return failedAttempt("The " + objectName + " showed no make options");

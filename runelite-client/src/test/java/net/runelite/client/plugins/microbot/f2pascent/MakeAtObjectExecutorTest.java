@@ -17,6 +17,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectCache;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -49,12 +50,19 @@ public class MakeAtObjectExecutorTest {
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Rs2Widget> widget;
     private MockedStatic<Global> global;
+    private boolean wheelReachable = true;
 
     @Before
     public void setUp() {
         Rs2TileObjectCache cache = mock(Rs2TileObjectCache.class);
         when(cache.query()).thenReturn(query);
+        Rs2TileObjectModel wheel = mock(Rs2TileObjectModel.class);
+        when(wheel.isReachable()).thenAnswer(i -> wheelReachable);
+        when(query.nearestOnClientThread()).thenReturn(wheel);
         when(query.interact(anyString())).thenAnswer(i -> {
+            if (!wheelReachable) {
+                return false; // the game answers "I can't reach that"
+            }
             widgetOpen = true;
             return true;
         });
@@ -100,6 +108,36 @@ public class MakeAtObjectExecutorTest {
         rs2Player.close();
         inventory.close();
         microbot.close();
+    }
+
+    /**
+     * Run of 2026-12-21: the walker left the player in the castle corridor, three tiles from the
+     * wheel but on the far side of the spinning room's wall and door; every Spin was "can't reach".
+     */
+    @Test
+    public void aShutDoorIsWalkedThroughBeforeUsingTheWheel() {
+        wheelReachable = false;
+        walker.when(() -> Rs2Walker.walkTo(WHEEL, MakeAtObjectExecutor.THROUGH_DOOR_DISTANCE)).thenAnswer(i -> {
+            wheelReachable = true;
+            return true;
+        });
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        walker.verify(() -> Rs2Walker.walkTo(WHEEL, MakeAtObjectExecutor.THROUGH_DOOR_DISTANCE));
+        assertEquals("Using the Spinning wheel", executor.status());
+    }
+
+    @Test
+    public void aDoorThatCannotBePassedIsAFailedAttemptWithoutAClick() {
+        wheelReachable = false;
+        walker.when(() -> Rs2Walker.walkTo(WHEEL, MakeAtObjectExecutor.THROUGH_DOOR_DISTANCE)).thenReturn(false);
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("Could not get past the door to the Spinning wheel (1/" + MakeAtObjectExecutor.MAX_FAILED_ATTEMPTS + ")",
+                executor.status());
+        verify(query, never()).interact(anyString());
     }
 
     @Test
