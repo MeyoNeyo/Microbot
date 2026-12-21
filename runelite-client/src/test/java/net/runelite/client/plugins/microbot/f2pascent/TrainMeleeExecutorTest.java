@@ -140,4 +140,38 @@ public class TrainMeleeExecutorTest {
 
         Mockito.verify(npcQuery, never()).interact(anyString());
     }
+
+    @Test
+    public void lowLevelsFightChickensAndHigherOnesCows() {
+        style = 1;
+        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN);
+        tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(true);
+        levels.put(Skill.STRENGTH, 5);
+
+        executor.execute(step);
+
+        Mockito.verify(npcQuery).withName("Chicken");
+    }
+
+    @Test
+    public void fromLevelTenTheTrainedSkillFightsCows() {
+        style = 1;
+
+        executor.execute(step);
+
+        Mockito.verify(npcQuery).withName("Cow");
+    }
+
+    @Test
+    public void feathersArePickedUpEvenWithAFullInventoryWhenSomeAreCarried() {
+        style = 1;
+        inventory.when(Rs2Inventory::isFull).thenReturn(true);
+        inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenReturn(true);
+        when(itemQuery.interact(anyString())).thenReturn(true);
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("Picked up feathers", executor.status());
+        Mockito.verify(npcQuery, never()).interact(anyString());
+    }
 }
