@@ -24,14 +24,14 @@ quest stages), `GATHER` an item for now or later, `FINISH` a quest.
 | 2 | Lumbridge farms + mill | GATHER egg, bucket of milk (dairy cow), grain → flour. GATHER **extra pots of flour** (Prince Ali, redberry pie, bread for Below Ice Mountain). FINISH Cook's Assistant |
 | 3 | Fred's farm + castle wheel | Sheep Shearer: shear 20 + **3 extra** wool, spin all (castle 2nd floor). FINISH. GATHER **5 onions** behind Fred's house (4 → 2 yellow dye, 1 Witch's Potion) |
 | 4 | Lumbridge → Draynor | START X Marks the Spot (Veos, Sheared Ram), digs at Bob's axes and castle back door. Wizards' Tower: give air talisman to Sedridor (Rune Mysteries). Draynor: START Vampyre Slayer, GATHER **garlic** (Morgan's house, upstairs). X Marks digs at Draynor jail and pig pen |
-| 5 | Port Sarim + Karamja | X Marks: casket to Veos at the north dock → FINISH (lamp → Prayer). START Pirate's Treasure, GATHER 3 beers (Rusty Anchor), rum run. GATHER **4 beads** from imps on Karamja (Imp Catcher) |
+| 5 | Port Sarim + Karamja | X Marks: casket to Veos at the north dock → FINISH (lamp → Prayer). START Pirate's Treasure, rum run. (Beads for Imp Catcher are **not** farmed here: see trip 12) |
 | 6 | Varrock (east) | Rune Mysteries: Aubury. START Demon Slayer, do its Varrock steps. GATHER **pie dish** (palace kitchen), refill bucket of water |
 | 7 | Varrock (south) + Barbarian Village | Romeo & Juliet → FINISH. GATHER **≥5 redberries** (bushes west of SE Varrock mine), **cooked meat** (Barbarian Village pub), **7 clay** (SW Varrock mine: 6 Doric's, 1 soft clay), **pink skirt** (Thessalia). Blue Moon Inn: Vampyre Slayer and Pirate's Treasure stages |
 | 8 | Draynor village | The Restless Ghost and Prince Ali in parallel: skin paste (Aggie), wig (Ned, from wool), key print (Lady Keli), rope (Ned). GATHER **1 red dye, 2 yellow dye** from Aggie (redberries/onions + 5 gp each) |
 | 9 | Mudfoot's Big Adventure | Run via Account Starter *Quest only*. Lamps → Prayer |
 | 10 | Al Kharid | Prince Ali stages; START Misthalin Mystery between them. GATHER 5 copper + 1 tin, smelt **1 bronze bar** (Al Kharid furnace); bank spare copper for Doric's |
 | 11 | Misthalin Mystery | FINISH |
-| 12 | Wizards' Tower | Imp Catcher with beads → FINISH. Rune Mysteries → FINISH. GATHER ghost's skull (Restless Ghost), silverlight key part (Wizard Traiborn, needs 25 bones) |
+| 12 | Wizards' Tower | (Imp Catcher moved to after The Corsair Curse: the 4 beads are bought on the Grand Exchange once trading unlocks; imps drop them too rarely for this account's damage.) Rune Mysteries → FINISH. GATHER ghost's skull (Restless Ghost), silverlight key part (Wizard Traiborn, needs 25 bones) |
 | 13 | Draynor Manor | Ernest the Chicken → FINISH. GATHER **bronze med helm** on the way out (Black Knights' Fortress) |
 | 14 | Draynor Manor | Vampyre Slayer → FINISH (needs melee ~20 + food, or safespot). Training gate before this trip |
 | 15 | Falador | Doric's Quest → FINISH (6 clay, 4 copper, 2 iron ore; Mining 15 for iron). GATHER **cabbage** (Falador farm), **iron chainbody** (Wayne's Chains), **2 woad leaves** (Wyson, 20 gp). Pirate's Treasure: dig in Falador Park → FINISH. START Black Knights' Fortress, The Knight's Sword |
@@ -65,8 +65,8 @@ which tasks still consume it. An item with **no remaining consumer** is surplus.
 | Onion | 5 | Fred's backyard | Yellow dye ×2 (8), Witch's Potion (22) | — |
 | Spade | 1 | Not found in the pages read | X Marks (4-5) | Drop after X Marks unless needed |
 | Garlic | 1 | Morgan's house | Vampyre Slayer (14) | — |
-| Beer | 3 | Rusty Anchor / Blue Moon Inn | Prince Ali (10) | — |
-| Coloured beads | 4 | Imps (Karamja) | Imp Catcher (12) | — |
+| Beer | 3 | Blue Moon Inn bartender, 2 gp (dialogue) | Prince Ali (10) | — |
+| Coloured beads | 4 | Grand Exchange (after the trade unlock) | Imp Catcher (end of block B) | — |
 | Pie dish | 1 | Varrock palace kitchen | Redberry pie (20) | — |
 | Redberries | 5+ | Bushes by SE Varrock mine | Red dye (8), Prince Ali (10), pie (20) | — |
 | Cooked meat | 1 | Barbarian Village pub | Below Ice Mountain (19) | — |
@@ -90,6 +90,26 @@ which tasks still consume it. An item with **no remaining consumer** is surplus.
 Coins needed early: about 66 gp for Pirate's Treasure, 15-18 gp rope, toll 10 gp per Al Kharid
 crossing until Prince Ali is done, 5 gp per dye, 20 gp woad, 3 gp eye of newt. Quest coin
 rewards cover this: Sheep Shearer 60, X Marks 200, Doric's 180, Prince Ali 700.
+
+### What the route fetches and what the Quest Helper does (2026-12-21)
+
+The Quest Helper runs every quest step itself (dialogue, Ned's wig, Aggie's skin paste, Demon
+Slayer's palace bucket), but F2P Ascent sets its *obtain missing items* to NO, because that path
+buys on the Grand Exchange. So the route fetches only items a quest lists as a requirement and
+never gets in a step, on a trip that passes the source anyway:
+
+| Route step | Where | For |
+|---|---|---|
+| `buy-beers` | Blue Moon Inn, after the treasure map | Prince Ali |
+| `gather-buckets`, `fill-buckets` | Varrock Palace: bucket upstairs, kitchen sink | soft clay, Aggie's paste |
+| `gather-pie-dish` | Varrock Palace kitchen (wiki gives no tile; not checked in game) | Thurgo's redberry pie |
+| `make-soft-clay` | after the clay, anywhere | Prince Ali key print |
+| `make-yellow-dye`, `make-red-dye` | Aggie; ingredients from the Draynor bank | wig, orange dye |
+| `buy-rope` | Ned's shop | Prince Ali |
+| `buy-beads` | Grand Exchange, needs the trade unlock | Imp Catcher |
+
+Still open: ashes and the bronze bar (Prince Ali) and cooked meat (Below Ice Mountain) have no
+route step yet.
 
 ## 3. Inventory policy (design)
 

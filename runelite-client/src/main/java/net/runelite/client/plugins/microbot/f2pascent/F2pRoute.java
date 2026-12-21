@@ -14,6 +14,7 @@ import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questP
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questStage;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questStarted;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.skillAtLeast;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.tradeUnlocked;
 
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +52,28 @@ public final class F2pRoute {
     public static final String SPIN_WOOL = "spin-wool";
     public static final String BANK_FOR_CLAY = "bank-for-clay";
     public static final String GATHER_CLAY = "gather-clay";
+    // Items the Quest Helper only lists as requirements and never fetches (it is told not to:
+    // its fetching goes through the Grand Exchange), picked up where the route passes anyway.
+    // Steps it does carry out itself (Ned's wig, Aggie's paste, Demon Slayer's bucket) are not here.
+    public static final String BUY_BEERS = "buy-beers";
+    public static final String GATHER_BUCKETS = "gather-buckets";
+    public static final String FILL_BUCKETS = "fill-buckets";
+    public static final String GATHER_PIE_DISH = "gather-pie-dish";
+    public static final String MAKE_SOFT_CLAY = "make-soft-clay";
+    public static final String MAKE_YELLOW_DYE = "make-yellow-dye";
+    public static final String MAKE_RED_DYE = "make-red-dye";
+    public static final String BUY_ROPE = "buy-rope";
+    public static final String BUY_BEADS = "buy-beads";
+    /** Buckets count full or empty, so filling them does not undo the pick-up. */
+    static final Set<Integer> BUCKETS = Set.of(ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER);
+    /** Clay counts soft too, so making the key print's soft clay does not undo the mining. */
+    static final Set<Integer> CLAY_OR_SOFT = Set.of(ItemID.CLAY, ItemID.SOFTCLAY);
+    /** The pie dish counts in every form of the redberry pie for Thurgo. */
+    static final Set<Integer> PIE_DISH_OR_PIE = Set.of(ItemID.PIEDISH, ItemID.UNCOOKED_REDBERRY_PIE,
+            ItemID.REDBERRY_PIE, ItemID.HALF_A_REDBERRY_PIE);
+    /** Imp Catcher's beads, bought on the Grand Exchange: imps drop them too rarely to farm. */
+    static final List<Integer> BEADS = List.of(ItemID.RED_BEAD, ItemID.YELLOW_BEAD, ItemID.BLACK_BEAD,
+            ItemID.WHITE_BEAD);
     /** Pots count in either form, so filling one with flour does not undo the purchase. */
     static final Set<Integer> POTS = Set.of(ItemID.POT_EMPTY, ItemID.POT_FLOUR);
     /** Wool counts in either form, so spinning it does not undo the shearing. */
@@ -59,7 +82,7 @@ public final class F2pRoute {
     static final int SHEEP_SHEARER_BALLS_GIVEN = 2;
     /** Ledger items banked in Varrock; Prince Ali, the pie and the bread come much later. */
     static final Set<Integer> VARROCK_DEPOSIT = Set.of(ItemID.POT_FLOUR, ItemID.BALL_OF_WOOL, ItemID.ONION,
-            ItemID.GARLIC);
+            ItemID.GARLIC, ItemID.BEER, ItemID.PIEDISH);
     static final WorldPoint LUMBRIDGE_WHEAT_FIELD = new WorldPoint(3161, 3292, 0);
     static final WorldPoint LUMBRIDGE_SPINNING_WHEEL = new WorldPoint(3209, 3212, 1);
     static final WorldPoint VARROCK_SW_MINE = new WorldPoint(3181, 3371, 0);
@@ -68,6 +91,16 @@ public final class F2pRoute {
     static final WorldPoint MORGAN_GARLIC_CUPBOARD = new WorldPoint(3096, 3270, 1);
     static final WorldPoint VARROCK_REDBERRY_BUSHES = new WorldPoint(3274, 3372, 0);
     static final WorldPoint THESSALIA = new WorldPoint(3206, 3417, 0);
+    /** Dr. Harlow's spot from the Quest Helper's Vampyre Slayer; the bartender is in the same room. */
+    static final WorldPoint BLUE_MOON_INN = new WorldPoint(3224, 3399, 0);
+    /** Bucket spawn and sink from the Quest Helper's Demon Slayer. */
+    static final WorldPoint VARROCK_PALACE_BUCKET = new WorldPoint(3221, 3497, 1);
+    static final WorldPoint VARROCK_PALACE_SINK = new WorldPoint(3224, 3495, 0);
+    /** The wiki places a pie dish spawn in Varrock Palace without a tile; the kitchen is the guess. */
+    static final WorldPoint VARROCK_PALACE_KITCHEN = new WorldPoint(3222, 3494, 0);
+    /** Aggie and Ned from the Quest Helper's Prince Ali Rescue. */
+    static final WorldPoint AGGIE = new WorldPoint(3086, 3257, 0);
+    static final WorldPoint NED = new WorldPoint(3097, 3257, 0);
     /** Unsheared sheep only; a sheared one has no wool to give. */
     static final Set<Integer> UNSHEARED_SHEEP = Set.of(NpcID.SHEEPUNSHEERED, NpcID.SHEEPUNSHEEREDG,
             NpcID.SHEEPUNSHEEREDW, NpcID.SHEEPUNSHEERED2, NpcID.SHEEPUNSHEERED2G, NpcID.SHEEPUNSHEERED2W,
@@ -157,6 +190,19 @@ public final class F2pRoute {
                 part(Quest.RUNE_MYSTERIES, 5, "Aubury notes"),
                 quest(Quest.ROMEO__JULIET),
                 part(Quest.PIRATES_TREASURE, 3, "treasure map"),
+                // Still in the Blue Moon Inn: Prince Ali's beers. Then the palace kitchen: two
+                // buckets of water (soft clay, Aggie's paste) and the pie dish for Thurgo's pie.
+                gather(BUY_BEERS, "Buy 3 beers",
+                        anyOf(itemOwned(ItemID.BEER, 3, "Beer"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(GATHER_BUCKETS, "Pick up 2 buckets",
+                        anyOf(itemsOwned(BUCKETS, 2, "Buckets"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(FILL_BUCKETS, "Fill 2 buckets with water",
+                        anyOf(itemOwned(ItemID.BUCKET_WATER, 2, "Bucket of water"),
+                                allOf(itemOwned(ItemID.SOFTCLAY, 1, "Soft clay"),
+                                        itemOwned(ItemID.BUCKET_WATER, 1, "Bucket of water")),
+                                questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(GATHER_PIE_DISH, "Pie dish from the palace kitchen",
+                        anyOf(itemsOwned(PIE_DISH_OR_PIE, 1, "Pie dish"), questDone(Quest.THE_KNIGHTS_SWORD))),
                 // Varrock west bank: put the ledger items carried since Lumbridge away (quest items
                 // stay carried) and take the tutorial pickaxe for the clay. West to east from here:
                 // Thessalia, the south-west mine, the redberry bushes.
@@ -166,6 +212,8 @@ public final class F2pRoute {
                 gather(BUY_PINK_SKIRT, "Buy a pink skirt",
                         anyOf(itemOwned(ItemID.PINK_SKIRT, 1, "Pink skirt"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_CLAY, "Mine 7 clay", clayDone()),
+                gather(MAKE_SOFT_CLAY, "Make soft clay",
+                        anyOf(itemOwned(ItemID.SOFTCLAY, 1, "Soft clay"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_REDBERRIES, "Pick 5 redberries",
                         anyOf(itemOwned(ItemID.REDBERRIES, 5, "Redberries"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // Trip 6, Falador park dig, then back via the Wizards' Tower to Lumbridge.
@@ -175,9 +223,16 @@ public final class F2pRoute {
                 quest(Quest.MISTHALIN_MYSTERY),
                 train("melee-20", "Melee 20/20/20", melee(20)),
                 quest(Quest.MUDFOOTS_BIG_ADVENTURE),
-                // Quest block B
+                // Quest block B. Draynor first: the dyes (ingredients from the bank beside Aggie)
+                // and the rope, which the Quest Helper needs but does not fetch.
+                gather(MAKE_YELLOW_DYE, "2 yellow dye from Aggie",
+                        anyOf(itemOwned(ItemID.YELLOWDYE, 2, "Yellow dye"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(MAKE_RED_DYE, "Red dye from Aggie",
+                        anyOf(itemsOwned(Set.of(ItemID.REDDYE, ItemID.ORANGEDYE), 1, "Red dye"),
+                                questStarted(Quest.GOBLIN_DIPLOMACY))),
+                gather(BUY_ROPE, "Buy a rope from Ned",
+                        anyOf(itemOwned(ItemID.ROPE, 1, "Rope"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 quest(Quest.PRINCE_ALI_RESCUE),
-                quest(Quest.IMP_CATCHER),
                 quest(Quest.ERNEST_THE_CHICKEN),
                 quest(Quest.VAMPYRE_SLAYER),
                 quest(Quest.DORICS_QUEST,
@@ -193,6 +248,12 @@ public final class F2pRoute {
                 quest(Quest.THE_IDES_OF_MILK),
                 train("melee-30", "Melee 30/30/30", melee(30)),
                 quest(Quest.THE_CORSAIR_CURSE),
+                // Imp Catcher waits for the Grand Exchange: the beads are bought, not farmed.
+                new Step(BUY_BEADS, "Buy the 4 beads on the Grand Exchange", Step.Kind.GATHER,
+                        anyOf(allOf(BEADS.stream().map(id -> itemOwned(id, 1, "Bead " + id)).toArray(Requirement[]::new)),
+                                questDone(Quest.IMP_CATCHER)),
+                        List.of(tradeUnlocked())),
+                quest(Quest.IMP_CATCHER),
                 // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an
                 // account that did the quest below these levels does not stall here.
                 new Step("ds1-readiness", "Dragon Slayer I readiness", Step.Kind.GATE,
@@ -230,7 +291,7 @@ public final class F2pRoute {
 
     /** 6 for Doric's Quest, 1 soft clay for Prince Ali's key print; both quests come later. */
     private static Requirement clayDone() {
-        return anyOf(itemOwned(ItemID.CLAY, 7, "Clay"), questStarted(Quest.PRINCE_ALI_RESCUE),
+        return anyOf(itemsOwned(CLAY_OR_SOFT, 7, "Clay"), questStarted(Quest.PRINCE_ALI_RESCUE),
                 questStarted(Quest.DORICS_QUEST));
     }
 

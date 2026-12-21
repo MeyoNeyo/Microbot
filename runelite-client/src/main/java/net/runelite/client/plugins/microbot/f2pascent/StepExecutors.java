@@ -1,13 +1,18 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.runelite.api.Quest;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.ObjectID;
 
 /** Which executor carries out which route step, by step id. A step without one is shown, not run. */
 public final class StepExecutors {
+    /** Offer ceiling per bead; the exchange charges the seller's lower price. */
+    static final int BEAD_MAX_PRICE = 1000;
+
     private StepExecutors() {
     }
 
@@ -42,6 +47,30 @@ public final class StepExecutors {
                 GatherExecutor.Source.object("Redberry bush", "Pick-from", "Pick"), ItemID.REDBERRIES, 5, "redberries"));
         executors.put(F2pRoute.BUY_PINK_SKIRT,
                 new ShopBuyExecutor(F2pRoute.THESSALIA, "Thessalia", ItemID.PINK_SKIRT, "pink skirt"));
+        executors.put(F2pRoute.BUY_BEERS, new TalkBuyExecutor(F2pRoute.BLUE_MOON_INN, "Bartender",
+                List.of("A glass of your finest ale please."), ItemID.BEER, 3, "beer"));
+        executors.put(F2pRoute.GATHER_BUCKETS, new GatherExecutor(F2pRoute.VARROCK_PALACE_BUCKET,
+                GatherExecutor.Source.groundItem(), ItemID.BUCKET_EMPTY, 2, "bucket"));
+        executors.put(F2pRoute.FILL_BUCKETS, new UseItemOnObjectExecutor(F2pRoute.VARROCK_PALACE_SINK,
+                ObjectID.FAI_VARROCK_POSH_SINK, "sink", ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER, 2, "bucket of water"));
+        executors.put(F2pRoute.GATHER_PIE_DISH, new GatherExecutor(F2pRoute.VARROCK_PALACE_KITCHEN,
+                GatherExecutor.Source.groundItem(), ItemID.PIEDISH, 1, "pie dish"));
+        executors.put(F2pRoute.MAKE_SOFT_CLAY,
+                new CombineExecutor(ItemID.BUCKET_WATER, ItemID.CLAY, ItemID.SOFTCLAY, 1, "Soft clay"));
+        executors.put(F2pRoute.MAKE_YELLOW_DYE, new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
+                List.of("Can you make dyes for me please?", "What do you need to make yellow dye?",
+                        "Okay, make me some yellow dye please."),
+                ItemID.YELLOWDYE, 2, "yellow dye", Map.of(ItemID.ONION, 2)));
+        executors.put(F2pRoute.MAKE_RED_DYE, new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
+                List.of("Can you make dyes for me please?", "What do you need to make red dye?",
+                        "Okay, make me some red dye please."),
+                ItemID.REDDYE, 1, "red dye", Map.of(ItemID.REDBERRIES, 3)));
+        executors.put(F2pRoute.BUY_ROPE, new ShopBuyExecutor(F2pRoute.NED, "Ned", ItemID.ROPE, "rope"));
+        executors.put(F2pRoute.BUY_BEADS, new GrandExchangeBuyExecutor(List.of(
+                new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead"),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead"),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.BLACK_BEAD, "Black bead"),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.WHITE_BEAD, "White bead")), BEAD_MAX_PRICE));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())
                     .ifPresent(quest -> executors.put(step.getId(), new QuestHelperExecutor(quest)));

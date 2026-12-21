@@ -212,3 +212,16 @@ open shop as its own, so `Rs2Shop.buyItem(pot)` failed three times. Now an open 
 list the item is closed and the walk goes on; a listed item with stock 0 fails with "out of".
 The wrong-shop count is kept apart from the other failures, because the walk and open ticks reset
 those, so a shop that never lists the item still ends the step after three closes.
+
+## 2026-12-21: quest items the Quest Helper does not fetch are route steps; beads come from the GE
+
+Choice: the route gets gather steps for the items a quest only lists as requirements (beers,
+two buckets of water, pie dish, soft clay, yellow and red dye, rope), placed on the Varrock and
+Draynor trips that pass their source. Imp Catcher moves to the end of block B behind a Grand
+Exchange purchase of the four beads (offer ceiling 1000 gp each, the exchange charges the lower
+ask). Dye steps take their onions and redberries out of the bank themselves, so no bank step
+needs a done-check that undoes itself as the ingredients are used.
+Why: the user asked for the guide's items to be picked up during the trips, and for beads to be
+bought: the bead drop rate is low and the account does little damage. The Quest Helper's own
+fetching is off because it buys on the GE, which is locked early and not what the route wants.
+

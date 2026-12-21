@@ -20,8 +20,11 @@ public class F2pRouteTest {
     private final List<Step> route = F2pRoute.build();
 
     /** What the ledger steps of quest block A collect for later quests. */
-    private static final Map<Integer, Integer> LEDGER_A = Map.of(ItemID.BALL_OF_WOOL, 3, ItemID.ONION, 5,
-            ItemID.GARLIC, 1, ItemID.REDBERRIES, 5, ItemID.PINK_SKIRT, 1, ItemID.POT_FLOUR, 3, ItemID.CLAY, 7);
+    private static final Map<Integer, Integer> LEDGER_A = Map.ofEntries(Map.entry(ItemID.BALL_OF_WOOL, 3),
+            Map.entry(ItemID.ONION, 5), Map.entry(ItemID.GARLIC, 1), Map.entry(ItemID.REDBERRIES, 5),
+            Map.entry(ItemID.PINK_SKIRT, 1), Map.entry(ItemID.POT_FLOUR, 3), Map.entry(ItemID.CLAY, 6),
+            Map.entry(ItemID.SOFTCLAY, 1), Map.entry(ItemID.BUCKET_WATER, 1), Map.entry(ItemID.BUCKET_EMPTY, 1),
+            Map.entry(ItemID.BEER, 3), Map.entry(ItemID.PIEDISH, 1));
 
     private static Map<Skill, Integer> allSkills(int level) {
         Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
@@ -322,7 +325,7 @@ public class F2pRouteTest {
                 Quest.PIRATES_TREASURE, Quest.MISTHALIN_MYSTERY);
         quests.put(Quest.PRINCE_ALI_RESCUE, QuestState.IN_PROGRESS);
         AccountState state = AccountState.builder().quests(quests).levels(allSkills(20)).bankKnown(true)
-                .bank(Map.of(ItemID.GARLIC, 1)).build();
+                .bank(Map.of(ItemID.GARLIC, 1, ItemID.PIEDISH, 1)).build();
 
         assertEquals("quest-mudfoots-big-adventure", currentId(state));
     }
@@ -374,5 +377,95 @@ public class F2pRouteTest {
         assertEquals(Check.MISSING, items.getDone().check(eggOnly).getCheck());
         assertEquals(Check.MET, items.getDone().check(AccountState.builder()
                 .quests(finished(Quest.COOKS_ASSISTANT)).build()).getCheck());
+    }
+
+    private List<String> ids() {
+        return route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
+    }
+
+    private Step step(String id) {
+        return route.stream().filter(s -> s.getId().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Test
+    public void beersBucketsAndPieDishAreTakenInVarrockBeforeTheBankBeforeTheClay() {
+        List<String> ids = ids();
+
+        assertTrue(ids.indexOf("quest-pirates-treasure-3") < ids.indexOf(F2pRoute.BUY_BEERS));
+        assertTrue(ids.indexOf(F2pRoute.BUY_BEERS) < ids.indexOf(F2pRoute.GATHER_BUCKETS));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_BUCKETS) < ids.indexOf(F2pRoute.FILL_BUCKETS));
+        assertTrue(ids.indexOf(F2pRoute.FILL_BUCKETS) < ids.indexOf(F2pRoute.GATHER_PIE_DISH));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_PIE_DISH) < ids.indexOf(F2pRoute.BANK_FOR_CLAY));
+        assertTrue(ids.indexOf(F2pRoute.GATHER_CLAY) < ids.indexOf(F2pRoute.MAKE_SOFT_CLAY));
+    }
+
+    @Test
+    public void makingSoftClayDoesNotSendTheRouteBackToTheMineOrTheSink() {
+        Map<Integer, Integer> afterSoftClay = new HashMap<>(LEDGER_A);
+        AccountState state = AccountState.builder().quests(finished()).bankKnown(true).inventory(afterSoftClay).build();
+
+        assertEquals(Check.MET, step(F2pRoute.GATHER_CLAY).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.FILL_BUCKETS).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.GATHER_BUCKETS).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.MAKE_SOFT_CLAY).getDone().check(state).getCheck());
+    }
+
+    @Test
+    public void afterTheTreasureMapTheBeersAreNext() {
+        Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER, Quest.X_MARKS_THE_SPOT,
+                Quest.ROMEO__JULIET);
+        quests.put(Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS);
+        quests.put(Quest.THE_RESTLESS_GHOST, QuestState.IN_PROGRESS);
+        quests.put(Quest.PIRATES_TREASURE, QuestState.IN_PROGRESS);
+        AccountState state = AccountState.builder().quests(quests).levels(allSkills(5)).bankKnown(true)
+                .questStages(Map.of(Quest.RUNE_MYSTERIES, 5, Quest.THE_RESTLESS_GHOST, 4, Quest.PIRATES_TREASURE, 3))
+                .inventory(Map.of(ItemID.SPADE, 1, ItemID.GARLIC, 1))
+                .bank(Map.of(ItemID.POT_FLOUR, 3, ItemID.BALL_OF_WOOL, 3, ItemID.ONION, 5))
+                .build();
+
+        assertEquals(F2pRoute.BUY_BEERS, currentId(state));
+    }
+
+    @Test
+    public void dyesAndRopeComeFromDraynorBeforePrinceAli() {
+        List<String> ids = ids();
+
+        assertTrue(ids.indexOf("quest-mudfoots-big-adventure") < ids.indexOf(F2pRoute.MAKE_YELLOW_DYE));
+        assertTrue(ids.indexOf(F2pRoute.MAKE_YELLOW_DYE) < ids.indexOf(F2pRoute.MAKE_RED_DYE));
+        assertTrue(ids.indexOf(F2pRoute.MAKE_RED_DYE) < ids.indexOf(F2pRoute.BUY_ROPE));
+        assertTrue(ids.indexOf(F2pRoute.BUY_ROPE) < ids.indexOf("quest-prince-ali-rescue"));
+    }
+
+    @Test
+    public void mixingTheRedDyeIntoOrangeKeepsTheRedDyeStepDone() {
+        AccountState orange = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.ORANGEDYE, 1)).build();
+
+        assertEquals(Check.MET, step(F2pRoute.MAKE_RED_DYE).getDone().check(orange).getCheck());
+    }
+
+    @Test
+    public void impCatcherWaitsForTheGrandExchangeAtTheEndOfBlockB() {
+        List<String> ids = ids();
+
+        assertTrue(ids.indexOf("quest-the-corsair-curse") < ids.indexOf(F2pRoute.BUY_BEADS));
+        assertTrue(ids.indexOf(F2pRoute.BUY_BEADS) < ids.indexOf("quest-imp-catcher"));
+        assertTrue(ids.indexOf("quest-imp-catcher") < ids.indexOf("ds1-readiness"));
+        assertTrue(step(F2pRoute.BUY_BEADS).getRequires().get(0) instanceof Requirements.TradeUnlocked);
+    }
+
+    @Test
+    public void theBeadsStepIsDoneWithAllFourBeadsOrImpCatcherFinished() {
+        Step beads = step(F2pRoute.BUY_BEADS);
+        AccountState three = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.RED_BEAD, 1, ItemID.YELLOW_BEAD, 1, ItemID.BLACK_BEAD, 1)).build();
+        AccountState four = AccountState.builder().quests(finished()).bankKnown(true)
+                .inventory(Map.of(ItemID.RED_BEAD, 1, ItemID.YELLOW_BEAD, 1, ItemID.BLACK_BEAD, 1,
+                        ItemID.WHITE_BEAD, 1)).build();
+
+        assertEquals(Check.MISSING, beads.getDone().check(three).getCheck());
+        assertEquals(Check.MET, beads.getDone().check(four).getCheck());
+        assertEquals(Check.MET, beads.getDone().check(AccountState.builder()
+                .quests(finished(Quest.IMP_CATCHER)).build()).getCheck());
     }
 }
