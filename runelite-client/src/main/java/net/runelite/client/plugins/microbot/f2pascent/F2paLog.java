@@ -36,6 +36,12 @@ final class F2paLog {
                         : plan.getNext().stream().map(Step::getId).collect(Collectors.joining(",")));
     }
 
+    /** Every step the account has done, in route order, so a run shows where it picked up. */
+    static String doneSteps(Plan plan) {
+        return format("done", "steps", plan.getDone().isEmpty() ? null
+                : plan.getDone().stream().map(Step::getId).collect(Collectors.joining(",")));
+    }
+
     private static String value(Object value) {
         // One event, one line: a line break inside a value would split it.
         String text = value == null ? "-" : value.toString().replaceAll("[\\r\\n]+", " ");

@@ -83,6 +83,7 @@ export function buildSummary({ startedAt, endedAt, stoppedBecause, lines }) {
   const of = (name) => events.filter((e) => e.event === name);
   const plans = of("plan");
   const last = plans.at(-1)?.fields;
+  const doneSteps = of("done").at(-1)?.fields.steps;
   const failures = lines
     .map((line, index) => ({ index, reason: stopReason(line) }))
     .filter((f) => f.reason);
@@ -100,7 +101,8 @@ export function buildSummary({ startedAt, endedAt, stoppedBecause, lines }) {
     "## Last plan",
     "",
     ...(last
-      ? [`- Done: ${last.done}`, `- Prev: ${last.prev}`, `- Now: ${last.now}`, `- Next: ${last.next}`]
+      ? [`- Done: ${last.done}`, `- Prev: ${last.prev}`, `- Now: ${last.now}`, `- Next: ${last.next}`,
+        ...(doneSteps ? [`- Done steps: ${doneSteps}`] : [])]
       : ["(no plan was logged: the account never got past login)"]),
     "",
     "## Step transitions",

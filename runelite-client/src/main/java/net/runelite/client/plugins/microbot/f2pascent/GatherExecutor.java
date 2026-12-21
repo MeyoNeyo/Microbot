@@ -11,7 +11,6 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
-import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
@@ -23,6 +22,7 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * hops), and only then waited on until the respawn patience runs out.
  */
 public class GatherExecutor implements StepExecutor {
+    private final Approach approach = new Approach();
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final int ARRIVE_DISTANCE = 6;
     /** How far from the spot a source may be. */
@@ -127,7 +127,7 @@ public class GatherExecutor implements StepExecutor {
         }
         WorldPoint here = Rs2Player.getWorldLocation();
         if (here == null || here.getPlane() != spot.getPlane() || here.distanceTo(spot) > SEARCH_RADIUS) {
-            WalkerState walk = Rs2Walker.walkStep(spot, ARRIVE_DISTANCE);
+            WalkerState walk = approach.step(spot, ARRIVE_DISTANCE);
             if (walk == WalkerState.MOVING) {
                 failedAttempts = 0;
                 status = "Walking to the " + itemName;

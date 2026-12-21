@@ -9,7 +9,6 @@ import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
-import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
@@ -21,6 +20,7 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * {@value #MAX_FAILED_ATTEMPTS} failures in a row end the step as FAILED.
  */
 public class MillFlourExecutor implements StepExecutor {
+    private final Approach approach = new Approach();
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final WorldPoint HOPPER = new WorldPoint(3166, 3307, 2);
     static final WorldPoint FLOUR_BIN = new WorldPoint(3166, 3306, 0);
@@ -122,7 +122,7 @@ public class MillFlourExecutor implements StepExecutor {
     }
 
     private Result walkTo(WorldPoint spot, String what) {
-        WalkerState walk = Rs2Walker.walkStep(spot, NEAR - 1);
+        WalkerState walk = approach.step(spot, NEAR - 1);
         if (walk == WalkerState.MOVING) {
             return working("Walking to " + what);
         }

@@ -14,6 +14,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.shop.Rs2Shop;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
@@ -35,6 +36,9 @@ public class ShopBuyExecutorTest {
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Player> rs2Player;
+    /** In front of Wydin's food store in Port Sarim, far from the Lumbridge general store. */
+    private WorldPoint player = new WorldPoint(3014, 3204, 0);
 
     private static Rs2ItemModel shopItem(int id, int quantity) {
         Rs2ItemModel item = Mockito.mock(Rs2ItemModel.class);
@@ -64,6 +68,8 @@ public class ShopBuyExecutorTest {
         walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.ARRIVED);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(ItemID.SPADE)).thenAnswer(i -> hasSpade ? 1 : 0);
+        rs2Player = Mockito.mockStatic(Rs2Player.class);
+        rs2Player.when(Rs2Player::getWorldLocation).thenAnswer(i -> player);
         global = Mockito.mockStatic(Global.class);
         // One look at the condition stands in for waiting it out.
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
@@ -73,6 +79,7 @@ public class ShopBuyExecutorTest {
     @After
     public void tearDown() {
         Rs2Shop.shopItems = new java.util.ArrayList<>();
+        rs2Player.close();
         global.close();
         inventory.close();
         walker.close();
@@ -87,6 +94,39 @@ public class ShopBuyExecutorTest {
 
         assertEquals("Walking to the shop for a spade", executor.status());
         shop.verify(() -> Rs2Shop.openShop(anyString()), never());
+    }
+
+    /**
+     * Run of 2026-12-21: walkStep answered MOVING for minutes while the player stood in Port Sarim,
+     * because it issues no click on a route it cannot drive. The step must not stay WORKING forever.
+     */
+    @Test
+    public void aWalkThatNeverGetsCloserFailsInsteadOfWaitingForever() {
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
+        walker.when(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt())).thenReturn(false);
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 500 && result == StepExecutor.Result.WORKING; tick++) {
+            result = executor.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+        shop.verify(() -> Rs2Shop.openShop(anyString()), never());
+    }
+
+    @Test
+    public void aStalledWalkHandsOverToTheFullWalkerAndThenOpensTheShop() {
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
+        walker.when(() -> Rs2Walker.walkTo(any(WorldPoint.class), anyInt())).thenAnswer(i -> {
+            player = F2pRoute.LUMBRIDGE_GENERAL_STORE;
+            return true;
+        });
+
+        for (int tick = 0; tick < 500 && !shopOpen; tick++) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
+
+        shop.verify(() -> Rs2Shop.openShop("Shop keeper"));
     }
 
     @Test

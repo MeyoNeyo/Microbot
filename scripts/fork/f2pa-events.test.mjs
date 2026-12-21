@@ -79,6 +79,7 @@ test("summary has the last plan, every transition and result, and failures with 
     at("10:00:22", '[F2PA] event=executor step=bank-snapshot result=WORKING status="Bank opened"'),
     at("10:00:22", '[F2PA] event=runner state=WORKING from=WAITING step=bank-snapshot detail="Bank opened"'),
     at("10:00:30", "[F2PA] event=plan done=1/27 prev=bank-snapshot now=quest-cooks-assistant next=quest-sheep-shearer"),
+    at("10:00:30", "[F2PA] event=done steps=bank-snapshot"),
     "filler 1",
     at("10:00:40", '[F2PA] event=runner state=FAILED from=WORKING step=quest-cooks-assistant detail="Stuck (3/3)"'),
     "filler 2",
@@ -93,12 +94,12 @@ test("summary has the last plan, every transition and result, and failures with 
 
   assert.match(md, /- Stopped because: runner FAILED at step quest-cooks-assistant: Stuck \(3\/3\)/);
   assert.match(md, /\(60 s\)/);
-  assert.match(md, /- Done: 1\/27\n- Prev: bank-snapshot\n- Now: quest-cooks-assistant\n- Next: quest-sheep-shearer/);
+  assert.match(md, /- Done: 1\/27\n- Prev: bank-snapshot\n- Now: quest-cooks-assistant\n- Next: quest-sheep-shearer\n- Done steps: bank-snapshot/);
   assert.match(md, /\| 2026-12-15 10:00:21 \| 0\/27 \| - \| bank-snapshot \| quest-cooks-assistant,quest-sheep-shearer \|/);
   assert.match(md, /\| 2026-12-15 10:00:22 \| bank-snapshot \| WORKING \| Bank opened \|/);
   assert.match(md, /\| 2026-12-15 10:00:40 \| FAILED \| WORKING \| quest-cooks-assistant \| Stuck \(3\/3\) \|/);
   assert.match(md, /\| 2026-12-15 10:00:20 \| login \| loggedIn=true \|/);
-  assert.match(md, /### runner FAILED at step quest-cooks-assistant: Stuck \(3\/3\)\n\nLog line 9, with the lines around it:\n\n```\n[^`]*filler 1\n[^`]*filler 2\n```/);
+  assert.match(md, /### runner FAILED at step quest-cooks-assistant: Stuck \(3\/3\)\n\nLog line 10, with the lines around it:\n\n```\n[^`]*filler 1\n[^`]*filler 2\n```/);
 });
 
 test("a run that never logged in says so", () => {

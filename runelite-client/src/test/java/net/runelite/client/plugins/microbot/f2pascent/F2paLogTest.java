@@ -40,4 +40,17 @@ public class F2paLogTest {
         assertEquals("[F2PA] event=plan done=0/51 prev=- now=bank-snapshot"
                 + " next=starter-kit,quest-rune-mysteries-1,quest-the-restless-ghost-1", line);
     }
+
+    @Test
+    public void doneLineListsEveryDoneStepInRouteOrder() {
+        AccountState account = AccountState.builder()
+                .bankKnown(true)
+                .quests(Map.of(Quest.COOKS_ASSISTANT, QuestState.NOT_STARTED))
+                .build();
+
+        assertEquals("[F2PA] event=done steps=bank-snapshot",
+                F2paLog.doneSteps(Planner.plan(F2pRoute.build(), account)));
+        assertEquals("[F2PA] event=done steps=-",
+                F2paLog.doneSteps(Planner.plan(F2pRoute.build(), AccountState.builder().build())));
+    }
 }

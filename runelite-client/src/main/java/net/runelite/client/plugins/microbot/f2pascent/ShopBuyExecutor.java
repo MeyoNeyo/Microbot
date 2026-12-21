@@ -6,7 +6,6 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.shop.Rs2Shop;
-import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
@@ -16,6 +15,7 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * a row (no route, shop did not open, nothing bought, for example out of coins) end it as FAILED.
  */
 public class ShopBuyExecutor implements StepExecutor {
+    private final Approach approach = new Approach();
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int ARRIVE_DISTANCE = 4;
     private static final int BUY_TIMEOUT_MS = 3000;
@@ -52,7 +52,7 @@ public class ShopBuyExecutor implements StepExecutor {
             return Result.DONE;
         }
         if (!Rs2Shop.isOpen()) {
-            WalkerState walk = Rs2Walker.walkStep(shop, ARRIVE_DISTANCE);
+            WalkerState walk = approach.step(shop, ARRIVE_DISTANCE);
             if (walk == WalkerState.MOVING) {
                 return working("Walking to the shop for a " + itemName);
             }

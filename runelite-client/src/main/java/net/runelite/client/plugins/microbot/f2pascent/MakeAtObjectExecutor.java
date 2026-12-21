@@ -6,7 +6,6 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
-import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
@@ -18,6 +17,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * {@value #MAX_FAILED_ATTEMPTS} actions in a row that made nothing.
  */
 public class MakeAtObjectExecutor implements StepExecutor {
+    private final Approach approach = new Approach();
     static final int MAX_FAILED_ATTEMPTS = 4;
     private static final int NEAR = 3;
     private static final int WIDGET_TIMEOUT_MS = 4000;
@@ -60,7 +60,7 @@ public class MakeAtObjectExecutor implements StepExecutor {
         }
         WorldPoint here = Rs2Player.getWorldLocation();
         if (here == null || here.getPlane() != spot.getPlane() || here.distanceTo(spot) > NEAR) {
-            WalkerState walk = Rs2Walker.walkStep(spot, NEAR - 1);
+            WalkerState walk = approach.step(spot, NEAR - 1);
             if (walk == WalkerState.MOVING) {
                 return working("Walking to the " + objectName);
             }

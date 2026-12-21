@@ -98,6 +98,7 @@ public class F2pAscentScript {
             if (!planLine.equals(lastPlanLine)) {
                 lastPlanLine = planLine;
                 log.info(planLine);
+                log.info(F2paLog.doneSteps(plan));
             }
         }
     }
