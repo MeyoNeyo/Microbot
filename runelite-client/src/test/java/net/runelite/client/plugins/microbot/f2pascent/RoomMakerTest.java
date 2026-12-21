@@ -33,15 +33,21 @@ public class RoomMakerTest {
     /** Carried item id to count; every item takes one slot. */
     private final Map<Integer, Integer> carried = new HashMap<>();
     private int otherSlots;
+    private final List<Integer> dropped = new java.util.ArrayList<>();
     private boolean bankOpen;
     private boolean bankReachable = true;
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Rs2Bank> bank;
     private MockedStatic<Global> global;
 
+    /** Items the game would call tradeable; everything else counts as a quest item. */
+    private static final java.util.Set<Integer> TRADEABLE = java.util.Set.of(ItemID.COW_HIDE, ItemID.BURNT_CHICKEN,
+            ItemID.BEER, ItemID.EYE_OF_NEWT, ItemID.GARLIC);
+
     private static Rs2ItemModel item(int id) {
         Rs2ItemModel model = Mockito.mock(Rs2ItemModel.class);
         Mockito.when(model.getId()).thenReturn(id);
+        Mockito.when(model.isTradeable()).thenReturn(TRADEABLE.contains(id));
         return model;
     }
 
@@ -64,6 +70,11 @@ public class RoomMakerTest {
         });
         bank.when(() -> Rs2Bank.depositAll(anyInt())).thenAnswer(i -> {
             carried.remove(i.<Integer>getArgument(0));
+            return true;
+        });
+        inventory.when(() -> Rs2Inventory.drop(anyInt())).thenAnswer(i -> {
+            dropped.add(i.<Integer>getArgument(0));
+            carried.computeIfPresent(i.<Integer>getArgument(0), (id, n) -> n > 1 ? n - 1 : null);
             return true;
         });
         global = Mockito.mockStatic(Global.class);
@@ -156,5 +167,66 @@ public class RoomMakerTest {
         }
         assertFalse(carried.containsKey(ItemID.EYE_OF_NEWT));
         assertTrue(carried.containsKey(ItemID.GARLIC));
+    }
+
+    @Test
+    public void junkIsDroppedWithoutWalkingToABank() {
+        carried.put(ItemID.BURNT_CHICKEN, 2);
+        carried.put(ItemID.BRONZE_PICKAXE, 1);
+        otherSlots = 20;
+
+        assertTrue(room.due(clay));
+        makeRoomWhileDue();
+
+        assertEquals(List.of(ItemID.BURNT_CHICKEN, ItemID.BURNT_CHICKEN), dropped);
+        bank.verify(Rs2Bank::walkToBankAndUseBank, never());
+    }
+
+    /** A drop such as a cow hide, which no step uses, may go to the bank; untradeable quest items never do. */
+    @Test
+    public void aTradeableItemNoStepUsesIsBankedButQuestItemsStay() {
+        carried.put(ItemID.COW_HIDE, 2);
+        carried.put(QUEST_ITEM, 1);
+        carried.put(ItemID.BRONZE_PICKAXE, 1);
+        otherSlots = 21;
+
+        assertTrue(room.due(clay));
+        makeRoomWhileDue();
+
+        assertFalse(carried.containsKey(ItemID.COW_HIDE));
+        assertTrue(carried.containsKey(QUEST_ITEM));
+        assertTrue(dropped.isEmpty());
+    }
+
+    @Test
+    public void ledgerItemsAreBankedBeforeUnknownOnes() {
+        carried.put(ItemID.COW_HIDE, 1);
+        carried.put(ItemID.BEER, 3);
+        carried.put(ItemID.BRONZE_PICKAXE, 1);
+        // 4 free; banking the beer alone gives the clay step its 7.
+        otherSlots = 19;
+
+        makeRoomWhileDue();
+
+        assertFalse(carried.containsKey(ItemID.BEER));
+        assertTrue(carried.containsKey(ItemID.COW_HIDE));
+    }
+
+    /** Seen in a real run: Rune Mysteries started with 28 of 28 slots full. */
+    @Test
+    public void aQuestStepGetsAFewFreeSlotsBeforeItStarts() {
+        Step runeMysteries = route.stream().filter(s -> s.getId().equals("quest-rune-mysteries")).findFirst()
+                .orElseThrow();
+        carried.put(ItemID.CLAY, 7);
+        carried.put(QUEST_ITEM, 1);
+        otherSlots = 20;
+
+        assertTrue(room.due(runeMysteries));
+        for (int tick = 0; tick < 20 && room.due(runeMysteries); tick++) {
+            room.make(runeMysteries);
+        }
+
+        assertTrue(Rs2Inventory.emptySlotCount() >= RoomMaker.QUEST_ROOM);
+        assertTrue(carried.containsKey(QUEST_ITEM));
     }
 }

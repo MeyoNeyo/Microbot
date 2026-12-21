@@ -295,3 +295,15 @@ Why: the user saw the run of 2026-12-22 walk from the clay straight through the 
 attack low levels, and asked for exactly these two remedies. The walker's own avoidance list
 (`dangerous_tiles.tsv`) is an upstream file and its restricted-tiles call is marked forRemoval, so
 the detour lives in fork code. Walks the Quest Helper makes itself are not covered.
+
+## 2026-12-22: F2P Ascent makes inventory room by dropping junk and banking unknown tradeables
+
+A real run reached Pirate's Treasure and Rune Mysteries with 28 of 28 slots full: quest steps
+without a ledger entry never asked RoomMaker for room. Now every quest step starts with at least
+4 free slots (`RoomMaker.QUEST_ROOM`), and Pirate's Treasure reserves 2 for its casket and reward.
+RoomMaker makes room cheapest first: drop `Ledger.JUNK` (burnt chicken/fish, empty jug/vial; a
+test keeps it disjoint from every item the route uses), then bank ledger items the next steps do
+not use, then bank tradeable, unstackable items no step knows. Untradeable items are treated as
+quest items (research notes, pirate message, skull, keys) and are never dropped, banked or
+destroyed; stackables such as coins stay as well. Risk: a tradeable quest item the ledger does not
+list could be banked; it is banked only as a last resort, after ledger items.

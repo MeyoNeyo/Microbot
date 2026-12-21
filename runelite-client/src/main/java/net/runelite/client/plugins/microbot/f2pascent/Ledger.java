@@ -148,6 +148,10 @@ public final class Ledger {
      */
     static final Set<Integer> REWARDS = Set.of(ItemID.GOLD_BAR, ItemID.GOLD_RING, ItemID.EMERALD, ItemID.AIR_TALISMAN);
 
+    /** Worthless leftovers no step uses: dropped, not banked, when a step needs room. */
+    static final Set<Integer> JUNK = Set.of(ItemID.BURNT_CHICKEN, ItemID.BURNTFISH1, ItemID.JUG_EMPTY,
+            ItemID.VIAL_EMPTY);
+
     /** Every item the ledger knows, and the unused rewards; only these are banked to make room. Coins stack: never banked. */
     static final Set<Integer> ITEMS = java.util.stream.Stream.concat(REWARDS.stream(), java.util.stream.Stream.concat(
                     CARRY.values().stream().flatMap(c -> java.util.stream.Stream.concat(

@@ -108,4 +108,11 @@ public class LedgerTest {
         assertEquals(2, Ledger.slotsNeeded(step, id -> 0));
         assertEquals(0, Ledger.slotsNeeded(step, id -> id == ItemID.GOLD_RING || id == ItemID.EMERALD ? 1 : 0));
     }
+
+    @Test
+    public void junkIsNothingTheRouteUses() {
+        for (int junk : Ledger.JUNK) {
+            assertFalse(String.valueOf(junk), Ledger.ITEMS.contains(junk));
+        }
+    }
 }
