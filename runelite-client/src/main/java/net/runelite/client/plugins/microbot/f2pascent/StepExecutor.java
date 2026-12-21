@@ -27,6 +27,14 @@ public interface StepExecutor {
     }
 
     /**
+     * Whether something it started is still under way between ticks (a running Quest Helper), so
+     * the runner must not slip in another action such as using a lamp.
+     */
+    default boolean busy() {
+        return false;
+    }
+
+    /**
      * Whether the runner writes this executor's status to {@code Microbot.status}. An executor that
      * delegates to a script which writes that status itself returns false, so the two do not fight.
      */

@@ -45,12 +45,14 @@ public class F2pAscentPlugin extends Plugin {
     @Override
     protected void startUp() {
         log.info(F2paLog.format("start", "dryRun", config.dryRun(), "showOverlay", config.showOverlay(),
-                "tradeTick", config.tradingUnlockedManual(), "autoLogin", config.autoLogin()));
+                "tradeTick", config.tradingUnlockedManual(), "autoLogin", config.autoLogin(),
+                "lampSkill", config.lampSkill()));
         if (config.autoLogin()) {
             autoLoginSetup.apply();
         }
         overlayManager.add(overlay);
         script.start(config);
+        runner.useLamps(new LampUser(config::lampSkill));
         if (!config.dryRun()) {
             runner.start();
         }

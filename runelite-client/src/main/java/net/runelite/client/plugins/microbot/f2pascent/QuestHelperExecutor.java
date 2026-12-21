@@ -156,6 +156,12 @@ public class QuestHelperExecutor implements StepExecutor {
         walledTicks = 0;
     }
 
+    /** The helper runs on its own threads between ticks once started. */
+    @Override
+    public boolean busy() {
+        return started;
+    }
+
     /** QuestScript writes {@code Microbot.status} itself while it runs. */
     @Override
     public boolean ownsScriptStatus() {

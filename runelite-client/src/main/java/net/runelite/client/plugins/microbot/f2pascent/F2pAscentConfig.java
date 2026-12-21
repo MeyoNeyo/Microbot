@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import net.runelite.api.Skill;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
@@ -48,5 +49,15 @@ public interface F2pAscentConfig extends Config {
     )
     default boolean autoLogin() {
         return true;
+    }
+
+    @ConfigItem(
+            keyName = "lampSkill",
+            name = "Use XP lamps on",
+            description = "Skill that XP lamps (quest rewards, the genie) are used on as soon as one is carried",
+            position = 4
+    )
+    default Skill lampSkill() {
+        return Skill.PRAYER;
     }
 }

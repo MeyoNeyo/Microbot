@@ -2,6 +2,13 @@
 
 Reversible decisions made without asking, newest first. Date, choice, why.
 
+- **2026-12-21: XP lamps are used between actions, never during a running Quest Helper.** The
+  runner rubs a carried lamp only when the current executor is not `busy()` (a started Quest
+  Helper is), no dialogue is open and the player is not animating, so it never interrupts a quest
+  step; a quest's reward lamp is used as that step ends. The skill is a setting ("Use XP lamps on",
+  Prayer by default, per the route's lamp policy). Three failed uses leave the lamps alone so a
+  changed lamp window cannot stall the route.
+
 ## 2026-12-15
 
 - **F2P Ascent splits reading from acting.** The reader (`F2pAscentScript`) stays outside

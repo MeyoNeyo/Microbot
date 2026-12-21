@@ -143,6 +143,17 @@ public class QuestHelperExecutorTest {
     }
 
     @Test
+    public void isBusyFromTheStartUntilStoppedSoNoLampInterruptsTheHelper() {
+        assertFalse(executor.busy());
+        executor.execute(step);
+        assertTrue(executor.busy());
+
+        executor.stop();
+
+        assertFalse(executor.busy());
+    }
+
+    @Test
     public void startsTheQuestOnceThenShowsTheHelpersStep() {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         assertEquals("Quest Helper: starting Cook's Assistant", executor.status());

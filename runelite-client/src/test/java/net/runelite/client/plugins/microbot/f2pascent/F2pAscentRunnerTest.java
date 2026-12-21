@@ -20,6 +20,7 @@ public class F2pAscentRunnerTest {
         private final Result result;
         private int calls;
         private int stops;
+        private boolean busy;
 
         FixedExecutor(Result result) {
             this.result = result;
@@ -40,6 +41,29 @@ public class F2pAscentRunnerTest {
         public void stop() {
             stops++;
         }
+
+        @Override
+        public boolean busy() {
+            return busy;
+        }
+    }
+
+    /** A lamp in the inventory until used. */
+    private static final class FakeLamps implements Lamps {
+        private boolean due;
+        private int uses;
+
+        @Override
+        public boolean due() {
+            return due;
+        }
+
+        @Override
+        public String use() {
+            uses++;
+            due = false;
+            return "Used a lamp on Prayer";
+        }
     }
 
     private static Optional<F2pAscentScript.Snapshot> snapshot(boolean bankKnown) {
@@ -58,6 +82,38 @@ public class F2pAscentRunnerTest {
         runner.act(snapshot(true));
 
         assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WAITING_FOR_EXECUTOR, ""), runner.getStatus());
+    }
+
+    @Test
+    public void aLampIsUsedBetweenActionsBeforeTheStepGoesOn() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeLamps lamps = new FakeLamps();
+        lamps.due = true;
+        runner.useLamps(lamps);
+
+        runner.act(snapshot(false));
+
+        assertEquals(1, lamps.uses);
+        assertEquals("the lamp takes this tick", 0, bank.calls);
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WORKING, "Used a lamp on Prayer"), runner.getStatus());
+        runner.act(snapshot(false));
+        assertEquals(1, bank.calls);
+    }
+
+    @Test
+    public void aLampWaitsWhileTheStepIsBusy() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        bank.busy = true;
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeLamps lamps = new FakeLamps();
+        lamps.due = true;
+        runner.useLamps(lamps);
+
+        runner.act(snapshot(false));
+
+        assertEquals(0, lamps.uses);
+        assertEquals(1, bank.calls);
     }
 
     @Test

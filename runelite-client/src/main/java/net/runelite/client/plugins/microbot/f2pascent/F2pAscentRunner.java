@@ -58,6 +58,8 @@ public class F2pAscentRunner extends Script {
     private ExecutorReport lastReport;
     /** The step whose executor ran last; its executor is stopped once another step is current. */
     private volatile String activeStepId;
+    /** XP lamps to use between actions; none until the plugin hands them over. */
+    private volatile Lamps lamps;
 
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
@@ -68,6 +70,11 @@ public class F2pAscentRunner extends Script {
         this.reader = reader;
         this.newExecutors = newExecutors;
         this.executors = newExecutors.get();
+    }
+
+    /** Uses XP lamps from the inventory between the route's actions. */
+    void useLamps(Lamps lamps) {
+        this.lamps = lamps;
     }
 
     public Status getStatus() {
@@ -132,6 +139,12 @@ public class F2pAscentRunner extends Script {
         }
         if (!ready.getAsBoolean()) {
             setStatus(new Status(State.WAITING, "not ready"), step);
+            return;
+        }
+        Lamps carried = lamps;
+        if (carried != null && !executor.busy() && carried.due()) {
+            // A quiet moment between actions (a quest reward lamp shows up as its step ends).
+            setStatus(new Status(State.WORKING, carried.use()), step);
             return;
         }
         activeStepId = step.getId();
