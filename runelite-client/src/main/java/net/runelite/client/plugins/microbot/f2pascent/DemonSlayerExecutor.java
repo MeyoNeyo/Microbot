@@ -50,11 +50,16 @@ public class DemonSlayerExecutor implements StepExecutor {
             handing = true;
             return runQuest(step);
         }
+        int target = Math.min(F2pRoute.BONES, carried + Rs2Inventory.emptySlotCount());
+        if (target == 0) {
+            status = "No room for Traiborn's bones";
+            return Result.FAILED;
+        }
         if (!farming) {
             quest.stop();
             farming = true;
         }
-        Result farmed = bones.execute(Math.min(F2pRoute.BONES, carried + Rs2Inventory.emptySlotCount()));
+        Result farmed = bones.execute(target);
         status = "Bones for Traiborn: " + bones.status();
         if (farmed == Result.FAILED) {
             return Result.FAILED;

@@ -124,6 +124,16 @@ public class DemonSlayerExecutorTest {
     }
 
     @Test
+    public void aFullInventoryWithoutBonesFailsInsteadOfLooping() {
+        twoKeys();
+        emptySlots = 0;
+        when(bones.execute(0)).thenReturn(StepExecutor.Result.DONE);
+
+        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
+        verify(bones, never()).execute(anyInt());
+    }
+
+    @Test
     public void twentyFiveBonesAreHandedInWithRoomLeft() {
         twoKeys();
         carried.put(ItemID.BONES, F2pRoute.BONES);
