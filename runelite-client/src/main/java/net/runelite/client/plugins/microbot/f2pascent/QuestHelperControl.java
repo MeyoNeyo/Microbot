@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.Optional;
+import net.runelite.api.coords.WorldPoint;
 
 /** The part of the built-in Quest Helper that F2P Ascent drives; an interface so tests can fake it. */
 interface QuestHelperControl {
@@ -29,4 +30,14 @@ interface QuestHelperControl {
 
     /** What the helper's script last reported (it writes {@code Microbot.status}). */
     String scriptStatus();
+
+    /**
+     * When the active step is an object step whose object stands within reach of the player but
+     * cannot be used from where the player can walk (a wall or shut door between, as at Wydin's
+     * back room), a walkable tile beside the object on its own side; empty otherwise.
+     */
+    Optional<WorldPoint> walledOffEntry();
+
+    /** Walks with the full walker, which opens doors and gates; true once the player is on the tile. */
+    boolean walkTo(WorldPoint tile);
 }

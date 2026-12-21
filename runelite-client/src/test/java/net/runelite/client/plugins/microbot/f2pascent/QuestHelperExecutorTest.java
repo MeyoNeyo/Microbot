@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import java.lang.reflect.Field;
 import java.util.Optional;
 import net.runelite.api.Quest;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.questhelper.QuestScript;
 import org.junit.Test;
 
@@ -21,6 +22,10 @@ public class QuestHelperExecutorTest {
         String stepText = "Talk to the Cook in Lumbridge Castle.";
         int starts;
         int stops;
+        /** Set while the step's object is behind a wall or shut door next to the player. */
+        WorldPoint walledOffEntry;
+        boolean walkSucceeds = true;
+        final java.util.List<WorldPoint> walks = new java.util.ArrayList<>();
 
         @Override
         public Optional<String> selectedQuest() {
@@ -61,6 +66,20 @@ public class QuestHelperExecutorTest {
         public String scriptStatus() {
             return scriptStatus;
         }
+
+        @Override
+        public Optional<WorldPoint> walledOffEntry() {
+            return Optional.ofNullable(walledOffEntry);
+        }
+
+        @Override
+        public boolean walkTo(WorldPoint tile) {
+            walks.add(tile);
+            if (walkSucceeds) {
+                walledOffEntry = null;
+            }
+            return walkSucceeds;
+        }
     }
 
     private final Step step = F2pRoute.build().stream()
@@ -68,6 +87,60 @@ public class QuestHelperExecutorTest {
     private final FakeControl control = new FakeControl();
     private long now = 1_000_000;
     private final QuestHelperExecutor executor = new QuestHelperExecutor(Quest.COOKS_ASSISTANT, control, () -> now);
+
+    /** Inside Wydin's back room, east of the crate the helper clicks from the wrong side of the wall. */
+    private static final WorldPoint BACK_ROOM = new WorldPoint(3010, 3207, 0);
+
+    /**
+     * Run of 2026-12-21: the helper's walk to Wydin's crate ended outside the west wall of the back
+     * room, and its click was "I can't reach that" every eight seconds for minutes.
+     */
+    @Test
+    public void anObjectBehindAWallIsReachedThroughTheDoorThenTheHelperGoesOn() {
+        executor.execute(step);
+        executor.execute(step);
+        control.walledOffEntry = BACK_ROOM;
+
+        for (int tick = 1; tick < QuestHelperExecutor.WALL_TICKS; tick++) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
+        assertTrue("waits a moment: the helper may still be on its way", control.walks.isEmpty());
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals(java.util.List.of(BACK_ROOM), control.walks);
+        assertEquals("the helper is off while F2P Ascent walks", 1, control.stops);
+        executor.execute(step);
+        assertEquals("then the helper is started again", 2, control.starts);
+    }
+
+    @Test
+    public void aWallSeenForOneTickOnlyLeavesTheHelperAlone() {
+        executor.execute(step);
+        control.walledOffEntry = BACK_ROOM;
+        executor.execute(step);
+        control.walledOffEntry = null;
+
+        for (int tick = 0; tick < QuestHelperExecutor.WALL_TICKS; tick++) {
+            executor.execute(step);
+        }
+
+        assertTrue(control.walks.isEmpty());
+        assertEquals(0, control.stops);
+    }
+
+    @Test
+    public void aWallThatCannotBePassedEndsTheStep() {
+        control.walkSucceeds = false;
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 100 && result == StepExecutor.Result.WORKING; tick++) {
+            control.walledOffEntry = BACK_ROOM;
+            result = executor.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+        assertEquals(QuestHelperExecutor.MAX_FAILED_ATTEMPTS, control.walks.size());
+    }
 
     @Test
     public void startsTheQuestOnceThenShowsTheHelpersStep() {

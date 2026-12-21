@@ -3,7 +3,9 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.LongSupplier;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Quest;
+import net.runelite.api.coords.WorldPoint;
 
 /**
  * Runs one quest, or one part of it, through the built-in Quest Helper. The step's done check (a
@@ -15,8 +17,11 @@ import net.runelite.api.Quest;
  * {@value #PAUSE_LIMIT_MS} ms ends the step as FAILED with the helper's own reason, so an
  * unattended run stops visibly instead of standing still.
  */
+@Slf4j
 public class QuestHelperExecutor implements StepExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
+    /** Ticks (600 ms) an object must stay walled off before F2P Ascent walks round for the helper. */
+    static final int WALL_TICKS = 3;
     static final long PAUSE_LIMIT_MS = 120_000;
     /** Ticks (600 ms) to wait for the queued start to show; the client thread takes about a frame. */
     static final int MAX_START_WAITS = 10;
@@ -35,6 +40,8 @@ public class QuestHelperExecutor implements StepExecutor {
     /** Ticks the selection has not shown the quest since it was started. */
     private int startWaits;
     private int offTicks;
+    private int walledTicks;
+    private int failedWalks;
     /** Written by the runner thread, read by shutdown on another thread. */
     private volatile boolean started;
     private String status = "Not started";
@@ -86,6 +93,12 @@ public class QuestHelperExecutor implements StepExecutor {
             return Result.WORKING;
         }
         offTicks = 0;
+        Optional<WorldPoint> entry = control.walledOffEntry();
+        if (entry.isEmpty()) {
+            walledTicks = 0;
+        } else if (++walledTicks >= WALL_TICKS) {
+            return walkRoundTheWall(entry.get());
+        }
         if (isPause(scriptStatus)) {
             long now = clock.getAsLong();
             if (pausedSince < 0) {
@@ -100,6 +113,27 @@ public class QuestHelperExecutor implements StepExecutor {
         }
         pausedSince = -1;
         status = "Quest Helper: " + shorten(control.activeStepText());
+        return Result.WORKING;
+    }
+
+    /**
+     * The helper's walk can end beside its object but on the far side of a wall (its arrival test
+     * does not see walls), and then it clicks "I can't reach that" for ever. Turn it off, walk to
+     * the object's side through the door with the full walker, and start it again next tick.
+     */
+    private Result walkRoundTheWall(WorldPoint entry) {
+        walledTicks = 0;
+        control.stop();
+        started = false;
+        boolean through = control.walkTo(entry);
+        log.info(F2paLog.format("rescue", "quest", quest.getName(), "entry", entry, "through", through));
+        if (!through) {
+            failedWalks++;
+            status = "Could not get past the wall to the quest object (" + failedWalks + "/" + MAX_FAILED_ATTEMPTS + ")";
+            return failedWalks < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+        }
+        failedWalks = 0;
+        status = "Walked past the wall to the quest object; restarting Quest Helper";
         return Result.WORKING;
     }
 
@@ -119,6 +153,7 @@ public class QuestHelperExecutor implements StepExecutor {
         startWaits = 0;
         offTicks = 0;
         pausedSince = -1;
+        walledTicks = 0;
     }
 
     /** QuestScript writes {@code Microbot.status} itself while it runs. */
