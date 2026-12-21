@@ -111,7 +111,14 @@ never gets in a step, on a trip that passes the source anyway:
 Still open: ashes and the bronze bar (Prince Ali) and cooked meat (Below Ice Mountain) have no
 route step yet.
 
-## 3. Inventory policy (design)
+## 3. Inventory policy
+
+Built (2026-12-21) for rules 2 and 3: `Ledger.CARRY` says per route step how many slots it fills
+and which items it uses; before a step that needs more free slots than there are, `RoomMaker`
+banks the carried ledger items that the step and the next six steps do not use. Quest items and
+gear are outside the ledger and are never banked by it. Rules 4 and 5 are still design only.
+
+The rules:
 
 Rules, evaluated before every trip and when the inventory is nearly full:
 

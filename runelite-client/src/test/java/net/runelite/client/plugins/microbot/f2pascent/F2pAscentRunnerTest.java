@@ -116,6 +116,55 @@ public class F2pAscentRunnerTest {
         assertEquals(1, bank.calls);
     }
 
+    /** Room to make for a step until made once. */
+    private static final class FakeRoom implements Room {
+        private boolean due;
+        private int makes;
+
+        @Override
+        public boolean due(Step step) {
+            return due;
+        }
+
+        @Override
+        public String make(Step step) {
+            makes++;
+            due = false;
+            return "Banked item 1917 to make room";
+        }
+    }
+
+    @Test
+    public void roomIsMadeBeforeTheStepActsWhenItLacksSlots() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom room = new FakeRoom();
+        room.due = true;
+        runner.makeRoom(room);
+
+        runner.act(snapshot(false));
+
+        assertEquals(1, room.makes);
+        assertEquals("making room takes this tick", 0, bank.calls);
+        runner.act(snapshot(false));
+        assertEquals(1, bank.calls);
+    }
+
+    @Test
+    public void noRoomIsMadeWhileTheStepIsBusy() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        bank.busy = true;
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom room = new FakeRoom();
+        room.due = true;
+        runner.makeRoom(room);
+
+        runner.act(snapshot(false));
+
+        assertEquals(0, room.makes);
+        assertEquals(1, bank.calls);
+    }
+
     @Test
     public void currentStepRunsOnItsExecutor() {
         FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);

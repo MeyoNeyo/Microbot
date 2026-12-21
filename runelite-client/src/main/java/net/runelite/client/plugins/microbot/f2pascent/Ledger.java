@@ -1,0 +1,118 @@
+package net.runelite.client.plugins.microbot.f2pascent;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.IntUnaryOperator;
+import java.util.stream.Collectors;
+import lombok.Value;
+import net.runelite.api.Quest;
+import net.runelite.api.gameval.ItemID;
+
+/**
+ * The inventory side of the item ledger (docs/fork/f2p-ascent-steps.md sections 2 and 3): per
+ * route step, the inventory slots it fills and the carried items it uses. Like the ironman
+ * guides, the route carries what this stretch of the route uses and banks the rest: before a step
+ * that needs more free slots than there are, ledger items that neither it nor the next
+ * {@value #LOOK_AHEAD} steps use are banked. Items outside the ledger (quest items, gear) are never
+ * banked by this.
+ */
+public final class Ledger {
+    /** How many steps after the current one still count as "this trip" for what to keep. */
+    static final int LOOK_AHEAD = 6;
+
+    /** What a step puts in the inventory ({@code slots} of {@code products}) and what it uses. */
+    @Value
+    static class Carry {
+        Set<Integer> products;
+        int slots;
+        Set<Integer> uses;
+    }
+
+    static final Map<String, Carry> CARRY = Map.ofEntries(
+            Map.entry("quest-cooks-assistant-items", gains(Set.of(ItemID.EGG, ItemID.BUCKET_MILK, ItemID.POT_FLOUR), 3,
+                    ItemID.POT_EMPTY, ItemID.BUCKET_EMPTY)),
+            Map.entry("quest-sheep-shearer-wool", gains(F2pRoute.WOOL_OR_BALLS, 20, ItemID.SHEARS)),
+            Map.entry(F2pRoute.questId(Quest.COOKS_ASSISTANT), uses(ItemID.EGG, ItemID.BUCKET_MILK, ItemID.POT_FLOUR)),
+            Map.entry(F2pRoute.questId(Quest.SHEEP_SHEARER), uses(ItemID.WOOL, ItemID.BALL_OF_WOOL)),
+            Map.entry(F2pRoute.BUY_POTS, gains(F2pRoute.POTS, 3)),
+            Map.entry(F2pRoute.GATHER_WOOL, gains(F2pRoute.WOOL_OR_BALLS, 3, ItemID.SHEARS)),
+            Map.entry(F2pRoute.GATHER_ONIONS, gains(Set.of(ItemID.ONION), 5)),
+            Map.entry(F2pRoute.MILL_FLOUR, uses(ItemID.POT_EMPTY, ItemID.POT_FLOUR)),
+            Map.entry(F2pRoute.SPIN_WOOL, uses(ItemID.WOOL, ItemID.BALL_OF_WOOL)),
+            Map.entry(F2pRoute.BUY_SPADE, gains(Set.of(ItemID.SPADE), 1)),
+            Map.entry(F2pRoute.GATHER_GARLIC, gains(Set.of(ItemID.GARLIC), 1)),
+            Map.entry(F2pRoute.BUY_BEERS, gains(Set.of(ItemID.BEER), 3)),
+            Map.entry(F2pRoute.GATHER_BUCKETS, gains(F2pRoute.BUCKETS, 2)),
+            Map.entry(F2pRoute.FILL_BUCKETS, uses(ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER)),
+            Map.entry(F2pRoute.GATHER_PIE_DISH, gains(Set.of(ItemID.PIEDISH), 1)),
+            Map.entry(F2pRoute.BUY_PINK_SKIRT, gains(Set.of(ItemID.PINK_SKIRT), 1)),
+            Map.entry(F2pRoute.GATHER_CLAY, gains(F2pRoute.CLAY_OR_SOFT, 7, ItemID.BRONZE_PICKAXE)),
+            Map.entry(F2pRoute.MAKE_SOFT_CLAY, uses(ItemID.BUCKET_WATER, ItemID.CLAY, ItemID.SOFTCLAY)),
+            Map.entry(F2pRoute.GATHER_REDBERRIES, gains(Set.of(ItemID.REDBERRIES), 5)),
+            // The dye steps take their onions and redberries out of the bank: room for those too.
+            Map.entry(F2pRoute.MAKE_YELLOW_DYE, gains(Set.of(ItemID.YELLOWDYE, ItemID.ONION), 4)),
+            Map.entry(F2pRoute.MAKE_RED_DYE, gains(Set.of(ItemID.REDDYE, ItemID.REDBERRIES), 3)),
+            Map.entry(F2pRoute.BUY_ROPE, gains(Set.of(ItemID.ROPE), 1)),
+            Map.entry(F2pRoute.questId(Quest.PRINCE_ALI_RESCUE), uses(ItemID.BALL_OF_WOOL, ItemID.YELLOWDYE,
+                    ItemID.REDBERRIES, ItemID.POT_FLOUR, ItemID.BUCKET_WATER, ItemID.SOFTCLAY, ItemID.PINK_SKIRT,
+                    ItemID.BEER, ItemID.ROPE, ItemID.ASHES, ItemID.BRONZE_BAR)),
+            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), uses(ItemID.GARLIC)),
+            Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), uses(ItemID.CLAY, ItemID.COPPER_ORE, ItemID.IRON_ORE)),
+            Map.entry(F2pRoute.BUY_BEADS, gains(Set.copyOf(F2pRoute.BEADS), 4)),
+            Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), uses(F2pRoute.BEADS.stream().mapToInt(i -> i).toArray())));
+
+    /** Every item the ledger knows; only these are banked to make room. Coins stack: never banked. */
+    static final Set<Integer> ITEMS = CARRY.values().stream()
+            .flatMap(c -> java.util.stream.Stream.concat(c.getProducts().stream(), c.getUses().stream()))
+            .filter(id -> id != ItemID.COINS)
+            .collect(Collectors.toUnmodifiableSet());
+
+    private Ledger() {
+    }
+
+    private static Carry gains(Set<Integer> products, int slots, int... uses) {
+        return new Carry(Set.copyOf(products), slots, ids(uses));
+    }
+
+    private static Carry uses(int... uses) {
+        return new Carry(Set.of(), 0, ids(uses));
+    }
+
+    private static Set<Integer> ids(int... ids) {
+        return java.util.Arrays.stream(ids).boxed().collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Free slots the step still needs: its slots less what it already holds of its products. */
+    static int slotsNeeded(String stepId, IntUnaryOperator carried) {
+        Carry carry = CARRY.get(stepId);
+        if (carry == null) {
+            return 0;
+        }
+        int held = carry.getProducts().stream().mapToInt(carried::applyAsInt).sum();
+        return Math.max(0, carry.getSlots() - held);
+    }
+
+    /** Items the step and the next {@value #LOOK_AHEAD} route steps make or use: never banked for room. */
+    static Set<Integer> keep(List<Step> route, String stepId) {
+        Set<Integer> keep = new HashSet<>();
+        addCarry(keep, stepId);
+        for (int i = 0; i < route.size(); i++) {
+            if (route.get(i).getId().equals(stepId)) {
+                route.subList(i, Math.min(route.size(), i + LOOK_AHEAD + 1))
+                        .forEach(step -> addCarry(keep, step.getId()));
+                break;
+            }
+        }
+        return keep;
+    }
+
+    private static void addCarry(Set<Integer> keep, String stepId) {
+        Carry carry = CARRY.get(stepId);
+        if (carry != null) {
+            keep.addAll(carry.getProducts());
+            keep.addAll(carry.getUses());
+        }
+    }
+}

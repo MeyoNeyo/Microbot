@@ -225,3 +225,13 @@ Why: the user asked for the guide's items to be picked up during the trips, and 
 bought: the bead drop rate is low and the account does little damage. The Quest Helper's own
 fetching is off because it buys on the GE, which is locked early and not what the route wants.
 
+## 2026-12-21: make inventory room by banking ledger items the next steps do not use
+
+Choice: each route step that fills the inventory says how many slots (`Ledger.CARRY`). Before it
+runs, the runner banks carried ledger items that this step and the next 6 steps do not use, until
+the step has room; quest items and gear are never banked this way, coins neither. An unreachable
+bank is tried 3 times, then the step runs and reports the full inventory itself.
+Why: the user asked that the route never pick everything up and then lack room for a quest; the
+ironman guides carry what the current trip uses and bank the rest. A look-ahead of steps stands in
+for "this trip", because the route has no trip boundaries as data.
+
