@@ -257,3 +257,19 @@ Why: the user asked for Strength first (higher max hit), chickens early, and Att
 AIO Fighter plugin was not used: it is an external plugin-hub jar, so driving it would tie the
 route to its config keys.
 
+## 2026-12-21: quest block B written out after Prince Ali; iron bars, pie, bread and knife from the Grand Exchange
+
+Choice: after Prince Ali the route trains Cooking 10 on the Lumbridge cows' beef (the cooked meat
+is the food, one burnt piece is Witch's Potion's) and Mining 15 on tin, then walks Draynor Manor,
+south-east Varrock, Barbarian Village, Falador and Draynor again for Ernest, Vampyre, Doric's,
+Black Knights' Fortress and Goblin Diplomacy, with each requirement-only item bought or gathered
+on that trip. Demon Slayer runs in three parts around the 25 bones. A food eater acts at half
+health even while the Quest Helper fights, and eats only the route's own food. The Knight's
+Sword's 2 iron bars and redberry pie and Below Ice Mountain's bread and knife are bought on the
+Grand Exchange, each quest's items as a step of its own; both quests move after the exchange. So
+the pie dish step goes, and the ledger keeps 1 pot of flour and 4 redberries instead of 3 and 5.
+Why: the user asked for the route past Prince Ali. Smelting iron needs Smithing 15 (hundreds of
+bronze bars), and the pie and bread need water, dough choices and a range chain that is four
+untested executors; the user already accepted the exchange for the beads. Reversible: the ledger
+counts and the buy steps are data.
+

@@ -14,10 +14,10 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
- * Buys one of each item on the Grand Exchange (the four beads for Imp Catcher), one game action
- * per call: walk to the exchange, open it, place a buy offer for the first item not carried,
- * wait for it, and collect it into the inventory. The offer price is a ceiling: the exchange
- * charges the seller's lower price. Needs the trade unlock and coins carried. FAILED after
+ * Buys a list of items on the Grand Exchange (Imp Catcher's beads, The Knight's Sword's iron bars),
+ * one game action per call: walk to the exchange, open it, place a buy offer for the first item
+ * not carried in full, wait for it, and collect it into the inventory. Each item's offer price is
+ * a ceiling: the exchange charges the seller's lower price. Needs the trade unlock and coins carried. FAILED after
  * {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land, or when an offer stays unfilled
  * for {@link #OFFER_PATIENCE_MS}.
  */
@@ -30,16 +30,17 @@ public class GrandExchangeBuyExecutor implements StepExecutor {
     private static final int COLLECT_TIMEOUT_MS = 3000;
     static final long OFFER_PATIENCE_MS = 5 * 60_000;
 
-    /** An item to buy: its id to count and its exact name to search for. */
+    /** An item to buy: its id to count, its exact name to search for, how many, and the most to pay for one. */
     @Value
     public static class Purchase {
         int itemId;
         String name;
+        int quantity;
+        int maxPrice;
     }
 
     private final Approach approach = new Approach();
     private final List<Purchase> purchases;
-    private final int maxPrice;
     private final LongSupplier clock;
     private int failedAttempts;
     /** Whether an open offer is waited on, and since when. */
@@ -47,29 +48,29 @@ public class GrandExchangeBuyExecutor implements StepExecutor {
     private long offerSince;
     private String status = "Not started";
 
-    public GrandExchangeBuyExecutor(List<Purchase> purchases, int maxPrice) {
-        this(purchases, maxPrice, System::currentTimeMillis);
+    public GrandExchangeBuyExecutor(List<Purchase> purchases) {
+        this(purchases, System::currentTimeMillis);
     }
 
-    GrandExchangeBuyExecutor(List<Purchase> purchases, int maxPrice, LongSupplier clock) {
+    GrandExchangeBuyExecutor(List<Purchase> purchases, LongSupplier clock) {
         this.purchases = List.copyOf(purchases);
-        this.maxPrice = maxPrice;
         this.clock = clock;
     }
 
     @Override
     public Result execute(Step step) {
-        Optional<Purchase> next = purchases.stream().filter(p -> Rs2Inventory.count(p.getItemId()) == 0).findFirst();
+        Optional<Purchase> next = purchases.stream().filter(p -> Rs2Inventory.count(p.getItemId()) < p.getQuantity()).findFirst();
         if (next.isEmpty()) {
             failedAttempts = 0;
             waiting = false;
             if (Rs2GrandExchange.isOpen()) {
                 Rs2GrandExchange.closeExchange();
             }
-            status = "Bought all " + purchases.size() + " items";
+            status = "Bought all " + purchases.size() + " kinds of item";
             return Result.DONE;
         }
         Purchase item = next.get();
+        int carried = Rs2Inventory.count(item.getItemId());
         if (!Rs2GrandExchange.isOpen()) {
             WorldPoint here = Rs2Player.getWorldLocation();
             if (here == null || here.getPlane() != GRAND_EXCHANGE.getPlane() || here.distanceTo(GRAND_EXCHANGE) > NEAR) {
@@ -89,7 +90,7 @@ public class GrandExchangeBuyExecutor implements StepExecutor {
         }
         if (Rs2GrandExchange.hasBoughtOffer()) {
             if (!Rs2GrandExchange.collectAllToInventory()
-                    || !sleepUntil(() -> Rs2Inventory.count(item.getItemId()) > 0, COLLECT_TIMEOUT_MS)) {
+                    || !sleepUntil(() -> Rs2Inventory.count(item.getItemId()) > carried, COLLECT_TIMEOUT_MS)) {
                 return failedAttempt("Could not collect the " + item.getName());
             }
             waiting = false;
@@ -103,18 +104,19 @@ public class GrandExchangeBuyExecutor implements StepExecutor {
         if (waiting) {
             long waited = clock.getAsLong() - offerSince;
             if (waited >= OFFER_PATIENCE_MS) {
-                status = "No one sold a " + item.getName() + " for " + maxPrice + " gp in " + waited / 1000 + " s";
+                status = "No one sold a " + item.getName() + " for " + item.getMaxPrice() + " gp in " + waited / 1000 + " s";
                 return Result.FAILED;
             }
             status = "Waiting for the offer for a " + item.getName() + " (" + waited / 1000 + " s)";
             return Result.WORKING;
         }
-        if (!Rs2GrandExchange.buyItem(item.getName(), maxPrice, 1)) {
+        int missing = item.getQuantity() - carried;
+        if (!Rs2GrandExchange.buyItem(item.getName(), item.getMaxPrice(), missing)) {
             return failedAttempt("Could not place an offer for a " + item.getName() + " (coins? trade unlock?)");
         }
         waiting = true;
         offerSince = clock.getAsLong();
-        return working("Offered " + maxPrice + " gp for a " + item.getName());
+        return working("Offered " + item.getMaxPrice() + " gp each for " + missing + " " + item.getName());
     }
 
     @Override

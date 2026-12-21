@@ -21,6 +21,8 @@ import net.runelite.api.gameval.ItemID;
 public final class Ledger {
     /** How many steps after the current one still count as "this trip" for what to keep. */
     static final int LOOK_AHEAD = 6;
+    /** Cooked meat taken along for Count Draynor and Delrith. */
+    static final int FIGHT_FOOD = 6;
 
     /** What a step puts in the inventory ({@code slots} of {@code products}) and what it uses. */
     @Value
@@ -36,7 +38,7 @@ public final class Ledger {
             Map.entry("quest-sheep-shearer-wool", gains(F2pRoute.WOOL_OR_BALLS, 20, ItemID.SHEARS)),
             Map.entry(F2pRoute.questId(Quest.COOKS_ASSISTANT), uses(ItemID.EGG, ItemID.BUCKET_MILK, ItemID.POT_FLOUR)),
             Map.entry(F2pRoute.questId(Quest.SHEEP_SHEARER), uses(ItemID.WOOL, ItemID.BALL_OF_WOOL)),
-            Map.entry(F2pRoute.BUY_POTS, gains(F2pRoute.POTS, 3)),
+            Map.entry(F2pRoute.BUY_POTS, gains(F2pRoute.POTS, 1)),
             Map.entry(F2pRoute.GATHER_WOOL, gains(F2pRoute.WOOL_OR_BALLS, 3, ItemID.SHEARS)),
             Map.entry(F2pRoute.GATHER_ONIONS, gains(Set.of(ItemID.ONION), 5)),
             Map.entry(F2pRoute.MILL_FLOUR, uses(ItemID.POT_EMPTY, ItemID.POT_FLOUR)),
@@ -46,19 +48,44 @@ public final class Ledger {
             Map.entry(F2pRoute.BUY_BEERS, gains(Set.of(ItemID.BEER), F2pRoute.BEERS)),
             Map.entry(F2pRoute.GATHER_BUCKETS, gains(F2pRoute.BUCKETS, 2)),
             Map.entry(F2pRoute.FILL_BUCKETS, uses(ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER)),
-            Map.entry(F2pRoute.GATHER_PIE_DISH, gains(Set.of(ItemID.PIEDISH), 1)),
             Map.entry(F2pRoute.BUY_PINK_SKIRT, gains(Set.of(ItemID.PINK_SKIRT), 1)),
             Map.entry(F2pRoute.GATHER_CLAY, gains(F2pRoute.CLAY_OR_SOFT, 7, ItemID.BRONZE_PICKAXE)),
             Map.entry(F2pRoute.MAKE_SOFT_CLAY, uses(ItemID.BUCKET_WATER, ItemID.CLAY, ItemID.SOFTCLAY)),
-            Map.entry(F2pRoute.GATHER_REDBERRIES, gains(Set.of(ItemID.REDBERRIES), 5)),
+            Map.entry(F2pRoute.GATHER_REDBERRIES, gains(Set.of(ItemID.REDBERRIES), 4)),
             Map.entry(F2pRoute.GATHER_COPPER, gains(Set.of(ItemID.COPPER_ORE), 5, ItemID.BRONZE_PICKAXE)),
             Map.entry(F2pRoute.GATHER_TIN, gains(Set.of(ItemID.TIN_ORE), 1, ItemID.BRONZE_PICKAXE)),
             Map.entry(F2pRoute.GATHER_ASHES, gains(Set.of(ItemID.ASHES, ItemID.LOGS), 2, ItemID.BRONZE_AXE,
                     ItemID.TINDERBOX)),
             Map.entry(F2pRoute.BUY_HAMMER, gains(Set.of(ItemID.HAMMER), 1)),
             Map.entry(F2pRoute.SMELT_BRONZE_BAR, gains(Set.of(ItemID.BRONZE_BAR), 0, ItemID.COPPER_ORE, ItemID.TIN_ORE)),
-            Map.entry(F2pRoute.GATHER_COOKED_MEAT, gains(Set.of(ItemID.COOKED_MEAT), 1)),
-            Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), uses(ItemID.COOKED_MEAT)),
+            // Cooking keeps its food and one burnt piece, with a few slots of raw beef to cook.
+            Map.entry(F2pRoute.TRAIN_COOKING, gains(Set.of(ItemID.COOKED_MEAT, ItemID.BURNT_MEAT, ItemID.RAW_BEEF),
+                    F2pRoute.FOOD_STOCK + 1 + 4)),
+            Map.entry(F2pRoute.COOK_FOOD, gains(Set.of(ItemID.COOKED_MEAT, ItemID.RAW_BEEF), F2pRoute.CORSAIR_FOOD + 4)),
+            Map.entry(F2pRoute.TRAIN_MINING, gains(Set.of(ItemID.TIN_ORE), 4, ItemID.BRONZE_PICKAXE)),
+            Map.entry(F2pRoute.GATHER_IRON, gains(Set.of(ItemID.IRON_ORE), 2, ItemID.BRONZE_PICKAXE)),
+            Map.entry(F2pRoute.BUY_MED_HELM, gains(Set.of(ItemID.BRONZE_MED_HELM), 1)),
+            Map.entry(F2pRoute.BUY_WOAD, gains(Set.of(ItemID.WOADLEAF), 2)),
+            Map.entry(F2pRoute.BUY_CHAINBODY, gains(Set.of(ItemID.IRON_CHAINBODY), 1)),
+            Map.entry(F2pRoute.GATHER_CABBAGE, gains(Set.of(ItemID.CABBAGE), 1)),
+            Map.entry(F2pRoute.WEAR_BKF_DISGUISE, uses(ItemID.BRONZE_MED_HELM, ItemID.IRON_CHAINBODY)),
+            Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), uses(ItemID.CABBAGE)),
+            // Aggie takes the woad out of the bank herself (the executor withdraws it): room for both.
+            Map.entry(F2pRoute.MAKE_BLUE_DYE, gains(Set.of(ItemID.BLUEDYE, ItemID.WOADLEAF), 2)),
+            Map.entry(F2pRoute.MAKE_ORANGE_DYE, gains(Set.of(ItemID.ORANGEDYE), 0, ItemID.REDDYE, ItemID.YELLOWDYE)),
+            Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), uses(ItemID.BLUEDYE, ItemID.ORANGEDYE)),
+            Map.entry(F2pRoute.GATHER_BONES, gains(Set.of(ItemID.BONES), F2pRoute.BONES)),
+            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER) + "-third-key", uses(ItemID.BONES)),
+            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), uses(ItemID.COOKED_MEAT)),
+            Map.entry(F2pRoute.BUY_EYE_OF_NEWT, gains(Set.of(ItemID.EYE_OF_NEWT), 1)),
+            Map.entry(F2pRoute.questId(Quest.WITCHS_POTION), uses(ItemID.ONION, ItemID.BURNT_MEAT, ItemID.EYE_OF_NEWT)),
+            Map.entry(F2pRoute.questId(Quest.THE_IDES_OF_MILK), uses(ItemID.COOKED_MEAT)),
+            Map.entry(F2pRoute.questId(Quest.THE_CORSAIR_CURSE), uses(ItemID.COOKED_MEAT, ItemID.SPADE, ItemID.TINDERBOX)),
+            Map.entry(F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, gains(Set.of(ItemID.IRON_BAR, ItemID.REDBERRY_PIE), 3)),
+            Map.entry(F2pRoute.BUY_SANDWICH_ITEMS, gains(Set.of(ItemID.BREAD, ItemID.KNIFE), 2)),
+            Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), uses(ItemID.COOKED_MEAT, ItemID.BREAD, ItemID.KNIFE)),
+            Map.entry(F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), uses(ItemID.IRON_BAR, ItemID.REDBERRY_PIE,
+                    ItemID.BRONZE_PICKAXE)),
             // The dye steps take their onions and redberries out of the bank: room for those too.
             Map.entry(F2pRoute.MAKE_YELLOW_DYE, gains(Set.of(ItemID.YELLOWDYE, ItemID.ONION), 4)),
             Map.entry(F2pRoute.MAKE_RED_DYE, gains(Set.of(ItemID.REDDYE, ItemID.REDBERRIES), 3)),
@@ -66,7 +93,8 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.PRINCE_ALI_RESCUE), uses(ItemID.BALL_OF_WOOL, ItemID.YELLOWDYE,
                     ItemID.REDBERRIES, ItemID.POT_FLOUR, ItemID.BUCKET_WATER, ItemID.SOFTCLAY, ItemID.PINK_SKIRT,
                     ItemID.BEER, ItemID.ROPE, ItemID.ASHES, ItemID.BRONZE_BAR)),
-            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), uses(ItemID.GARLIC, ItemID.BEER, ItemID.HAMMER)),
+            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), uses(ItemID.GARLIC, ItemID.BEER, ItemID.HAMMER,
+                    ItemID.COOKED_MEAT)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), uses(ItemID.CLAY, ItemID.COPPER_ORE, ItemID.IRON_ORE)),
             Map.entry(F2pRoute.BUY_BEADS, gains(Set.copyOf(F2pRoute.BEADS), 4)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), uses(F2pRoute.BEADS.stream().mapToInt(i -> i).toArray())));
@@ -87,9 +115,28 @@ public final class Ledger {
                     Map.entry(ItemID.BUCKET_WATER, 1), Map.entry(ItemID.SOFTCLAY, 1), Map.entry(ItemID.PINK_SKIRT, 1),
                     Map.entry(ItemID.BEER, 3), Map.entry(ItemID.ROPE, 1), Map.entry(ItemID.ASHES, 1),
                     Map.entry(ItemID.BRONZE_BAR, 1))),
-            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), Map.of(ItemID.GARLIC, 1, ItemID.BEER, 1, ItemID.HAMMER, 1)),
+            Map.entry(F2pRoute.questId(Quest.ERNEST_THE_CHICKEN), Map.of(ItemID.SPADE, 1)),
+            Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), Map.of(ItemID.GARLIC, 1, ItemID.BEER, 1, ItemID.HAMMER, 1,
+                    ItemID.COOKED_MEAT, FIGHT_FOOD)),
+            Map.entry(F2pRoute.TRAIN_MINING, Map.of(ItemID.BRONZE_PICKAXE, 1)),
+            Map.entry(F2pRoute.GATHER_IRON, Map.of(ItemID.BRONZE_PICKAXE, 1)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), Map.of(ItemID.CLAY, 6, ItemID.COPPER_ORE, 4, ItemID.IRON_ORE, 2)),
-            Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), Map.of(ItemID.COOKED_MEAT, 1)),
+            Map.entry(F2pRoute.WEAR_BKF_DISGUISE, Map.of(ItemID.BRONZE_MED_HELM, 1, ItemID.IRON_CHAINBODY, 1)),
+            Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), Map.of(ItemID.CABBAGE, 1)),
+            Map.entry(F2pRoute.MAKE_ORANGE_DYE, Map.of(ItemID.REDDYE, 1, ItemID.YELLOWDYE, 1)),
+            Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), Map.of(ItemID.BLUEDYE, 1, ItemID.ORANGEDYE, 1)),
+            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER) + "-third-key", Map.of(ItemID.BONES, F2pRoute.BONES)),
+            Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), Map.of(ItemID.COOKED_MEAT, FIGHT_FOOD)),
+            Map.entry(F2pRoute.questId(Quest.WITCHS_POTION), Map.of(ItemID.ONION, 1, ItemID.BURNT_MEAT, 1,
+                    ItemID.EYE_OF_NEWT, 1)),
+            Map.entry(F2pRoute.questId(Quest.THE_IDES_OF_MILK), Map.of(ItemID.COOKED_MEAT, 4)),
+            Map.entry(F2pRoute.questId(Quest.THE_CORSAIR_CURSE), Map.of(ItemID.COOKED_MEAT, 10, ItemID.SPADE, 1,
+                    ItemID.TINDERBOX, 1)),
+            // The sandwich's meat plus food for the Ancient Guardian.
+            Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), Map.of(ItemID.COOKED_MEAT, FoodEater.MEAT_RESERVE + 4,
+                    ItemID.BREAD, 1, ItemID.KNIFE, 1)),
+            Map.entry(F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), Map.of(ItemID.IRON_BAR, 2, ItemID.REDBERRY_PIE, 1,
+                    ItemID.BRONZE_PICKAXE, 1)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), F2pRoute.BEADS.stream()
                     .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
 

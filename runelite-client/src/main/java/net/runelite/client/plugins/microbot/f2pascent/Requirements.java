@@ -81,6 +81,11 @@ public final class Requirements {
         return new ItemNotCarried(itemId, name);
     }
 
+    /** Worn in any equipment slot, for gear a quest needs on (Black Knights' Fortress's disguise). */
+    public static Requirement itemWorn(int itemId, String name) {
+        return new ItemWorn(itemId, name);
+    }
+
     public static Requirement tradeUnlocked() {
         return new TradeUnlocked();
     }
@@ -222,6 +227,17 @@ public final class Requirements {
                 return new Outcome(Check.UNKNOWN, detail + " (bank not loaded yet)");
             }
             return new Outcome(Check.MISSING, detail);
+        }
+    }
+
+    @Value
+    public static class ItemWorn implements Requirement {
+        int itemId;
+        String name;
+
+        @Override
+        public Outcome check(AccountState state) {
+            return new Outcome(Check.of(state.getEquipment().containsValue(itemId)), name + " worn");
         }
     }
 

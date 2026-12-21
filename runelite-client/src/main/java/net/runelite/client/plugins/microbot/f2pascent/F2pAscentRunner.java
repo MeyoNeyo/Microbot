@@ -61,6 +61,8 @@ public class F2pAscentRunner extends Script {
     private volatile String activeStepId;
     /** XP lamps to use between actions; none until the plugin hands them over. */
     private volatile Lamps lamps;
+    /** Food eaten at low health, also while a busy executor runs; none until the plugin hands it over. */
+    private volatile Food food;
     /** What gets a step ready before it acts (room, kit), in order; none until the plugin hands them over. */
     private volatile List<Prep> preps = List.of();
 
@@ -78,6 +80,11 @@ public class F2pAscentRunner extends Script {
     /** Gets each step ready before it acts, the first prep that is due taking the tick. */
     void prepare(Prep... preps) {
         this.preps = List.of(preps);
+    }
+
+    /** Eats when health runs low, before anything else, even in the middle of a quest's fight. */
+    void eatWith(Food food) {
+        this.food = food;
     }
 
     /** Uses XP lamps from the inventory between the route's actions. */
@@ -147,6 +154,11 @@ public class F2pAscentRunner extends Script {
         }
         if (!ready.getAsBoolean()) {
             setStatus(new Status(State.WAITING, "not ready"), step);
+            return;
+        }
+        Food eats = food;
+        if (eats != null && eats.due()) {
+            setStatus(new Status(State.WORKING, eats.eat()), step);
             return;
         }
         Lamps carried = lamps;

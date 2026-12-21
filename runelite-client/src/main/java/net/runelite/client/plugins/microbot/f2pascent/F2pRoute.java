@@ -5,6 +5,7 @@ import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKnown;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemNotCarried;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemWorn;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemOwned;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemsCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemsOwned;
@@ -60,18 +61,41 @@ public final class F2pRoute {
     public static final String BUY_BEERS = "buy-beers";
     public static final String GATHER_BUCKETS = "gather-buckets";
     public static final String FILL_BUCKETS = "fill-buckets";
-    public static final String GATHER_PIE_DISH = "gather-pie-dish";
     public static final String MAKE_SOFT_CLAY = "make-soft-clay";
     public static final String MAKE_YELLOW_DYE = "make-yellow-dye";
     public static final String MAKE_RED_DYE = "make-red-dye";
     public static final String BUY_ROPE = "buy-rope";
     public static final String BUY_BEADS = "buy-beads";
+    public static final String BUY_KNIGHTS_SWORD_ITEMS = "buy-knights-sword-items";
+    public static final String BUY_SANDWICH_ITEMS = "buy-sandwich-items";
     public static final String GATHER_COPPER = "gather-copper";
     public static final String GATHER_TIN = "gather-tin";
     public static final String GATHER_ASHES = "gather-ashes";
     public static final String BUY_HAMMER = "buy-hammer";
     public static final String SMELT_BRONZE_BAR = "smelt-bronze-bar";
-    public static final String GATHER_COOKED_MEAT = "gather-cooked-meat";
+    public static final String TRAIN_COOKING = "train-cooking";
+    public static final String COOK_FOOD = "cook-food";
+    public static final String TRAIN_MINING = "train-mining";
+    public static final String GATHER_IRON = "gather-iron";
+    public static final String BUY_MED_HELM = "buy-bronze-med-helm";
+    public static final String BUY_WOAD = "buy-woad";
+    public static final String BUY_CHAINBODY = "buy-iron-chainbody";
+    public static final String GATHER_CABBAGE = "gather-cabbage";
+    public static final String WEAR_BKF_DISGUISE = "wear-bkf-disguise";
+    public static final String MAKE_BLUE_DYE = "make-blue-dye";
+    public static final String MAKE_ORANGE_DYE = "make-orange-dye";
+    public static final String GATHER_BONES = "gather-bones";
+    public static final String BUY_EYE_OF_NEWT = "buy-eye-of-newt";
+    /** Cooking for The Knight's Sword; the cooked meat is the route's food, one burnt piece is Witch's Potion's. */
+    static final int COOKING_LEVEL = 10;
+    /** Cooked meat after the training: Vampyre Slayer, Demon Slayer and The Ides of Milk eat from it. */
+    static final int FOOD_STOCK = 20;
+    /** Cooked meat before The Corsair Curse (Ithoi is level 34). */
+    static final int CORSAIR_FOOD = 12;
+    /** Mining for Doric's iron (15) covers The Knight's Sword's 10. */
+    static final int MINING_LEVEL = 15;
+    /** Demon Slayer: Traiborn's 25 bones for the third key. */
+    static final int BONES = 25;
     public static final String MELEE_20 = "melee-20";
     public static final String MELEE_30 = "melee-30";
     /** The melee gate before Vampyre Slayer, whose reward is Attack experience. */
@@ -83,15 +107,17 @@ public final class F2pRoute {
     static final Set<Integer> BUCKETS = Set.of(ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER);
     /** Clay counts soft too, so making the key print's soft clay does not undo the mining. */
     static final Set<Integer> CLAY_OR_SOFT = Set.of(ItemID.CLAY, ItemID.SOFTCLAY);
-    /** The pie dish counts in every form of the redberry pie for Thurgo. */
-    static final Set<Integer> PIE_DISH_OR_PIE = Set.of(ItemID.PIEDISH, ItemID.UNCOOKED_REDBERRY_PIE,
-            ItemID.REDBERRY_PIE, ItemID.HALF_A_REDBERRY_PIE);
     /** Onions count also once Aggie made them into yellow dye (2 each), so the dyes do not undo the picking. */
     static final Map<Integer, Integer> ONIONS_OR_DYE = Map.of(ItemID.ONION, 1, ItemID.YELLOWDYE, 2,
             ItemID.ORANGEDYE, 2);
-    /** Redberries count also once made into red dye (3 each). */
+    /** Redberries count also once made into red dye (3 each), and on into orange dye and orange goblin mail. */
     static final Map<Integer, Integer> REDBERRIES_OR_DYE = Map.of(ItemID.REDBERRIES, 1, ItemID.REDDYE, 3,
-            ItemID.ORANGEDYE, 3);
+            ItemID.ORANGEDYE, 3, ItemID.GOBLIN_ARMOUR_ORANGE, 3);
+    /** Red dye counts on as orange dye and orange goblin mail, so Goblin Diplomacy's dyeing does not undo it. */
+    static final Set<Integer> RED_DYE_ONWARDS = Set.of(ItemID.REDDYE, ItemID.ORANGEDYE, ItemID.GOBLIN_ARMOUR_ORANGE);
+    /** Woad counts on as blue dye (2 leaves each) and as blue goblin mail. */
+    static final Map<Integer, Integer> WOAD_ONWARDS = Map.of(ItemID.WOADLEAF, 1, ItemID.BLUEDYE, 2,
+            ItemID.GOBLIN_ARMOUR_DARKBLUE, 2);
     /** Imp Catcher's beads, bought on the Grand Exchange: imps drop them too rarely to farm. */
     static final List<Integer> BEADS = List.of(ItemID.RED_BEAD, ItemID.YELLOW_BEAD, ItemID.BLACK_BEAD,
             ItemID.WHITE_BEAD);
@@ -101,9 +127,9 @@ public final class F2pRoute {
     static final Set<Integer> WOOL_OR_BALLS = Set.of(ItemID.WOOL, ItemID.BALL_OF_WOOL);
     /** Sheep Shearer's progress value once Fred has taken at least one ball (1 = started). */
     static final int SHEEP_SHEARER_BALLS_GIVEN = 2;
-    /** Ledger items banked in Varrock; Prince Ali, the pie and the bread come much later. */
+    /** Ledger items banked in Varrock; Prince Ali comes much later. */
     static final Set<Integer> VARROCK_DEPOSIT = Set.of(ItemID.POT_FLOUR, ItemID.BALL_OF_WOOL, ItemID.ONION,
-            ItemID.GARLIC, ItemID.BEER, ItemID.PIEDISH);
+            ItemID.GARLIC, ItemID.BEER);
     static final WorldPoint LUMBRIDGE_WHEAT_FIELD = new WorldPoint(3161, 3292, 0);
     static final WorldPoint LUMBRIDGE_SPINNING_WHEEL = new WorldPoint(3209, 3212, 1);
     static final WorldPoint VARROCK_SW_MINE = new WorldPoint(3181, 3371, 0);
@@ -116,14 +142,21 @@ public final class F2pRoute {
     static final WorldPoint BLUE_MOON_INN = new WorldPoint(3226, 3398, 0);
     static final WorldPoint VARROCK_SE_MINE = new WorldPoint(3287, 3365, 0);
     static final WorldPoint AL_KHARID_FURNACE = new WorldPoint(3273, 3187, 0);
-    static final WorldPoint BARBARIAN_VILLAGE_MEAT = new WorldPoint(3077, 3441, 0);
     /** Trees beside the Draynor bank ("a popular spot", the wiki's Tree page). */
     static final WorldPoint DRAYNOR_BANK_TREES = new WorldPoint(3092, 3245, 0);
     /** Bucket spawn and sink from the Quest Helper's Demon Slayer. */
     static final WorldPoint VARROCK_PALACE_BUCKET = new WorldPoint(3221, 3497, 1);
     static final WorldPoint VARROCK_PALACE_SINK = new WorldPoint(3224, 3495, 0);
-    /** The wiki's Varrock Palace pie dish spawn (3222,3494). */
-    static final WorldPoint VARROCK_PALACE_KITCHEN = new WorldPoint(3222, 3494, 0);
+    /** Shops and spots of quest block B, from the OSRS Wiki's map templates (raw wikitext), 2026-12-21. */
+    static final WorldPoint PEKSA = new WorldPoint(3075, 3429, 0);
+    static final WorldPoint WYSON = new WorldPoint(3027, 3379, 0);
+    static final WorldPoint WAYNE = new WorldPoint(2972, 3312, 0);
+    static final WorldPoint FALADOR_CABBAGES = new WorldPoint(3054, 3291, 0);
+    static final WorldPoint BETTY = new WorldPoint(3014, 3259, 0);
+    /** Demon Slayer's keys: Sir Prysin takes all three and hands over Silverlight. */
+    static final int ROVIN_KEY = ItemID.SILVERLIGHT_KEY_2;
+    static final int DRAIN_KEY = ItemID.SILVERLIGHT_KEY_3;
+    static final int TRAIBORN_KEY = ItemID.SILVERLIGHT_KEY_1;
     /** Aggie and Ned from the Quest Helper's Prince Ali Rescue. */
     static final WorldPoint AGGIE = new WorldPoint(3086, 3257, 0);
     static final WorldPoint NED = new WorldPoint(3097, 3257, 0);
@@ -178,10 +211,10 @@ public final class F2pRoute {
                         anyOf(itemsCarried(WOOL_OR_BALLS, 20, "Wool"),
                                 questStage(Quest.SHEEP_SHEARER, SHEEP_SHEARER_BALLS_GIVEN, "balls given"))),
                 quest(Quest.COOKS_ASSISTANT),
-                // The general store is beside the castle: three pots for the ledger's flour
-                // (Prince Ali, pie, bread), filled at the mill next to Fred's farm below.
-                gather(BUY_POTS, "Buy 3 pots",
-                        anyOf(itemsOwned(POTS, 3, "Pots"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                // The general store is beside the castle: a pot for Prince Ali's flour, filled at
+                // the mill next to Fred's farm below.
+                gather(BUY_POTS, "Buy a pot",
+                        anyOf(itemsOwned(POTS, 1, "Pots"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 quest(Quest.SHEEP_SHEARER),
                 // Back at Fred's farm: the ledger's wool for Ned's wig and onions for the dyes and
                 // Witch's Potion; then the shears have no use left.
@@ -189,8 +222,8 @@ public final class F2pRoute {
                         anyOf(itemsOwned(WOOL_OR_BALLS, 3, "Wool"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_ONIONS, "Pick 5 onions",
                         anyOf(weightedOwned(ONIONS_OR_DYE, 5, "Onions"), questStarted(Quest.PRINCE_ALI_RESCUE))),
-                gather(MILL_FLOUR, "Mill 3 pots of flour",
-                        anyOf(itemOwned(ItemID.POT_FLOUR, 3, "Pot of flour"), questStarted(Quest.PRINCE_ALI_RESCUE))),
+                gather(MILL_FLOUR, "Mill a pot of flour",
+                        anyOf(itemOwned(ItemID.POT_FLOUR, 1, "Pot of flour"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(DROP_SHEARS, "Drop the shears",
                         anyOf(allOf(questDone(Quest.SHEEP_SHEARER), itemNotCarried(ItemID.SHEARS, "Shears")),
                                 questStarted(Quest.PRINCE_ALI_RESCUE))),
@@ -217,7 +250,7 @@ public final class F2pRoute {
                 quest(Quest.ROMEO__JULIET),
                 part(Quest.PIRATES_TREASURE, 3, "treasure map"),
                 // Still in the Blue Moon Inn: Prince Ali's beers. Then the palace kitchen: two
-                // buckets of water (soft clay, Aggie's paste) and the pie dish for Thurgo's pie.
+                // buckets of water (soft clay, Aggie's paste).
                 gather(BUY_BEERS, "Buy " + BEERS + " beers",
                         anyOf(itemOwned(ItemID.BEER, BEERS, "Beer"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(GATHER_BUCKETS, "Pick up 2 buckets",
@@ -227,8 +260,6 @@ public final class F2pRoute {
                                 allOf(itemOwned(ItemID.SOFTCLAY, 1, "Soft clay"),
                                         itemOwned(ItemID.BUCKET_WATER, 1, "Bucket of water")),
                                 questStarted(Quest.PRINCE_ALI_RESCUE))),
-                gather(GATHER_PIE_DISH, "Pie dish from the palace kitchen",
-                        anyOf(itemsOwned(PIE_DISH_OR_PIE, 1, "Pie dish"), questStarted(Quest.THE_KNIGHTS_SWORD))),
                 // Varrock west bank: put the ledger items carried since Lumbridge away (quest items
                 // stay carried) and take the tutorial pickaxe for the clay. West to east from here:
                 // Thessalia, the south-west mine, the redberry bushes.
@@ -240,8 +271,8 @@ public final class F2pRoute {
                 gather(GATHER_CLAY, "Mine 7 clay", clayDone()),
                 gather(MAKE_SOFT_CLAY, "Make soft clay",
                         anyOf(itemOwned(ItemID.SOFTCLAY, 1, "Soft clay"), questStarted(Quest.PRINCE_ALI_RESCUE))),
-                gather(GATHER_REDBERRIES, "Pick 5 redberries",
-                        anyOf(weightedOwned(REDBERRIES_OR_DYE, 5, "Redberries"),
+                gather(GATHER_REDBERRIES, "Pick 4 redberries",
+                        anyOf(weightedOwned(REDBERRIES_OR_DYE, 4, "Redberries"),
                                 questStarted(Quest.PRINCE_ALI_RESCUE))),
                 // The south-east mine is beside the bushes: copper and tin for Prince Ali's bronze
                 // bar, and Doric's 4 copper.
@@ -266,7 +297,7 @@ public final class F2pRoute {
                 gather(MAKE_YELLOW_DYE, "2 yellow dye from Aggie",
                         anyOf(itemOwned(ItemID.YELLOWDYE, 2, "Yellow dye"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 gather(MAKE_RED_DYE, "Red dye from Aggie",
-                        anyOf(itemsOwned(Set.of(ItemID.REDDYE, ItemID.ORANGEDYE), 1, "Red dye"),
+                        anyOf(itemsOwned(RED_DYE_ONWARDS, 1, "Red dye"),
                                 questStarted(Quest.GOBLIN_DIPLOMACY))),
                 gather(BUY_ROPE, "Buy a rope from Ned",
                         anyOf(itemOwned(ItemID.ROPE, 1, "Rope"), questStarted(Quest.PRINCE_ALI_RESCUE))),
@@ -275,29 +306,92 @@ public final class F2pRoute {
                 gather(SMELT_BRONZE_BAR, "Smelt a bronze bar",
                         anyOf(itemOwned(ItemID.BRONZE_BAR, 1, "Bronze bar"), questStarted(Quest.PRINCE_ALI_RESCUE))),
                 quest(Quest.PRINCE_ALI_RESCUE),
+                // Back in Lumbridge: Cooking 10 for The Knight's Sword on the cows' beef, cooked on
+                // the castle range. The cooked meat is the food for the fights to come; one burnt
+                // piece is Witch's Potion's.
+                train(TRAIN_COOKING, "Cooking " + COOKING_LEVEL + ", " + FOOD_STOCK + " cooked meat",
+                        allOf(skillAtLeast(Skill.COOKING, COOKING_LEVEL),
+                                anyOf(itemOwned(ItemID.COOKED_MEAT, FOOD_STOCK, "Cooked meat"),
+                                        questStarted(Quest.VAMPYRE_SLAYER)),
+                                anyOf(itemOwned(ItemID.BURNT_MEAT, 1, "Burnt meat"), questStarted(Quest.WITCHS_POTION)))),
+                // Draynor Manor twice.
                 quest(Quest.ERNEST_THE_CHICKEN),
                 quest(Quest.VAMPYRE_SLAYER),
+                // The south-east Varrock mine: Mining 15 on tin (dropped), then Doric's iron.
+                train(TRAIN_MINING, "Mining " + MINING_LEVEL, skillAtLeast(Skill.MINING, MINING_LEVEL)),
+                gather(GATHER_IRON, "Mine 2 iron ore",
+                        anyOf(itemOwned(ItemID.IRON_ORE, 2, "Iron ore"), questStarted(Quest.DORICS_QUEST))),
+                // West through Barbarian Village (Peksa's helmets) to Doric, then Falador: woad from
+                // Wyson, the chainbody from Wayne, a cabbage from the farm south of the town (not one
+                // from Draynor Manor, which the knights refuse). The disguise is worn for the fortress.
+                gather(BUY_MED_HELM, "Buy a bronze med helm", anyOf(itemOwned(ItemID.BRONZE_MED_HELM, 1, "Bronze med helm"),
+                        itemWorn(ItemID.BRONZE_MED_HELM, "Bronze med helm"), questDone(Quest.BLACK_KNIGHTS_FORTRESS))),
                 quest(Quest.DORICS_QUEST,
                         itemOwned(ItemID.CLAY, 6, "Clay"),
                         itemOwned(ItemID.COPPER_ORE, 4, "Copper ore"),
                         itemOwned(ItemID.IRON_ORE, 2, "Iron ore")),
-                quest(Quest.GOBLIN_DIPLOMACY),
+                gather(BUY_WOAD, "Buy 2 woad leaves",
+                        anyOf(weightedOwned(WOAD_ONWARDS, 2, "Woad leaves"), questStarted(Quest.GOBLIN_DIPLOMACY))),
+                gather(BUY_CHAINBODY, "Buy an iron chainbody", anyOf(itemOwned(ItemID.IRON_CHAINBODY, 1, "Iron chainbody"),
+                        itemWorn(ItemID.IRON_CHAINBODY, "Iron chainbody"), questDone(Quest.BLACK_KNIGHTS_FORTRESS))),
+                gather(GATHER_CABBAGE, "Pick a cabbage",
+                        anyOf(itemOwned(ItemID.CABBAGE, 1, "Cabbage"), questStarted(Quest.BLACK_KNIGHTS_FORTRESS))),
+                gather(WEAR_BKF_DISGUISE, "Wear the bronze med helm and iron chainbody",
+                        anyOf(allOf(itemWorn(ItemID.BRONZE_MED_HELM, "Bronze med helm"),
+                                        itemWorn(ItemID.IRON_CHAINBODY, "Iron chainbody")),
+                                questDone(Quest.BLACK_KNIGHTS_FORTRESS))),
                 quest(Quest.BLACK_KNIGHTS_FORTRESS, questPointsAtLeast(12)),
+                // Draynor: Aggie's blue dye from the woad, the orange dye from the red and yellow
+                // ones; the Quest Helper loots and dyes the goblin mail itself.
+                gather(MAKE_BLUE_DYE, "Blue dye from Aggie",
+                        anyOf(itemsOwned(Set.of(ItemID.BLUEDYE, ItemID.GOBLIN_ARMOUR_DARKBLUE), 1, "Blue dye"),
+                                questStarted(Quest.GOBLIN_DIPLOMACY))),
+                gather(MAKE_ORANGE_DYE, "Mix orange dye",
+                        anyOf(itemsOwned(Set.of(ItemID.ORANGEDYE, ItemID.GOBLIN_ARMOUR_ORANGE), 1, "Orange dye"),
+                                questStarted(Quest.GOBLIN_DIPLOMACY))),
+                quest(Quest.GOBLIN_DIPLOMACY),
+                // Demon Slayer in three parts, so the 25 bones never share the inventory with the
+                // first two keys' errands: Rovin's and the drain key, then the bones (Lumbridge
+                // chickens), then Traiborn's key, then Silverlight and Delrith with food.
+                partUntil(Quest.DEMON_SLAYER, "two-keys", "Rovin's and the drain key",
+                        anyOf(allOf(itemOwned(ROVIN_KEY, 1, "Rovin's key"), itemOwned(DRAIN_KEY, 1, "Drain key")),
+                                itemOwned(TRAIBORN_KEY, 1, "Traiborn's key"), silverlightHeld())),
+                gather(GATHER_BONES, "Collect " + BONES + " bones",
+                        anyOf(itemOwned(ItemID.BONES, BONES, "Bones"), itemOwned(TRAIBORN_KEY, 1, "Traiborn's key"),
+                                silverlightHeld(), questDone(Quest.DEMON_SLAYER))),
+                partUntil(Quest.DEMON_SLAYER, "third-key", "Traiborn's key",
+                        anyOf(itemOwned(TRAIBORN_KEY, 1, "Traiborn's key"), silverlightHeld())),
                 quest(Quest.DEMON_SLAYER),
-                gather(GATHER_COOKED_MEAT, "Cooked meat from Barbarian Village",
-                        anyOf(itemOwned(ItemID.COOKED_MEAT, 1, "Cooked meat"), questStarted(Quest.BELOW_ICE_MOUNTAIN))),
-                quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
-                quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
+                // Port Sarim's Betty for the eye of newt, then Hetty in Rimmington.
+                gather(BUY_EYE_OF_NEWT, "Buy an eye of newt",
+                        anyOf(itemOwned(ItemID.EYE_OF_NEWT, 1, "Eye of newt"), questStarted(Quest.WITCHS_POTION))),
                 quest(Quest.WITCHS_POTION),
                 quest(Quest.THE_IDES_OF_MILK),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
+                // Food again for Ithoi (level 34).
+                train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for The Corsair Curse",
+                        anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"),
+                                questStarted(Quest.THE_CORSAIR_CURSE))),
                 quest(Quest.THE_CORSAIR_CURSE),
-                // Imp Catcher waits for the Grand Exchange: the beads are bought, not farmed.
+                // The Grand Exchange, once trading is unlocked: Imp Catcher's beads (imps drop them
+                // too rarely to farm), The Knight's Sword's iron bars (smelting iron needs Smithing
+                // 15) and pie, Below Ice Mountain's bread and knife. Each consumer's items are a step
+                // of their own, so a finished quest never sends the route back to buy its items.
                 new Step(BUY_BEADS, "Buy the 4 beads on the Grand Exchange", Step.Kind.GATHER,
                         anyOf(allOf(BEADS.stream().map(id -> itemOwned(id, 1, "Bead " + id)).toArray(Requirement[]::new)),
                                 questDone(Quest.IMP_CATCHER)),
                         List.of(tradeUnlocked())),
+                new Step(BUY_KNIGHTS_SWORD_ITEMS, "Buy 2 iron bars and a redberry pie", Step.Kind.GATHER,
+                        anyOf(allOf(itemOwned(ItemID.IRON_BAR, 2, "Iron bar"), itemOwned(ItemID.REDBERRY_PIE, 1, "Redberry pie")),
+                                questStarted(Quest.THE_KNIGHTS_SWORD)),
+                        List.of(tradeUnlocked())),
+                new Step(BUY_SANDWICH_ITEMS, "Buy bread and a knife", Step.Kind.GATHER,
+                        anyOf(allOf(itemOwned(ItemID.BREAD, 1, "Bread"), itemOwned(ItemID.KNIFE, 1, "Knife")),
+                                questStarted(Quest.BELOW_ICE_MOUNTAIN)),
+                        List.of(tradeUnlocked())),
                 quest(Quest.IMP_CATCHER),
+                quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
+                quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
                 // No Quest Helper exists for it: last, so it holds up nothing else.
                 quest(Quest.MUDFOOTS_BIG_ADVENTURE),
                 // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an
@@ -347,6 +441,11 @@ public final class F2pRoute {
                 allOf(anyOf(itemOwned(ItemID.BRONZE_BAR, 1, "Bronze bar"), questStarted(Quest.PRINCE_ALI_RESCUE)),
                         itemOwned(ItemID.COPPER_ORE, 4, "Copper ore")),
                 questStarted(Quest.DORICS_QUEST));
+    }
+
+    /** Silverlight in the inventory, the bank or the hand: Demon Slayer's keys are spent by then. */
+    private static Requirement silverlightHeld() {
+        return anyOf(itemOwned(ItemID.SILVERLIGHT, 1, "Silverlight"), itemWorn(ItemID.SILVERLIGHT, "Silverlight"));
     }
 
     private static Requirement noneCarried(Set<Integer> itemIds) {

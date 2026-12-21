@@ -21,10 +21,10 @@ public class F2pRouteTest {
 
     /** What the ledger steps of quest block A collect for later quests. */
     private static final Map<Integer, Integer> LEDGER_A = Map.ofEntries(Map.entry(ItemID.BALL_OF_WOOL, 3),
-            Map.entry(ItemID.ONION, 5), Map.entry(ItemID.GARLIC, 1), Map.entry(ItemID.REDBERRIES, 5),
-            Map.entry(ItemID.PINK_SKIRT, 1), Map.entry(ItemID.POT_FLOUR, 3), Map.entry(ItemID.CLAY, 6),
+            Map.entry(ItemID.ONION, 5), Map.entry(ItemID.GARLIC, 1), Map.entry(ItemID.REDBERRIES, 4),
+            Map.entry(ItemID.PINK_SKIRT, 1), Map.entry(ItemID.POT_FLOUR, 1), Map.entry(ItemID.CLAY, 6),
             Map.entry(ItemID.SOFTCLAY, 1), Map.entry(ItemID.BUCKET_WATER, 1), Map.entry(ItemID.BUCKET_EMPTY, 1),
-            Map.entry(ItemID.BEER, 4), Map.entry(ItemID.PIEDISH, 1), Map.entry(ItemID.COPPER_ORE, 5),
+            Map.entry(ItemID.BEER, 4), Map.entry(ItemID.COPPER_ORE, 5),
             Map.entry(ItemID.TIN_ORE, 1));
 
     private static Map<Skill, Integer> allSkills(int level) {
@@ -282,12 +282,16 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void millingTheFirstPotsDoesNotSendTheRouteBackToBuyPots() {
+    public void millingThePotDoesNotSendTheRouteBackToBuyIt() {
         Map<Quest, QuestState> quests = finished(Quest.COOKS_ASSISTANT, Quest.SHEEP_SHEARER);
+        AccountState empty = handingIn(quests, Map.of(),
+                Map.of(ItemID.POT_EMPTY, 1, ItemID.WOOL, 3, ItemID.ONION, 5)).build();
         AccountState state = handingIn(quests, Map.of(),
-                Map.of(ItemID.POT_EMPTY, 1, ItemID.POT_FLOUR, 2, ItemID.WOOL, 3, ItemID.ONION, 5)).build();
+                Map.of(ItemID.POT_FLOUR, 1, ItemID.WOOL, 3, ItemID.ONION, 5)).build();
 
-        assertEquals(F2pRoute.MILL_FLOUR, currentId(state));
+        assertEquals(F2pRoute.MILL_FLOUR, currentId(empty));
+        assertEquals(Check.MET, step(F2pRoute.BUY_POTS).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.MILL_FLOUR).getDone().check(state).getCheck());
     }
 
     @Test
@@ -390,14 +394,13 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void beersBucketsAndPieDishAreTakenInVarrockBeforeTheBankBeforeTheClay() {
+    public void beersAndBucketsAreTakenInVarrockBeforeTheBankBeforeTheClay() {
         List<String> ids = ids();
 
         assertTrue(ids.indexOf("quest-pirates-treasure-3") < ids.indexOf(F2pRoute.BUY_BEERS));
         assertTrue(ids.indexOf(F2pRoute.BUY_BEERS) < ids.indexOf(F2pRoute.GATHER_BUCKETS));
         assertTrue(ids.indexOf(F2pRoute.GATHER_BUCKETS) < ids.indexOf(F2pRoute.FILL_BUCKETS));
-        assertTrue(ids.indexOf(F2pRoute.FILL_BUCKETS) < ids.indexOf(F2pRoute.GATHER_PIE_DISH));
-        assertTrue(ids.indexOf(F2pRoute.GATHER_PIE_DISH) < ids.indexOf(F2pRoute.BANK_FOR_CLAY));
+        assertTrue(ids.indexOf(F2pRoute.FILL_BUCKETS) < ids.indexOf(F2pRoute.BANK_FOR_CLAY));
         assertTrue(ids.indexOf(F2pRoute.GATHER_CLAY) < ids.indexOf(F2pRoute.MAKE_SOFT_CLAY));
     }
 
@@ -510,10 +513,102 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void cookedMeatIsTakenBeforeBelowIceMountain() {
+    public void blockBRunsAsTripsAfterPrinceAli() {
         List<String> ids = ids();
+        List<String> trips = List.of("quest-prince-ali-rescue", F2pRoute.TRAIN_COOKING, "quest-ernest-the-chicken",
+                "quest-vampyre-slayer", F2pRoute.TRAIN_MINING, F2pRoute.GATHER_IRON, F2pRoute.BUY_MED_HELM,
+                "quest-dorics-quest", F2pRoute.BUY_WOAD, F2pRoute.BUY_CHAINBODY, F2pRoute.GATHER_CABBAGE,
+                F2pRoute.WEAR_BKF_DISGUISE, "quest-black-knights-fortress", F2pRoute.MAKE_BLUE_DYE,
+                F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer-two-keys", F2pRoute.GATHER_BONES,
+                "quest-demon-slayer-third-key", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
+                "quest-the-ides-of-milk", F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
+                F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS, "quest-imp-catcher",
+                "quest-below-ice-mountain", "quest-the-knights-sword");
 
-        assertEquals(ids.indexOf("quest-below-ice-mountain") - 1, ids.indexOf(F2pRoute.GATHER_COOKED_MEAT));
+        for (int i = 1; i < trips.size(); i++) {
+            assertTrue(trips.get(i - 1) + " before " + trips.get(i),
+                    ids.indexOf(trips.get(i - 1)) >= 0 && ids.indexOf(trips.get(i - 1)) < ids.indexOf(trips.get(i)));
+        }
+    }
+
+    @Test
+    public void everyGrandExchangeStepWaitsForTheTradeUnlock() {
+        for (String id : List.of(F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS)) {
+            assertTrue(id, step(id).getRequires().get(0) instanceof Requirements.TradeUnlocked);
+        }
+    }
+
+    @Test
+    public void startingTheQuestsKeepsTheirGrandExchangeStepsDone() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.THE_KNIGHTS_SWORD, QuestState.IN_PROGRESS);
+        quests.put(Quest.BELOW_ICE_MOUNTAIN, QuestState.IN_PROGRESS);
+        AccountState state = AccountState.builder().quests(quests).bankKnown(true).build();
+
+        assertEquals(Check.MET, step(F2pRoute.BUY_KNIGHTS_SWORD_ITEMS).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step(F2pRoute.BUY_SANDWICH_ITEMS).getDone().check(state).getCheck());
+    }
+
+    @Test
+    public void cookingIsDoneWithTheLevelTheFoodAndABurntPiece() {
+        Step cooking = step(F2pRoute.TRAIN_COOKING);
+        Map<Skill, Integer> levels = allSkills(10);
+        AccountState noBurnt = AccountState.builder().quests(finished()).levels(levels).bankKnown(true)
+                .inventory(Map.of(ItemID.COOKED_MEAT, F2pRoute.FOOD_STOCK)).build();
+        AccountState all = AccountState.builder().quests(finished()).levels(levels).bankKnown(true)
+                .inventory(Map.of(ItemID.COOKED_MEAT, F2pRoute.FOOD_STOCK, ItemID.BURNT_MEAT, 1)).build();
+        Map<Quest, QuestState> fed = finished();
+        fed.put(Quest.VAMPYRE_SLAYER, QuestState.FINISHED);
+        fed.put(Quest.WITCHS_POTION, QuestState.FINISHED);
+        AccountState eatenAndUsed = AccountState.builder().quests(fed).levels(levels).bankKnown(true).build();
+
+        assertEquals(Check.MISSING, cooking.getDone().check(noBurnt).getCheck());
+        assertEquals(Check.MET, cooking.getDone().check(all).getCheck());
+        assertEquals("eating the food and using the burnt meat does not undo it", Check.MET,
+                cooking.getDone().check(eatenAndUsed).getCheck());
+    }
+
+    @Test
+    public void dyeingTheGoblinMailKeepsEveryDyeStepDone() {
+        AccountState dyed = AccountState.builder().quests(finished(Quest.PRINCE_ALI_RESCUE)).bankKnown(true)
+                .inventory(Map.of(ItemID.GOBLIN_ARMOUR_DARKBLUE, 1, ItemID.GOBLIN_ARMOUR_ORANGE, 1)).build();
+
+        for (String id : List.of(F2pRoute.BUY_WOAD, F2pRoute.MAKE_BLUE_DYE, F2pRoute.MAKE_ORANGE_DYE,
+                F2pRoute.MAKE_RED_DYE)) {
+            assertEquals(id, Check.MET, step(id).getDone().check(dyed).getCheck());
+        }
+    }
+
+    @Test
+    public void wearingTheDisguiseKeepsItsPurchasesDone() {
+        AccountState worn = AccountState.builder().quests(finished()).bankKnown(true)
+                .equipment(Map.of(EquipmentInventorySlot.HEAD, ItemID.BRONZE_MED_HELM,
+                        EquipmentInventorySlot.BODY, ItemID.IRON_CHAINBODY)).build();
+
+        for (String id : List.of(F2pRoute.BUY_MED_HELM, F2pRoute.BUY_CHAINBODY, F2pRoute.WEAR_BKF_DISGUISE)) {
+            assertEquals(id, Check.MET, step(id).getDone().check(worn).getCheck());
+        }
+    }
+
+    /** The 25 bones go to Traiborn and the keys to Sir Prysin: neither may send the route back. */
+    @Test
+    public void demonSlayerPartsStayDoneAsTheBonesAndKeysAreHandedOver() {
+        Map<Quest, QuestState> quests = finished();
+        quests.put(Quest.DEMON_SLAYER, QuestState.IN_PROGRESS);
+        AccountState thirdKey = AccountState.builder().quests(quests).bankKnown(true)
+                .inventory(Map.of(F2pRoute.ROVIN_KEY, 1, F2pRoute.DRAIN_KEY, 1, F2pRoute.TRAIBORN_KEY, 1)).build();
+        AccountState wielding = AccountState.builder().quests(quests).bankKnown(true)
+                .equipment(Map.of(EquipmentInventorySlot.WEAPON, ItemID.SILVERLIGHT)).build();
+        AccountState twoKeys = AccountState.builder().quests(quests).bankKnown(true)
+                .inventory(Map.of(F2pRoute.ROVIN_KEY, 1, F2pRoute.DRAIN_KEY, 1)).build();
+
+        for (AccountState state : List.of(thirdKey, wielding)) {
+            assertEquals(Check.MET, step("quest-demon-slayer-two-keys").getDone().check(state).getCheck());
+            assertEquals(Check.MET, step(F2pRoute.GATHER_BONES).getDone().check(state).getCheck());
+            assertEquals(Check.MET, step("quest-demon-slayer-third-key").getDone().check(state).getCheck());
+        }
+        assertEquals(Check.MET, step("quest-demon-slayer-two-keys").getDone().check(twoKeys).getCheck());
+        assertEquals(Check.MISSING, step(F2pRoute.GATHER_BONES).getDone().check(twoKeys).getCheck());
     }
 
     /** Block A done with its ledger, melee 20 and the ashes: the Draynor dye trip of block B. */
@@ -556,12 +651,4 @@ public class F2pRouteTest {
         assertEquals(F2pRoute.BUY_ROPE, currentId(state));
     }
 
-    @Test
-    public void handingThurgoThePieDoesNotSendTheRouteBackForAPieDish() {
-        Map<Quest, QuestState> quests = finished();
-        quests.put(Quest.THE_KNIGHTS_SWORD, QuestState.IN_PROGRESS);
-        AccountState state = AccountState.builder().quests(quests).bankKnown(true).build();
-
-        assertEquals(Check.MET, step(F2pRoute.GATHER_PIE_DISH).getDone().check(state).getCheck());
-    }
 }

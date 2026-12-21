@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -55,13 +56,32 @@ public class StepExecutorsTest {
         assertTrue(StepExecutors.create().get(F2pRoute.BUY_SPADE) instanceof ShopBuyExecutor);
     }
 
-    /** Training has no executor yet, so an unattended run stops there instead of skipping it. */
     @Test
-    public void meleeTrainingStepsRunOnTheTrainer() {
+    public void trainingStepsRunOnTheirTrainers() {
         Map<String, StepExecutor> executors = StepExecutors.create();
+        Map<String, Class<?>> trainers = Map.of(F2pRoute.MELEE_20, TrainMeleeExecutor.class,
+                F2pRoute.MELEE_30, TrainMeleeExecutor.class, F2pRoute.TRAIN_COOKING, CookingTrainer.class,
+                F2pRoute.COOK_FOOD, CookingTrainer.class, F2pRoute.TRAIN_MINING, MiningTrainer.class);
         for (Step step : F2pRoute.build()) {
             if (step.getKind() == Step.Kind.TRAIN) {
-                assertTrue(step.getId(), executors.get(step.getId()) instanceof TrainMeleeExecutor);
+                assertTrue(step.getId(), trainers.containsKey(step.getId()));
+                assertTrue(step.getId(), trainers.get(step.getId()).isInstance(executors.get(step.getId())));
+            }
+        }
+    }
+
+    /**
+     * Past Prince Ali every step runs by itself up to the Dragon Slayer readiness gate, except
+     * Mudfoot's Big Adventure, which has no Quest Helper.
+     */
+    @Test
+    public void everyStepAfterPrinceAliHasAnExecutor() {
+        Map<String, StepExecutor> executors = StepExecutors.create();
+        List<Step> route = F2pRoute.build();
+        List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
+        for (Step step : route.subList(ids.indexOf("quest-prince-ali-rescue"), ids.indexOf("ds1-readiness"))) {
+            if (!step.getId().equals("quest-mudfoots-big-adventure")) {
+                assertTrue(step.getId(), executors.containsKey(step.getId()));
             }
         }
     }

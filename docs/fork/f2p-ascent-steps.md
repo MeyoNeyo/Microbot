@@ -21,11 +21,11 @@ quest stages), `GATHER` an item for now or later, `FINISH` a quest.
 | # | Trip (area) | Tasks |
 |---|---|---|
 | 1 | Lumbridge castle | Bank everything (room for wool). START Cook's Assistant, Rune Mysteries, The Restless Ghost. GATHER pot + bucket (kitchen/cellar or general store 1/2 gp) |
-| 2 | Lumbridge farms + mill | GATHER egg, bucket of milk (dairy cow), grain → flour. GATHER **extra pots of flour** (Prince Ali, redberry pie, bread for Below Ice Mountain). FINISH Cook's Assistant |
+| 2 | Lumbridge farms + mill | GATHER egg, bucket of milk (dairy cow), grain → flour. GATHER **an extra pot of flour** (Prince Ali; the pie and bread are bought since 2026-12-21). FINISH Cook's Assistant |
 | 3 | Fred's farm + castle wheel | Sheep Shearer: shear 20 + **3 extra** wool, spin all (castle 2nd floor). FINISH. GATHER **5 onions** behind Fred's house (4 → 2 yellow dye, 1 Witch's Potion) |
 | 4 | Lumbridge → Draynor | START X Marks the Spot (Veos, Sheared Ram), digs at Bob's axes and castle back door. Wizards' Tower: give air talisman to Sedridor (Rune Mysteries). Draynor: START Vampyre Slayer, GATHER **garlic** (Morgan's house, upstairs). X Marks digs at Draynor jail and pig pen |
 | 5 | Port Sarim + Karamja | X Marks: casket to Veos at the north dock → FINISH (lamp → Prayer). START Pirate's Treasure, rum run. (Beads for Imp Catcher are **not** farmed here: see trip 12) |
-| 6 | Varrock (east) | Rune Mysteries: Aubury. START Demon Slayer, do its Varrock steps. GATHER **pie dish** (palace kitchen), refill bucket of water |
+| 6 | Varrock (east) | Rune Mysteries: Aubury. START Demon Slayer, do its Varrock steps. Refill bucket of water |
 | 7 | Varrock (south) + Barbarian Village | Romeo & Juliet → FINISH. GATHER **≥5 redberries** (bushes west of SE Varrock mine), **cooked meat** (Barbarian Village pub), **7 clay** (SW Varrock mine: 6 Doric's, 1 soft clay), **pink skirt** (Thessalia). Blue Moon Inn: Vampyre Slayer and Pirate's Treasure stages |
 | 8 | Draynor village | The Restless Ghost and Prince Ali in parallel: skin paste (Aggie), wig (Ned, from wool), key print (Lady Keli), rope (Ned). GATHER **1 red dye, 2 yellow dye** from Aggie (redberries/onions + 5 gp each) |
 | 9 | Mudfoot's Big Adventure | Run via Account Starter *Quest only*. Lamps → Prayer |
@@ -59,7 +59,7 @@ which tasks still consume it. An item with **no remaining consumer** is surplus.
 | Pot | 1+ | Lumbridge kitchen / general store 1 gp | Flour (2) | Reused for every flour |
 | Bucket | 1 | Castle cellar / general store 2 gp | Milk (2), water (6) | Keep until Prince Ali done |
 | Egg, bucket of milk, pot of flour | 1 each | Lumbridge farms, mill | Cook's Assistant (2) | — |
-| Pot of flour (extra) | 3 | Mill | Prince Ali (8/10), pie (20), bread (19) | — |
+| Pot of flour (extra) | 1 | Mill | Prince Ali (8/10) | — |
 | Shears | 1 | Fred | Sheep Shearer (3) | **Drop** after trip 3 |
 | Ball of wool | 20 + 3 | Sheep + spinning wheel | Sheep Shearer (3); wig (8) | — |
 | Onion | 5 | Fred's backyard | Yellow dye ×2 (8), Witch's Potion (22) | — |
@@ -67,8 +67,7 @@ which tasks still consume it. An item with **no remaining consumer** is surplus.
 | Garlic | 1 | Morgan's house | Vampyre Slayer (14) | — |
 | Beer | 3 | Blue Moon Inn bartender, 2 gp (dialogue) | Prince Ali (10) | — |
 | Coloured beads | 4 | Grand Exchange (after the trade unlock) | Imp Catcher (end of block B) | — |
-| Pie dish | 1 | Varrock palace kitchen | Redberry pie (20) | — |
-| Redberries | 5+ | Bushes by SE Varrock mine | Red dye (8), Prince Ali (10), pie (20) | — |
+| Redberries | 4 | Bushes by SE Varrock mine | Red dye (8), Prince Ali (10) | — |
 | Cooked meat | 1 | Barbarian Village pub | Below Ice Mountain (19) | — |
 | Clay | 7 | SW Varrock mine | Doric's ×6 (15), soft clay ×1 (10) | — |
 | Pink skirt | 1 | Thessalia, Varrock | Prince Ali (10) | — |
@@ -102,25 +101,42 @@ never gets in a step, on a trip that passes the source anyway:
 |---|---|---|
 | `buy-beers` | Blue Moon Inn, after the treasure map | Prince Ali |
 | `gather-buckets`, `fill-buckets` | Varrock Palace: bucket upstairs, kitchen sink | soft clay, Aggie's paste |
-| `gather-pie-dish` | Varrock Palace kitchen (wiki gives no tile; not checked in game) | Thurgo's redberry pie |
 | `make-soft-clay` | after the clay, anywhere | Prince Ali key print |
 | `make-yellow-dye`, `make-red-dye` | Aggie; ingredients from the Draynor bank | wig, orange dye |
 | `buy-rope` | Ned's shop | Prince Ali |
-| `buy-beads` | Grand Exchange, needs the trade unlock | Imp Catcher |
 | `gather-copper`, `gather-tin` | South-east Varrock mine, beside the redberries | bronze bar, Doric's |
 | `gather-ashes` | trees by the Draynor bank: chop, light, take the ashes | Aggie's paste |
 | `buy-hammer` | Lumbridge general store | Vampyre Slayer |
 | `smelt-bronze-bar` | Al Kharid furnace, on the way to Hassan | Prince Ali |
-| `gather-cooked-meat` | Barbarian Village long hall spawn | Below Ice Mountain |
+| `train-cooking` | Lumbridge cows, castle kitchen range | Cooking 10 (Knight's Sword), 20 cooked meat (food), 1 burnt meat (Witch's Potion) |
+| `train-mining`, `gather-iron` | South-east Varrock mine: tin to Mining 15 (dropped), then 2 iron | Doric's; Mining 10 for Knight's Sword |
+| `buy-bronze-med-helm` | Peksa, Barbarian Village | Black Knights' Fortress disguise |
+| `buy-woad` | Wyson, Falador Park (20 coins, 2 leaves) | blue dye |
+| `buy-iron-chainbody` | Wayne's Chains, Falador | disguise |
+| `gather-cabbage` | farm south of Falador (not Draynor Manor's) | Black Knights' Fortress |
+| `wear-bkf-disguise` | anywhere | the disguise is worn |
+| `make-blue-dye`, `make-orange-dye` | Aggie (2 woad, 5 coins); red + yellow mixed | Goblin Diplomacy (the Quest Helper loots and dyes the goblin mail) |
+| `gather-bones` | Lumbridge chickens, between Demon Slayer's second and third key | Traiborn's 25 bones |
+| `buy-eye-of-newt` | Betty, Port Sarim | Witch's Potion |
+| `cook-food` | as `train-cooking` | 12 cooked meat for The Corsair Curse |
+| `buy-beads`, `buy-knights-sword-items`, `buy-sandwich-items` | Grand Exchange, need the trade unlock | Imp Catcher; 2 iron bars and a redberry pie; bread and a knife |
 
 `melee-20` and `melee-30` train on the Lumbridge cows (lowest of Attack, Strength, Defence first;
 bones are buried). Mudfoot's Big Adventure has no Quest Helper, so it sits last before Dragon
 Slayer I. Before a step acts, `KitFetcher` takes its kit (`Ledger.KITS`) out of the bank, because
 the Quest Helper does not; then `RoomMaker` makes inventory room.
 
-Known gaps after Prince Ali: Vampyre Slayer needs food for Count Draynor; Doric's Quest needs 2
-iron ore (Mining 15); Goblin Diplomacy, Black Knights' Fortress, Witch's Potion and The Knight's
-Sword items are not fetched yet.
+Food: `FoodEater` eats at half health, also while the Quest Helper fights, and only the route's own
+food (cooked meat, keeping the last piece for the sandwich; cooked chicken). Quest food (cabbage,
+bread, redberry pie) is never eaten. Fights get cooked meat in their kit: 6 for Count Draynor and
+Delrith, 4 for The Ides of Milk, 10 for Ithoi, 4 for the Ancient Guardian.
+
+Demon Slayer runs in three parts (the first two keys, then the bones, then Traiborn's key, then
+Silverlight and Delrith), so the 25 bones never share the inventory with the keys' errands.
+
+Since 2026-12-21 every step from Prince Ali Rescue to the Dragon Slayer I gate has an executor
+(`StepExecutorsTest.everyStepAfterPrinceAliHasAnExecutor`), except Mudfoot's Big Adventure. None of
+the steps after Prince Ali has run in the real client yet.
 
 ## 3. Inventory policy
 

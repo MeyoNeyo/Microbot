@@ -116,6 +116,46 @@ public class F2pAscentRunnerTest {
         assertEquals(1, bank.calls);
     }
 
+    /** Health low until one piece is eaten. */
+    private static final class FakeFood implements Food {
+        private boolean due;
+        private int eats;
+
+        @Override
+        public boolean due() {
+            return due;
+        }
+
+        @Override
+        public String eat() {
+            eats++;
+            due = false;
+            return "Ate at 5 hitpoints";
+        }
+    }
+
+    @Test
+    public void lowHealthIsHealedEvenWhileTheStepIsBusy() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        bank.busy = true;
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeFood food = new FakeFood();
+        food.due = true;
+        FakeLamps lamps = new FakeLamps();
+        lamps.due = true;
+        runner.eatWith(food);
+        runner.useLamps(lamps);
+
+        runner.act(snapshot(false));
+
+        assertEquals(1, food.eats);
+        assertEquals("eating takes this tick", 0, bank.calls);
+        assertEquals(0, lamps.uses);
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WORKING, "Ate at 5 hitpoints"), runner.getStatus());
+        runner.act(snapshot(false));
+        assertEquals(1, bank.calls);
+    }
+
     /** Room to make for a step until made once. */
     private static final class FakeRoom implements Prep {
         private boolean due;

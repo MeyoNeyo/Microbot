@@ -52,6 +52,7 @@ public class F2pAscentPlugin extends Plugin {
         }
         overlayManager.add(overlay);
         script.start(config);
+        runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
         runner.prepare(new RoomMaker(F2pRoute.build()), new KitFetcher());
         if (!config.dryRun()) {

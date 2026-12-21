@@ -28,7 +28,7 @@ import org.mockito.Mockito;
 
 public class GrandExchangeBuyExecutorTest {
     private static final Map<String, Integer> IDS = Map.of("Red bead", ItemID.RED_BEAD, "Yellow bead",
-            ItemID.YELLOW_BEAD);
+            ItemID.YELLOW_BEAD, "Iron bar", ItemID.IRON_BAR);
     private final Step step = new Step(F2pRoute.BUY_BEADS, "Beads", Step.Kind.GATHER,
             Requirements.itemOwned(ItemID.RED_BEAD, 1, "Red bead"), List.of());
 
@@ -37,6 +37,7 @@ public class GrandExchangeBuyExecutorTest {
     private boolean open;
     /** Item id of the offer in a slot; 0 for none. */
     private int offer;
+    private int offerQuantity;
     private boolean bought;
     /** Whether a placed offer fills at once. */
     private boolean sellers = true;
@@ -47,8 +48,9 @@ public class GrandExchangeBuyExecutorTest {
     private MockedStatic<Global> global;
 
     private final GrandExchangeBuyExecutor executor = new GrandExchangeBuyExecutor(List.of(
-            new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead"),
-            new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead")), 1000, () -> now);
+            new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, 1000),
+            new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, 1000),
+            new GrandExchangeBuyExecutor.Purchase(ItemID.IRON_BAR, "Iron bar", 2, 400)), () -> now);
 
     @Before
     public void setUp() {
@@ -59,11 +61,12 @@ public class GrandExchangeBuyExecutorTest {
         ge.when(Rs2GrandExchange::hasBoughtOffer).thenAnswer(i -> bought);
         ge.when(() -> Rs2GrandExchange.buyItem(anyString(), anyInt(), anyInt())).thenAnswer(i -> {
             offer = IDS.get(i.<String>getArgument(0));
+            offerQuantity = i.<Integer>getArgument(2);
             bought = sellers;
             return true;
         });
         ge.when(Rs2GrandExchange::collectAllToInventory).thenAnswer(i -> {
-            carried.merge(offer, 1, Integer::sum);
+            carried.merge(offer, offerQuantity, Integer::sum);
             offer = 0;
             bought = false;
             return true;
@@ -101,9 +104,22 @@ public class GrandExchangeBuyExecutorTest {
     public void buysAndCollectsEachItemOnce() {
         assertEquals(StepExecutor.Result.DONE, run(30));
 
-        assertEquals(Map.of(ItemID.RED_BEAD, 1, ItemID.YELLOW_BEAD, 1), carried);
+        assertEquals(Map.of(ItemID.RED_BEAD, 1, ItemID.YELLOW_BEAD, 1, ItemID.IRON_BAR, 2), carried);
         ge.verify(() -> Rs2GrandExchange.buyItem("Red bead", 1000, 1), times(1));
         ge.verify(() -> Rs2GrandExchange.buyItem("Yellow bead", 1000, 1), times(1));
+        ge.verify(() -> Rs2GrandExchange.buyItem("Iron bar", 400, 2), times(1));
+    }
+
+    @Test
+    public void onlyTheMissingPartOfAnItemIsBought() {
+        carried.put(ItemID.RED_BEAD, 1);
+        carried.put(ItemID.YELLOW_BEAD, 1);
+        carried.put(ItemID.IRON_BAR, 1);
+
+        assertEquals(StepExecutor.Result.DONE, run(30));
+
+        ge.verify(() -> Rs2GrandExchange.buyItem("Iron bar", 400, 1), times(1));
+        assertEquals(2, (int) carried.get(ItemID.IRON_BAR));
     }
 
     @Test
