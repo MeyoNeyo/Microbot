@@ -140,8 +140,11 @@ public class TrainMeleeExecutor implements StepExecutor {
             if (!Rs2Inventory.isFull() || (loot == ItemID.FEATHER && Rs2Inventory.hasItem(ItemID.FEATHER))) {
                 int before = Rs2Inventory.count(loot);
                 if (Microbot.getRs2TileItemCache().query().withId(loot).within(LOOT_RADIUS).interact("Take")) {
-                    sleepUntil(() -> Rs2Inventory.count(loot) > before, TIMEOUT_MS);
-                    return working(loot == ItemID.BONES ? "Picked up bones" : "Picked up feathers");
+                    String what = loot == ItemID.BONES ? "bones" : "feathers";
+                    if (!sleepUntil(() -> Rs2Inventory.count(loot) > before, TIMEOUT_MS)) {
+                        return failedAttempt("Could not pick up the " + what);
+                    }
+                    return working("Picked up " + what);
                 }
             }
         }

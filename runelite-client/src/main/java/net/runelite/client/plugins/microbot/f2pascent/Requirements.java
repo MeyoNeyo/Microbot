@@ -68,7 +68,6 @@ public final class Requirements {
         return new ItemsOwned(itemIds, quantity, name);
     }
 
-    /** Not in the inventory, for an item that was dropped once it had no use left. */
     /**
      * Owned items counted with a weight each, for an item that may already have been turned into
      * something else: onions count 1, a yellow dye made from two counts 2.
@@ -77,6 +76,7 @@ public final class Requirements {
         return new WeightedOwned(Map.copyOf(weights), quantity, name);
     }
 
+    /** Not in the inventory, for an item that was dropped once it had no use left. */
     public static Requirement itemNotCarried(int itemId, String name) {
         return new ItemNotCarried(itemId, name);
     }

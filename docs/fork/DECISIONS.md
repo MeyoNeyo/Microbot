@@ -246,3 +246,14 @@ for it, so in its old place it stopped the route. Beers go to 4 (Vampyre Slayer 
 Why: the user wants a long unattended run; these were the stops between Romeo & Juliet and Prince
 Ali Rescue. Spots come from the wiki's raw map and spawn templates.
 
+## 2026-12-21: melee in rounds of five, Strength first, chickens below 10, Attack 15 before Vampyre Slayer
+
+Choice: the trainer raises Strength, then Attack, then Defence by rounds of five levels; a skill
+fights the chickens by the mill (3177,3296, the Quest Helper's egg spot) below level 10 and the
+Lumbridge cows from 10. The gate before Vampyre Slayer is Strength 20, Attack 15, Defence 20,
+because the quest gives 4,825 Attack experience (wiki). Count Draynor is fought in melee, not from
+a safespot: melee is needed later anyway and his fast healing outpaces low ranged or magic damage.
+Why: the user asked for Strength first (higher max hit), chickens early, and Attack 15 here. The
+AIO Fighter plugin was not used: it is an external plugin-hub jar, so driving it would tie the
+route to its config keys.
+

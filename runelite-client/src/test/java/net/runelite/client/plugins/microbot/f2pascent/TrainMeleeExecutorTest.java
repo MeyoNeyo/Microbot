@@ -186,11 +186,29 @@ public class TrainMeleeExecutorTest {
         style = 1;
         inventory.when(Rs2Inventory::isFull).thenReturn(true);
         inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenReturn(true);
-        when(itemQuery.interact(anyString())).thenReturn(true);
+        int[] feathers = {3};
+        inventory.when(() -> Rs2Inventory.count(ItemID.FEATHER)).thenAnswer(i -> feathers[0]);
+        when(itemQuery.interact(anyString())).thenAnswer(i -> {
+            feathers[0] += 2;
+            return true;
+        });
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
         assertEquals("Picked up feathers", executor.status());
         Mockito.verify(npcQuery, never()).interact(anyString());
+    }
+
+    @Test
+    public void aPickUpThatGainsNothingIsAFailedAttemptNotSuccess() {
+        style = 1;
+        inventory.when(Rs2Inventory::isFull).thenReturn(true);
+        inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenReturn(true);
+        when(itemQuery.interact(anyString())).thenReturn(true);
+
+        executor.execute(step);
+
+        assertEquals("Could not pick up the feathers (1/" + TrainMeleeExecutor.MAX_FAILED_ATTEMPTS + ")",
+                executor.status());
     }
 }
