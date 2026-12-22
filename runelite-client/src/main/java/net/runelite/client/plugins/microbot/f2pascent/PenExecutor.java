@@ -6,6 +6,7 @@ import java.util.Optional;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
@@ -92,10 +93,13 @@ abstract class PenExecutor extends AttemptExecutor {
     }
 
     protected final Result attack(WorldPoint pen, String animal, String purpose) {
-        if (!Microbot.getRs2NpcCache().query().withName(animal)
+        // Picked in one client-thread visit: off it, the name of every NPC around and the place of
+        // every animal each wait for a frame, which adds up to seconds between two kills.
+        Rs2NpcModel target = Microbot.getRs2NpcCache().query().withName(animal)
                 .where(npc -> !npc.isInteracting() && !npc.isDead())
                 .within(pen, PEN_RADIUS)
-                .interact("Attack")
+                .nearestReachableOnClientThread();
+        if (target == null || !target.click("Attack")
                 || !sleepUntil(Rs2Player::isInteracting, TIMEOUT_MS)) {
             return failedAttempt("Could not attack a " + animal.toLowerCase());
         }

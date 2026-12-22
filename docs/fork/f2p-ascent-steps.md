@@ -124,7 +124,8 @@ never gets in a step, on a trip that passes the source anyway:
 `melee-20` and `melee-30` train on the Lumbridge cows (lowest of Attack, Strength, Defence first;
 bones are buried). Mudfoot's Big Adventure has no Quest Helper, so it sits last before Dragon
 Slayer I. Before a step acts, `KitFetcher` takes its kit (`Ledger.KITS`) out of the bank, because
-the Quest Helper does not; then `RoomMaker` makes inventory room.
+the Quest Helper does not; before that `RoomMaker` makes inventory room. The two melee steps start
+with their gear on and the rest of the inventory in the bank (`GearKeeper`, then `TrainingPacker`).
 
 Food: `FoodEater` eats at half health, also while the Quest Helper fights, and only the route's own
 food (cooked meat, keeping the last piece for the sandwich; cooked chicken). Quest food (cabbage,

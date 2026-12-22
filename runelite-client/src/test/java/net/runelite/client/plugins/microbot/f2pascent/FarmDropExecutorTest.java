@@ -17,6 +17,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.Rs2NpcCache;
 import net.runelite.client.plugins.microbot.api.npc.Rs2NpcQueryable;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.util.Global;
@@ -35,6 +36,7 @@ public class FarmDropExecutorTest {
     private final FarmDropExecutor executor = new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken",
             ItemID.BONES, 2, "bones");
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);
+    private final Rs2NpcModel animal = mock(Rs2NpcModel.class);
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
     private final Rs2TileItemCache items = mock(Rs2TileItemCache.class);
     private final Rs2TileItemQueryable itemQuery = mock(Rs2TileItemQueryable.class, RETURNS_SELF);
@@ -52,7 +54,8 @@ public class FarmDropExecutorTest {
     @Before
     public void setUp() {
         when(npcs.query()).thenReturn(npcQuery);
-        when(npcQuery.interact(anyString())).thenAnswer(i -> {
+        when(npcQuery.nearestReachableOnClientThread()).thenReturn(animal);
+        when(animal.click(anyString())).thenAnswer(i -> {
             boneOnGround = true;
             return true;
         });
@@ -125,6 +128,6 @@ public class FarmDropExecutorTest {
         full = true;
 
         assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
-        verify(npcQuery, never()).interact(anyString());
+        verify(animal, never()).click(anyString());
     }
 }

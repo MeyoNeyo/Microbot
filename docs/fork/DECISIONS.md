@@ -351,3 +351,14 @@ actions and puts carried starter gear into an empty slot; a filled slot is left 
 steps reserve two slots, for bones and feathers. A tick was measured at about 280 ms (150 ms pause
 plus the checks around it), so `Ticks.in` counts with that. A walk from another map (an island, a
 cave) goes to the full walker at once. Executor log lines carry `tookMs`, to see where time goes.
+
+## 2026-12-22: melee training starts packed (asked by the user)
+
+Before the first fight of `melee-20` and `melee-30`: wear the gear, bank everything else, then
+train. `GearKeeper` wears what is carried; `TrainingPacker` banks the rest in one visit and takes
+gear for an empty slot out of the bank (`RoomMaker` may have put it there). Coins (later shops),
+bones and feathers stay carried, and untradeable items too while a quest is in progress, because the
+Quest Helper does not take them out again. Settled once per step, so loot never causes a bank trip.
+
+The next animal is picked in one client-thread visit. Off that thread, the name of every NPC around
+and the place of every animal were separate visits, each waiting for a frame.

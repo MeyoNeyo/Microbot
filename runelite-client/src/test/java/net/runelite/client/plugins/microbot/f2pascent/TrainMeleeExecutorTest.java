@@ -43,6 +43,7 @@ public class TrainMeleeExecutorTest {
     private final TrainMeleeExecutor executor = new TrainMeleeExecutor(20);
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
+    private final Rs2NpcModel animal = mock(Rs2NpcModel.class);
     private final Rs2TileItemCache items = mock(Rs2TileItemCache.class);
     private final Rs2TileItemQueryable itemQuery = mock(Rs2TileItemQueryable.class, RETURNS_SELF);
 
@@ -62,7 +63,8 @@ public class TrainMeleeExecutorTest {
     @Before
     public void setUp() {
         when(npcs.query()).thenReturn(npcQuery);
-        when(npcQuery.interact(anyString())).thenAnswer(i -> inCombat = true);
+        when(npcQuery.nearestReachableOnClientThread()).thenReturn(animal);
+        when(animal.click("Attack")).thenAnswer(i -> inCombat = true);
         when(items.query()).thenReturn(itemQuery);
         when(itemQuery.interact(anyString())).thenReturn(false);
         microbot = Mockito.mockStatic(Microbot.class);
@@ -128,10 +130,10 @@ public class TrainMeleeExecutorTest {
     public void setsTheStyleFirstThenAttacksACow() {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         assertEquals(1, style);
-        Mockito.verify(npcQuery, never()).interact(anyString());
+        Mockito.verify(animal, never()).click(anyString());
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
-        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(animal).click("Attack");
     }
 
     @Test
@@ -141,7 +143,7 @@ public class TrainMeleeExecutorTest {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
         assertEquals("Buried bones", executor.status());
-        Mockito.verify(npcQuery, never()).interact(anyString());
+        Mockito.verify(animal, never()).click(anyString());
     }
 
     /** Demon Slayer leaves bones behind: from nine on, burying them one by one failed the step. */
@@ -173,7 +175,7 @@ public class TrainMeleeExecutorTest {
 
         executor.execute(step);
 
-        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(animal).click("Attack");
     }
 
     @Test
@@ -191,7 +193,7 @@ public class TrainMeleeExecutorTest {
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
-        Mockito.verify(npcQuery, never()).interact(anyString());
+        Mockito.verify(animal, never()).click(anyString());
     }
 
     @Test
@@ -203,7 +205,7 @@ public class TrainMeleeExecutorTest {
 
         executor.execute(step);
 
-        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(animal).click("Attack");
         Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Chicken");
         Mockito.verify(npcQuery, never()).withName("Cow");
     }
@@ -214,7 +216,7 @@ public class TrainMeleeExecutorTest {
 
         executor.execute(step);
 
-        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(animal).click("Attack");
         Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Cow");
         Mockito.verify(npcQuery, never()).withName("Chicken");
     }
@@ -234,7 +236,7 @@ public class TrainMeleeExecutorTest {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
         assertEquals("Picked up feathers", executor.status());
-        Mockito.verify(npcQuery, never()).interact(anyString());
+        Mockito.verify(animal, never()).click(anyString());
     }
 
     @Test
@@ -258,11 +260,11 @@ public class TrainMeleeExecutorTest {
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         assertEquals("Waiting for the cow's drop", executor.status());
-        Mockito.verify(npcQuery, never()).interact(anyString());
+        Mockito.verify(animal, never()).click(anyString());
 
         when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
         executor.execute(step);
-        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(animal).click("Attack");
     }
 
     /** After a quest talk the player still faces that NPC; that is no fight to wait out. */

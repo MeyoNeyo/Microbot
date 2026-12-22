@@ -61,7 +61,8 @@ public class F2pAscentPlugin extends Plugin {
     private void startRunner() {
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
-        runner.prepare(new GearKeeper(F2pRoute.STARTER_LOADOUT), new RoomMaker(F2pRoute.build()), new KitFetcher());
+        runner.prepare(new GearKeeper(F2pRoute.STARTER_LOADOUT), new TrainingPacker(F2pRoute.STARTER_LOADOUT),
+                new RoomMaker(F2pRoute.build()), new KitFetcher());
         runner.start();
     }
 
