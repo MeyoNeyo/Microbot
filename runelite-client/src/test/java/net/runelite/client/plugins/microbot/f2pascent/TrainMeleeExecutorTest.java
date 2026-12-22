@@ -361,6 +361,22 @@ public class TrainMeleeExecutorTest {
         covered.forEach(item -> Mockito.verify(item, times(1)).click("Take"));
     }
 
+    /** The camera has turned or the player moved by then: it may well be in view. */
+    @Test
+    public void lootThatWasCoveredIsTriedAgainInTheNextRound() {
+        Rs2TileItemModel covered = drop(ItemID.FEATHER, TrainMeleeExecutor.CHICKEN_PEN);
+        Mockito.doReturn(false).when(covered).click("Take");
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        corpse = null;
+        pass(TimeUnit.SECONDS.toMillis(TrainMeleeExecutor.ROUND_SECONDS));
+        tick();
+        assertTrue("the round is over", fighting);
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+
+        Mockito.verify(covered, times(2)).click("Take");
+    }
+
     /** Someone else was first: no failure and no three seconds of waiting. */
     @Test
     public void anItemTakenBySomeoneElseIsLeftAtOnce() {
@@ -429,7 +445,7 @@ public class TrainMeleeExecutorTest {
 
         // The picking led the player away; the drop of the last kill still counts.
         here = spot.dx(TrainMeleeExecutor.PEN_RADIUS);
-        pass(500);
+        pass(1200);
         assertEquals("Waiting for the chicken's drop", tick());
         corpse = null;
         assertEquals("the drop comes just after the chicken is gone", "Waiting for the chicken's drop", tick());
