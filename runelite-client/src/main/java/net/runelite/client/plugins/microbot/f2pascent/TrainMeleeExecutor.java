@@ -6,17 +6,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
-import java.util.stream.Collectors;
 import net.runelite.api.Skill;
+import net.runelite.api.TileItem;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
+import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 /**
@@ -27,8 +31,11 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * the nearest free chicken is attacked, at every level: 3 hitpoints and hardly a hit back, so no
  * time goes to resting (cows cost a quarter of it, run 2026-12-22). After every {@value #KILLS_PER_ROUND} kills
  * comes one short loot round: bones and feathers around the player, whoever left them there, at most
- * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds; then the bones are buried for Prayer and
+ * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds, beginning with the earlier drops while the last
+ * chicken still falls; then the bones are buried for Prayer and
  * the fight goes on, also when more lies there. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests.
+ * Attacks, pick-ups and burials are watched, not waited out ({@link #settle}): each call reads the
+ * game once ({@link PenSight}) and does the next thing in the call that sees the last one land.
  * FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land.
  */
 public class TrainMeleeExecutor extends PenExecutor {
@@ -42,6 +49,14 @@ public class TrainMeleeExecutor extends PenExecutor {
     static final int MAX_PICKS = 2 * KILLS_PER_ROUND;
     static final int ROUND_SECONDS = 10;
     private static final int LOOT_RADIUS = 5;
+    /** How far from the last kill its drop may lie, wherever the picking has led the player. */
+    private static final int DROP_DISTANCE = 2;
+    /** Longer than any animal takes to fall; others' animals dying there must not stretch the round. */
+    private static final long MAX_FALL_NANOS = TimeUnit.SECONDS.toNanos(3);
+    /** The drop shows at most a game tick after the animal is gone. */
+    static final long DROP_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(800);
+    /** Longer than the walk to an animal across the pen: facing one this long without a hit is no fight. */
+    static final long NO_HIT_NANOS = TimeUnit.SECONDS.toNanos(12);
     /** Picked up around the player: bones to bury, feathers (stackable) to keep. */
     static final Map<Integer, String> LOOT = Map.of(ItemID.BONES, "bones", ItemID.FEATHER, "feathers");
     /** Levels per round; within a round the skills come in {@link #SKILLS} order. */
@@ -53,11 +68,24 @@ public class TrainMeleeExecutor extends PenExecutor {
             1, InterfaceID.CombatInterface._1, 3, InterfaceID.CombatInterface._3);
 
     private final Map<Skill, Integer> targets;
-    private final LongSupplier nanos;
+    /** Reads the game, given the place of the last kill and the animal attacked last (either may be null). */
+    private final BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look;
+    private PenSight sight;
+    private Rs2NpcModel target;
+    /** Whether an animal was fought since the last kill, so one dying animal is one kill. */
+    private boolean fought;
+    /** When the last hit fell or the last attack began. */
+    private long fightAliveAt;
     private int kills;
-    private boolean looting;
+    private WorldPoint lastKill;
+    private long killedAt;
+    /** When the animal killed last was still seen falling: its drop comes right after. */
+    private long fallingAt;
     private int picks;
-    private long lootingSince;
+    /** The item clicked last: the item cache may show it for a moment after it was taken. */
+    private TileItem clicked;
+    /** Nothing under way that ends soon: walking, resting. */
+    private boolean slow = true;
 
     /** The same target for all three. */
     public TrainMeleeExecutor(int level) {
@@ -65,61 +93,18 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     public TrainMeleeExecutor(Map<Skill, Integer> targets) {
-        this(targets, System::nanoTime);
+        this(targets, System::nanoTime, (lastKill, target) -> PenSight.read(ANIMAL, SKILLS, lastKill, target));
     }
 
-    TrainMeleeExecutor(Map<Skill, Integer> targets, LongSupplier nanos) {
-        super(MAX_FAILED_ATTEMPTS);
+    TrainMeleeExecutor(Map<Skill, Integer> targets, LongSupplier nanos,
+            BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look) {
+        super(MAX_FAILED_ATTEMPTS, nanos);
         this.targets = Map.copyOf(targets);
-        this.nanos = nanos;
-    }
-
-    @Override
-    protected void killed() {
-        kills++;
-    }
-
-    /** Only the last kill of a round: the earlier drops are looted together with it. */
-    @Override
-    protected boolean waitsForDrop() {
-        return kills >= KILLS_PER_ROUND;
-    }
-
-    /** One pick of the loot round; empty when no round is due or this one is over. */
-    private Optional<Result> lootRound() {
-        if (!looting) {
-            if (kills < KILLS_PER_ROUND) {
-                return Optional.empty();
-            }
-            looting = true;
-            picks = 0;
-            lootingSince = nanos.getAsLong();
-        }
-        if (picks < MAX_PICKS && nanos.getAsLong() - lootingSince < TimeUnit.SECONDS.toNanos(ROUND_SECONDS)) {
-            Map<Integer, String> takes = !Rs2Inventory.isFull() ? LOOT
-                    : Rs2Inventory.hasItem(ItemID.FEATHER) ? Map.of(ItemID.FEATHER, LOOT.get(ItemID.FEATHER)) : Map.of();
-            Optional<Result> looted = takes.isEmpty() ? Optional.empty() : loot(LOOT_RADIUS, takes);
-            if (looted.isPresent()) {
-                picks++;
-                return looted;
-            }
-        }
-        looting = false;
-        kills = 0;
-        return Optional.empty();
+        this.look = look;
     }
 
     /** The skill to train now: the first below the current round's level; empty when all reached their target. */
-    Optional<Skill> skillToTrain() {
-        return skillToTrain(levels());
-    }
-
-    /** Read once per tick: each level is a trip to the client thread. */
-    private static Map<Skill, Integer> levels() {
-        return SKILLS.stream().collect(Collectors.toMap(skill -> skill, Rs2Player::getRealSkillLevel));
-    }
-
-    private Optional<Skill> skillToTrain(Map<Skill, Integer> levels) {
+    Optional<Skill> skillToTrain(Map<Skill, Integer> levels) {
         int highest = targets.values().stream().mapToInt(Integer::intValue).max().orElse(0);
         for (int round = ROUND; round < highest + ROUND; round += ROUND) {
             for (Skill skill : SKILLS) {
@@ -137,44 +122,185 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     @Override
     public Result execute(Step step) {
-        Map<Skill, Integer> levels = levels();
-        Optional<Skill> train = skillToTrain(levels);
+        slow = false;
+        Optional<PenSight> seen = look.apply(lastKill, target);
+        if (seen.isEmpty()) {
+            return slowly(waiting("Waiting for the client"));
+        }
+        sight = seen.get();
+        Optional<Result> underWay = settle();
+        if (underWay.isPresent()) {
+            return underWay.get();
+        }
+        Optional<Skill> train = skillToTrain(sight.getLevels());
         if (train.isEmpty()) {
             return done("Strength, Attack and Defence reached " + targets);
         }
         Skill skill = train.get();
-        int level = levels.get(skill);
-        Optional<Result> fight = fight(CHICKEN_PEN, ANIMAL, name(skill) + " " + level + "/" + goal(skill, level));
-        if (fight.isPresent()) {
-            return fight.get();
+        int level = sight.getLevels().get(skill);
+        return watchFight(name(skill) + " " + level + "/" + goal(skill, level))
+                .or(this::lootRound)
+                .or(this::bury)
+                .or(() -> setStyle(skill))
+                .or(this::getReady)
+                .orElseGet(() -> attack(name(skill)));
+    }
+
+    /** Watches the fight and counts its kill; empty once there is none. */
+    private Optional<Result> watchFight(String purpose) {
+        if (!near(CHICKEN_PEN, PEN_RADIUS)) {
+            return Optional.empty();
         }
-        Optional<Result> looted = lootRound();
-        if (looted.isPresent()) {
-            return looted.get();
+        // Stays true for ten seconds after the last hit, so it tells of hits, not of a fight.
+        boolean hits = Rs2Player.isInCombat();
+        if (hits) {
+            hit();
         }
+        if (hits || !sight.isFighting()) {
+            fightAliveAt = now();
+        }
+        if (sight.isFighting()) {
+            fought = true;
+            String status = "Fighting a chicken for " + purpose;
+            // Facing it is not hitting it: only a hit is progress that clears the failures.
+            return now() - fightAliveAt >= NO_HIT_NANOS ? Optional.empty()
+                    : Optional.of(hits ? working(status) : waiting(status));
+        }
+        if (fought && sight.getDying() != null) {
+            fought = false;
+            kills++;
+            lastKill = sight.getDying();
+            killedAt = now();
+            fallingAt = killedAt;
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * One action of the loot round; empty when no round is due or this one is over. Its time counts
+     * from the moment the last animal is gone: what is done before that costs no fighting time.
+     */
+    private Optional<Result> lootRound() {
+        if (kills < KILLS_PER_ROUND) {
+            return Optional.empty();
+        }
+        if (sight.isFalling() && now() - killedAt < MAX_FALL_NANOS) {
+            fallingAt = now();
+        }
+        int[] wanted = wanted();
+        long sinceFall = now() - fallingAt;
+        if (wanted.length > 0 && picks < MAX_PICKS && sinceFall < TimeUnit.SECONDS.toNanos(ROUND_SECONDS)) {
+            Rs2TileItemModel drop = Microbot.getRs2TileItemCache().query().withIds(wanted)
+                    .where(this::isWorthTaking).nearestReachableOnClientThread();
+            if (drop != null) {
+                picks++;
+                return Optional.of(take(drop));
+            }
+            if (sinceFall < DROP_GRACE_NANOS) {
+                return Optional.of(bury().orElseGet(() -> waiting("Waiting for the chicken's drop")));
+            }
+        }
+        kills = 0;
+        picks = 0;
+        return Optional.empty();
+    }
+
+    /** With a full inventory only what stacks on what is carried. */
+    private static int[] wanted() {
+        return LOOT.keySet().stream().mapToInt(Integer::intValue)
+                .filter(id -> !Rs2Inventory.isFull() || id == ItemID.FEATHER && Rs2Inventory.hasItem(id)).toArray();
+    }
+
+    boolean isWorthTaking(Rs2TileItemModel item) {
+        WorldPoint at = item.getWorldLocation();
+        return at != null && item.getTileItem() != clicked
+                && (near(at, LOOT_RADIUS) || lastKill != null && at.distanceTo(lastKill) <= DROP_DISTANCE);
+    }
+
+    private Result take(Rs2TileItemModel drop) {
+        int id = drop.getId();
+        String name = LOOT.get(id);
+        TileItem item = drop.getTileItem();
+        clicked = item;
+        // The quantity, not the slots: a stack that grows (feathers) stays one slot.
+        int before = Rs2Inventory.itemQuantity(id);
+        return begin("Picking up the " + name, "pick up the " + name, () -> drop.click("Take"),
+                () -> Rs2Inventory.itemQuantity(id) > before,
+                () -> Microbot.getRs2TileItemCache().getStream().noneMatch(other -> other.getTileItem() == item),
+                TIMEOUT_MS);
+    }
+
+    private Optional<Result> bury() {
         int bones = Rs2Inventory.count(ItemID.BONES);
-        if (bones > 0) {
-            if (!Rs2Inventory.interact(ItemID.BONES, "Bury")
-                    || !sleepUntil(() -> Rs2Inventory.count(ItemID.BONES) < bones, TIMEOUT_MS)) {
-                return failedAttempt("Could not bury the bones");
-            }
-            return working("Buried bones");
-        }
+        return bones == 0 ? Optional.empty() : Optional.of(begin("Burying the bones", "bury the bones",
+                () -> Rs2Inventory.interact(ItemID.BONES, "Bury"),
+                () -> Rs2Inventory.count(ItemID.BONES) < bones, () -> false, TIMEOUT_MS));
+    }
+
+    /** Waited for: it happens once every few levels. */
+    private Optional<Result> setStyle(Skill skill) {
         int style = STYLE.get(skill);
-        if (Microbot.getVarbitPlayerValue(VarPlayerID.COM_MODE) != style) {
-            Rs2Tab.switchToCombatOptionsTab();
-            if (!Rs2Widget.clickWidget(STYLE_BUTTON.get(style))
-                    || !sleepUntil(() -> Microbot.getVarbitPlayerValue(VarPlayerID.COM_MODE) == style, TIMEOUT_MS)) {
-                return failedAttempt("Could not set the combat style for " + name(skill));
+        if (Microbot.getVarbitPlayerValue(VarPlayerID.COM_MODE) == style) {
+            return Optional.empty();
+        }
+        Rs2Tab.switchToCombatOptionsTab();
+        if (!Rs2Widget.clickWidget(STYLE_BUTTON.get(style))
+                || !sleepUntil(() -> Microbot.getVarbitPlayerValue(VarPlayerID.COM_MODE) == style, TIMEOUT_MS)) {
+            return Optional.of(failedAttempt("Could not set the combat style for " + name(skill)));
+        }
+        Rs2Tab.switchToInventoryTab();
+        return Optional.of(working("Combat style set for " + name(skill)));
+    }
+
+    /** Walks to the pen and rests; empty once ready to fight. */
+    private Optional<Result> getReady() {
+        Optional<Result> walk = walkToPen(CHICKEN_PEN, ANIMAL);
+        if (walk.isPresent()) {
+            return Optional.of(slowly(walk.get()));
+        }
+        if (sight.getHitpoints() < REST_BELOW_HITPOINTS) {
+            return Optional.of(slowly(waiting("Resting until hitpoints come back")));
+        }
+        return Optional.empty();
+    }
+
+    private Result attack(String purpose) {
+        target = freeAnimal(CHICKEN_PEN, ANIMAL);
+        if (target == null) {
+            // Only now does the gate matter: a chicken that can be reached proves the way is open.
+            if (Rs2Tile.isTileReachable(CHICKEN_PEN)) {
+                return failedAttempt("Could not attack a chicken");
             }
-            Rs2Tab.switchToInventoryTab();
-            return working("Combat style set for " + name(skill));
+            return throughGate(CHICKEN_PEN) ? slowly(working("Went through the gate of the chicken pen"))
+                    : failedAttempt(noWayIn(ANIMAL));
         }
-        Optional<Result> entering = enter(CHICKEN_PEN, ANIMAL);
-        if (entering.isPresent()) {
-            return entering.get();
+        Optional<Result> hopeless = countAttack(ANIMAL);
+        if (hopeless.isPresent()) {
+            return hopeless.get();
         }
-        return attack(CHICKEN_PEN, ANIMAL, name(skill));
+        Rs2NpcModel animal = target;
+        fightAliveAt = now();
+        // The hitpoints each fight starts with show in the log what the last one cost.
+        return begin("Attacking a chicken for " + purpose + " with " + sight.getHitpoints() + " hitpoints",
+                "attack a chicken", () -> animal.click("Attack"), () -> sight.isFighting(),
+                () -> sight.isTargetLost(), TIMEOUT_MS);
+    }
+
+    private Result slowly(Result result) {
+        slow = true;
+        return result;
+    }
+
+    @Override
+    public boolean quick() {
+        return !slow && !missed();
+    }
+
+    @Override
+    public void stop() {
+        super.stop();
+        target = null;
+        fought = false;
     }
 
     private static String name(Skill skill) {

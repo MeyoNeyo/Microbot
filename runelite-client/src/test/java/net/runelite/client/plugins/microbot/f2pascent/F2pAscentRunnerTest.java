@@ -1,6 +1,8 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -420,6 +422,7 @@ public class F2pAscentRunnerTest {
     private static final class MissingExecutor implements StepExecutor {
         private int calls;
         private boolean missed = true;
+        private boolean quick;
 
         @Override
         public Result execute(Step step) {
@@ -430,6 +433,11 @@ public class F2pAscentRunnerTest {
         @Override
         public boolean missed() {
             return missed;
+        }
+
+        @Override
+        public boolean quick() {
+            return quick;
         }
 
         @Override
@@ -454,6 +462,33 @@ public class F2pAscentRunnerTest {
         assertEquals(2, executor.calls);
         runner.act(snapshot(false));
         assertEquals("no wait after an action that landed", 3, executor.calls);
+    }
+
+    /** Watching an action goes on almost at once; every other tick keeps the pace its limits count in. */
+    @Test
+    public void onlyAQuickStepSkipsTheNormalPause() {
+        MissingExecutor executor = new MissingExecutor();
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, executor));
+        long pause = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Ticks.TICK_MS);
+
+        executor.missed = false;
+        runner.act(snapshot(false));
+        assertFalse(runner.due(pause - 1));
+        assertTrue(runner.due(pause));
+
+        executor.quick = true;
+        runner.act(snapshot(false));
+        assertTrue(runner.due(0));
+
+        FakeRoom grave = new FakeRoom();
+        grave.due = true;
+        runner.prepare(grave);
+        runner.act(snapshot(false));
+        assertFalse("a prep counts its limits in normal ticks", runner.due(0));
+
+        executor.missed = true;
+        runner.act(snapshot(false));
+        assertFalse("the pause after a miss is counted in normal ticks", runner.due(0));
     }
 
     @Test

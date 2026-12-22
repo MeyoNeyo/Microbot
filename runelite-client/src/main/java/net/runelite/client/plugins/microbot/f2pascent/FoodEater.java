@@ -30,9 +30,13 @@ final class FoodEater implements Food {
 
     @Override
     public boolean due() {
+        // The food first: it is known without a visit to the client thread, each level costs one.
+        if (food().isEmpty()) {
+            return false;
+        }
         int max = Rs2Player.getRealSkillLevel(Skill.HITPOINTS);
         int now = Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS);
-        return max > 0 && now * 100 <= max * EAT_AT_PERCENT && food().isPresent();
+        return max > 0 && now * 100 <= max * EAT_AT_PERCENT;
     }
 
     @Override

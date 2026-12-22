@@ -60,6 +60,9 @@ public class F2pAscentRunner extends Script {
     private ExecutorReport lastReport;
     /** Ticks left to wait after an action that did not land. */
     private int missTicks;
+    /** Whether the last call asked for the next one almost at once. */
+    private boolean quick;
+    private long actedAt;
     /** The step whose executor ran last; its executor is stopped once another step is current. */
     private volatile String activeStepId;
     /** XP lamps to use between actions; none until the plugin hands them over. */
@@ -107,14 +110,19 @@ public class F2pAscentRunner extends Script {
         lastReport = null;
         activeStepId = null;
         missTicks = 0;
+        quick = false;
         setStatus(WAITING_FOR_PLAN, null);
         mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
+            if (!due(System.nanoTime())) {
+                return;
+            }
             try {
                 act(reader.getSnapshot(), super::run);
             } catch (Exception ex) {
                 log.error(F2paLog.format("error", "where", "runner", "reason", ex), ex);
             }
-        }, 0, Ticks.TICK_MS, TimeUnit.MILLISECONDS);
+            actedAt = System.nanoTime();
+        }, 0, Ticks.QUICK_MS, TimeUnit.MILLISECONDS);
         return true;
     }
 
@@ -123,6 +131,11 @@ public class F2pAscentRunner extends Script {
         super.shutdown();
         stopActive();
         setStatus(NOT_STARTED, null);
+    }
+
+    /** Whether the pause since the last tick is over; none while an executor watches its action. */
+    boolean due(long now) {
+        return quick || now - actedAt >= TimeUnit.MILLISECONDS.toNanos(Ticks.TICK_MS);
     }
 
     void act(Optional<F2pAscentScript.Snapshot> snapshot) {
@@ -134,6 +147,7 @@ public class F2pAscentRunner extends Script {
      * and runs blocking events, so it is called only when a step will really be executed.
      */
     void act(Optional<F2pAscentScript.Snapshot> snapshot, BooleanSupplier ready) {
+        quick = false;
         if (status.getState() == State.FAILED) {
             return;
         }
@@ -201,6 +215,7 @@ public class F2pAscentRunner extends Script {
         StepExecutor.Result result = executor.execute(step);
         report(new ExecutorReport(step.getId(), result, executor.status()), (System.nanoTime() - before) / 1_000_000);
         missTicks = executor.missed() ? MISS_TICKS : 0;
+        quick = missTicks == 0 && executor.quick();
         State state = result == StepExecutor.Result.FAILED ? State.FAILED : State.WORKING;
         if (result == StepExecutor.Result.FAILED) {
             stopActive();

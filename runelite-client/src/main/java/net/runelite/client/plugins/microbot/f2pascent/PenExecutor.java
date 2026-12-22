@@ -4,6 +4,7 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
@@ -32,19 +33,32 @@ abstract class PenExecutor extends AttemptExecutor {
     /** Attacks since the last hit seen; the game may take the click and still not fight. */
     private int attacksWithoutHit;
     private int facingTicks;
-    /** Whether an animal was faced since the last kill, so one dying animal is one kill. */
-    private boolean fought;
 
     protected PenExecutor(int maxFailedAttempts) {
-        super(maxFailedAttempts);
+        this(maxFailedAttempts, System::nanoTime);
+    }
+
+    protected PenExecutor(int maxFailedAttempts, LongSupplier nanos) {
+        super(maxFailedAttempts, nanos);
         this.maxAttacksWithoutHit = maxFailedAttempts;
+    }
+
+    /** A hit fell: the attacks do lead to a fight. */
+    protected final void hit() {
+        attacksWithoutHit = 0;
+    }
+
+    /** Counts an attack; the step's failure once too many in a row had no hit. */
+    protected final Optional<Result> countAttack(String animal) {
+        return ++attacksWithoutHit <= maxAttacksWithoutHit ? Optional.empty()
+                : Optional.of(failed("Attacked a " + animal.toLowerCase() + " " + maxAttacksWithoutHit
+                        + " times without a hit"));
     }
 
     /**
      * One tick of watching the fight; empty once there is none. Not Rs2Player.isInCombat(): that
      * stays true for ten seconds after the last hit, ten idle seconds per kill. The drop appears
-     * only when the dead animal is gone, so one dying beside the player is waited for, unless the
-     * executor loots later ({@link #waitsForDrop()}).
+     * only when the dead animal is gone, so one dying beside the player is waited for.
      */
     protected final Optional<Result> fight(WorldPoint pen, String animal, String purpose) {
         if (!near(pen, PEN_RADIUS)) {
@@ -54,12 +68,11 @@ abstract class PenExecutor extends AttemptExecutor {
         boolean facing = Rs2Player.isInteracting();
         boolean hits = Rs2Player.isInCombat();
         if (hits) {
-            attacksWithoutHit = 0;
+            hit();
         }
         if (!facing || hits) {
             facingTicks = 0;
         }
-        fought |= facing;
         if (facing && ++facingTicks < MAX_FACING_TICKS) {
             // Facing it is not hitting it: only a hit is progress that clears the failures.
             String status = "Fighting a " + animal.toLowerCase() + " for " + purpose;
@@ -69,35 +82,44 @@ abstract class PenExecutor extends AttemptExecutor {
         boolean dying = Microbot.getRs2NpcCache().query().withName(animal)
                 .where(npc -> npc.isDead())
                 .nearestOnClientThread(DROP_DISTANCE) != null;
-        if (dying && fought) {
-            fought = false;
-            killed();
-        }
-        return dying && waitsForDrop() ? Optional.of(waiting("Waiting for the " + animal.toLowerCase() + "'s drop")) : Optional.empty();
-    }
-
-    /** An animal the player fought died. */
-    protected void killed() {
-    }
-
-    protected boolean waitsForDrop() {
-        return true;
+        return dying ? Optional.of(waiting("Waiting for the " + animal.toLowerCase() + "'s drop")) : Optional.empty();
     }
 
     /** One action towards fighting in the pen (walk, gate, rest); empty once ready to. */
     protected final Optional<Result> enter(WorldPoint pen, String animal) {
-        String where = "the " + animal.toLowerCase() + " pen";
-        Optional<Result> walk = walkTo(pen, PEN_RADIUS, ARRIVE_DISTANCE, where);
+        Optional<Result> walk = walkToPen(pen, animal);
         if (walk.isPresent()) {
             return walk;
         }
-        if (!Rs2Tile.isTileReachable(pen) && !Rs2Walker.walkTo(pen, THROUGH_GATE_DISTANCE)) {
-            return Optional.of(failedAttempt("Could not get past the gate of " + where));
+        if (!Rs2Tile.isTileReachable(pen) && !throughGate(pen)) {
+            return Optional.of(failedAttempt(noWayIn(animal)));
         }
         if (Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS) < REST_BELOW_HITPOINTS) {
             return Optional.of(waiting("Resting until hitpoints come back"));
         }
         return Optional.empty();
+    }
+
+    protected final Optional<Result> walkToPen(WorldPoint pen, String animal) {
+        return walkTo(pen, PEN_RADIUS, ARRIVE_DISTANCE, "the " + animal.toLowerCase() + " pen");
+    }
+
+    protected static boolean throughGate(WorldPoint pen) {
+        return Rs2Walker.walkTo(pen, THROUGH_GATE_DISTANCE);
+    }
+
+    protected static String noWayIn(String animal) {
+        return "Could not get past the gate of the " + animal.toLowerCase() + " pen";
+    }
+
+    /** The nearest animal in the pen that can be reached and nobody fights; null when there is none. */
+    protected static Rs2NpcModel freeAnimal(WorldPoint pen, String animal) {
+        // Picked in one client-thread visit: off it, the name of every NPC around and the place of
+        // every animal each wait for a frame, which adds up to seconds between two kills.
+        return Microbot.getRs2NpcCache().query().withName(animal)
+                .where(npc -> !npc.isInteracting() && !npc.isDead())
+                .within(pen, PEN_RADIUS)
+                .nearestReachableOnClientThread();
     }
 
     /** Takes the nearest of the drops (item id to name) around the player; empty when there is none. */
@@ -122,18 +144,14 @@ abstract class PenExecutor extends AttemptExecutor {
     }
 
     protected final Result attack(WorldPoint pen, String animal, String purpose) {
-        // Picked in one client-thread visit: off it, the name of every NPC around and the place of
-        // every animal each wait for a frame, which adds up to seconds between two kills.
-        Rs2NpcModel target = Microbot.getRs2NpcCache().query().withName(animal)
-                .where(npc -> !npc.isInteracting() && !npc.isDead())
-                .within(pen, PEN_RADIUS)
-                .nearestReachableOnClientThread();
+        Rs2NpcModel target = freeAnimal(pen, animal);
         if (target == null || !target.click("Attack")
                 || !sleepUntil(Rs2Player::isInteracting, TIMEOUT_MS)) {
             return failedAttempt("Could not attack a " + animal.toLowerCase());
         }
-        if (++attacksWithoutHit > maxAttacksWithoutHit) {
-            return failed("Attacked a " + animal.toLowerCase() + " " + maxAttacksWithoutHit + " times without a hit");
+        Optional<Result> hopeless = countAttack(animal);
+        if (hopeless.isPresent()) {
+            return hopeless.get();
         }
         // The hitpoints each fight starts with show in the log what the last one cost.
         return waiting("Attacking a " + animal.toLowerCase() + " for " + purpose + " with "

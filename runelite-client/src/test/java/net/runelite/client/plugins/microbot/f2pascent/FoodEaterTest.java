@@ -55,6 +55,16 @@ public class FoodEaterTest {
         rs2Inventory.close();
     }
 
+    /** Each level costs a visit to the client thread, every tick. */
+    @Test
+    public void withoutFoodTheHealthIsNotEvenRead() {
+        hitpoints = 1;
+
+        assertFalse(eater.due());
+
+        player.verifyNoInteractions();
+    }
+
     @Test
     public void healthAboveHalfIsLeftAlone() {
         inventory.put(ItemID.COOKED_MEAT, 5);

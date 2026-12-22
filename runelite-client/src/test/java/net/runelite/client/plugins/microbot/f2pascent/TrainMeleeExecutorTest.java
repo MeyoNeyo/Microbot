@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -8,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -15,8 +17,14 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import net.runelite.api.Skill;
+import net.runelite.api.TileItem;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
@@ -42,9 +50,10 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class TrainMeleeExecutorTest {
+    private static final String ATTACKING = "Attacking a chicken for Strength with 15 hitpoints";
     private final Step step = new Step(F2pRoute.MELEE_20, "Melee", Step.Kind.TRAIN, Requirements.bankKnown(), List.of());
     private final TrainMeleeExecutor executor = new TrainMeleeExecutor(
-            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), () -> this.nanos);
+            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), () -> this.nanos, (lastKill, target) -> look(lastKill));
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
     private final Rs2NpcModel animal = mock(Rs2NpcModel.class);
@@ -54,13 +63,21 @@ public class TrainMeleeExecutorTest {
     private final Map<Skill, Integer> levels = new EnumMap<>(Map.of(Skill.ATTACK, 20, Skill.STRENGTH, 12,
             Skill.DEFENCE, 15, Skill.HITPOINTS, 15));
     private int style;
-    private boolean inCombat;
+    /** Facing a living chicken. */
+    private boolean fighting;
+    private boolean attacksLand = true;
+    private boolean targetLost;
+    private boolean clientAnswers = true;
+    /** Where a chicken is falling; null when none is. */
+    private WorldPoint corpse;
+    private WorldPoint here = TrainMeleeExecutor.CHICKEN_PEN;
     private long nanos;
     private boolean full;
     private boolean picksLand = true;
-    private final Rs2TileItemModel drop = mock(Rs2TileItemModel.class);
-    /** Item ids on the ground, nearest first, and what is carried (id to quantity). */
-    private final List<Integer> ground = new ArrayList<>();
+    /** On the ground, nearest first, and what is carried (id to quantity). */
+    private final List<Rs2TileItemModel> ground = new ArrayList<>();
+    private int[] queriedIds = {};
+    private Predicate<Rs2TileItemModel> queried = item -> true;
     private final Map<Integer, Integer> carried = new HashMap<>();
     private MockedStatic<Microbot> microbot;
     private MockedStatic<Rs2Player> player;
@@ -75,16 +92,23 @@ public class TrainMeleeExecutorTest {
     public void setUp() {
         when(npcs.query()).thenReturn(npcQuery);
         when(npcQuery.nearestReachableOnClientThread()).thenReturn(animal);
-        when(animal.click("Attack")).thenAnswer(i -> inCombat = true);
-        when(items.query()).thenReturn(itemQuery);
-        when(itemQuery.nearestReachableOnClientThread()).thenAnswer(i -> ground.isEmpty() ? null : drop);
-        when(drop.getId()).thenAnswer(i -> ground.get(0));
-        when(drop.click("Take")).thenAnswer(i -> {
-            if (picksLand) {
-                carried.merge(ground.remove(0), 1, Integer::sum);
-            }
+        when(animal.click("Attack")).thenAnswer(i -> {
+            fighting = attacksLand;
             return true;
         });
+        when(items.query()).thenReturn(itemQuery);
+        when(items.getStream()).thenAnswer(i -> ground.stream());
+        when(itemQuery.withIds(any(int[].class))).thenAnswer(i -> {
+            queriedIds = IntStream.range(0, i.getArguments().length).map(n -> i.<Integer>getArgument(n)).toArray();
+            return itemQuery;
+        });
+        when(itemQuery.where(any())).thenAnswer(i -> {
+            queried = i.getArgument(0);
+            return itemQuery;
+        });
+        when(itemQuery.nearestReachableOnClientThread()).thenAnswer(i -> ground.stream()
+                .filter(item -> IntStream.of(queriedIds).anyMatch(id -> id == item.getId()))
+                .filter(queried).findFirst().orElse(null));
         microbot = Mockito.mockStatic(Microbot.class);
         microbot.when(Microbot::getRs2NpcCache).thenReturn(npcs);
         microbot.when(Microbot::getRs2TileItemCache).thenReturn(items);
@@ -92,8 +116,7 @@ public class TrainMeleeExecutorTest {
         player = Mockito.mockStatic(Rs2Player.class);
         player.when(() -> Rs2Player.getRealSkillLevel(any(Skill.class))).thenAnswer(i -> levels.get(i.<Skill>getArgument(0)));
         player.when(() -> Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS)).thenAnswer(i -> levels.get(Skill.HITPOINTS));
-        player.when(Rs2Player::isInteracting).thenAnswer(i -> inCombat);
-        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN);
+        player.when(Rs2Player::getWorldLocation).thenAnswer(i -> here);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.itemQuantity(anyInt()))
                 .thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
@@ -130,27 +153,66 @@ public class TrainMeleeExecutorTest {
         microbot.close();
     }
 
+    private Optional<PenSight> look(WorldPoint lastKill) {
+        WorldPoint beside = corpse != null && corpse.distanceTo(here) <= PenSight.DEATH_DISTANCE ? corpse : null;
+        return clientAnswers ? Optional.of(new PenSight(new EnumMap<>(levels), levels.get(Skill.HITPOINTS), fighting,
+                targetLost, beside, corpse != null && corpse.equals(lastKill))) : Optional.empty();
+    }
+
+    /** An item on the ground that is carried once taken. */
+    private Rs2TileItemModel drop(int id, WorldPoint at) {
+        Rs2TileItemModel item = mock(Rs2TileItemModel.class);
+        TileItem tileItem = mock(TileItem.class);
+        when(item.getId()).thenReturn(id);
+        when(item.getTileItem()).thenReturn(tileItem);
+        when(item.getWorldLocation()).thenReturn(at);
+        when(item.click("Take")).thenAnswer(i -> {
+            if (picksLand) {
+                ground.remove(item);
+                carried.merge(id, 1, Integer::sum);
+            }
+            return true;
+        });
+        ground.add(item);
+        return item;
+    }
+
+    private void drops(int count, int id) {
+        for (int i = 0; i < count; i++) {
+            drop(id, TrainMeleeExecutor.CHICKEN_PEN);
+        }
+    }
+
+    private void pass(long millis) {
+        nanos += TimeUnit.MILLISECONDS.toNanos(millis);
+    }
+
+    private String tick() {
+        executor.execute(step);
+        return executor.status();
+    }
+
     @Test
     public void trainsInRoundsOfFiveStrengthFirst() {
         levels.putAll(Map.of(Skill.STRENGTH, 1, Skill.ATTACK, 1, Skill.DEFENCE, 1));
-        assertEquals(Skill.STRENGTH, executor.skillToTrain().orElseThrow());
+        assertEquals(Skill.STRENGTH, executor.skillToTrain(levels).orElseThrow());
         levels.put(Skill.STRENGTH, 5);
-        assertEquals(Skill.ATTACK, executor.skillToTrain().orElseThrow());
+        assertEquals(Skill.ATTACK, executor.skillToTrain(levels).orElseThrow());
         levels.put(Skill.ATTACK, 5);
-        assertEquals(Skill.DEFENCE, executor.skillToTrain().orElseThrow());
+        assertEquals(Skill.DEFENCE, executor.skillToTrain(levels).orElseThrow());
         levels.put(Skill.DEFENCE, 5);
-        assertEquals("the next round starts with Strength again", Skill.STRENGTH, executor.skillToTrain().orElseThrow());
+        assertEquals("the next round starts with Strength again", Skill.STRENGTH, executor.skillToTrain(levels).orElseThrow());
     }
 
     @Test
     public void aSkillAtItsOwnTargetSitsOutTheLaterRounds() {
         TrainMeleeExecutor beforeVampyre = new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS);
         levels.putAll(Map.of(Skill.STRENGTH, 15, Skill.ATTACK, 15, Skill.DEFENCE, 15));
-        assertEquals(Skill.STRENGTH, beforeVampyre.skillToTrain().orElseThrow());
+        assertEquals(Skill.STRENGTH, beforeVampyre.skillToTrain(levels).orElseThrow());
         levels.put(Skill.STRENGTH, 20);
-        assertEquals("Attack stops at 15 before Vampyre Slayer", Skill.DEFENCE, beforeVampyre.skillToTrain().orElseThrow());
+        assertEquals("Attack stops at 15 before Vampyre Slayer", Skill.DEFENCE, beforeVampyre.skillToTrain(levels).orElseThrow());
         levels.put(Skill.DEFENCE, 20);
-        assertTrue(beforeVampyre.skillToTrain().isEmpty());
+        assertTrue(beforeVampyre.skillToTrain(levels).isEmpty());
     }
 
     @Test
@@ -163,34 +225,19 @@ public class TrainMeleeExecutorTest {
         Mockito.verify(animal).click("Attack");
     }
 
-    @Test
-    public void buriesBonesBeforeTheNextChicken() {
-        carryBones(1);
-
-        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
-
-        assertEquals("Buried bones", executor.status());
-        Mockito.verify(animal, never()).click(anyString());
-    }
-
     /** Demon Slayer leaves bones behind: from nine on, burying them one by one failed the step. */
     @Test
-    public void manyBonesAreBuriedOneByOneWithoutAFailure() {
-        int[] bones = carryBones(12);
+    public void manyBonesAreBuriedOneByOneBeforeTheNextChickenWithoutAFailure() {
+        style = 1;
+        carried.put(ItemID.BONES, 12);
 
         for (int bone = 0; bone < 12; bone++) {
-            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
-            assertEquals("Buried bones", executor.status());
+            assertEquals("Burying the bones", tick());
+            Mockito.verify(animal, never()).click(anyString());
         }
-        assertEquals(0, bones[0]);
-    }
 
-    private int[] carryBones(int count) {
-        int[] bones = {count};
-        inventory.when(() -> Rs2Inventory.hasItem(ItemID.BONES)).thenAnswer(i -> bones[0] > 0);
-        inventory.when(() -> Rs2Inventory.count(ItemID.BONES)).thenAnswer(i -> bones[0]);
-        inventory.when(() -> Rs2Inventory.interact(ItemID.BONES, "Bury")).thenAnswer(i -> bones[0]-- > 0);
-        return bones;
+        assertEquals(0, (int) carried.get(ItemID.BONES));
+        assertEquals(ATTACKING, tick());
     }
 
     /** Rs2Player.isInCombat stays true for ten seconds after the last hit; the next chicken need not wait for that. */
@@ -198,7 +245,6 @@ public class TrainMeleeExecutorTest {
     public void theNextAnimalIsAttackedAsSoonAsTheLastOneIsGone() {
         style = 1;
         player.when(Rs2Player::isInCombat).thenReturn(true);
-        player.when(Rs2Player::isInteracting).thenReturn(false);
 
         executor.execute(step);
 
@@ -221,6 +267,7 @@ public class TrainMeleeExecutorTest {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
         Mockito.verify(animal, never()).click(anyString());
+        assertFalse("resting has no hurry", executor.quick());
         levels.put(Skill.HITPOINTS, 6);
         executor.execute(step);
         assertEquals("Attacking a chicken for Strength with 6 hitpoints", executor.status());
@@ -232,9 +279,9 @@ public class TrainMeleeExecutorTest {
         style = 1;
         for (int level : new int[] {5, 10, 19}) {
             levels.putAll(Map.of(Skill.STRENGTH, level, Skill.ATTACK, 20, Skill.DEFENCE, 20));
-            inCombat = false;
-            executor.execute(step);
-            assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
+            executor.stop();
+            fighting = false;
+            assertEquals(ATTACKING, tick());
         }
 
         Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Chicken");
@@ -245,144 +292,248 @@ public class TrainMeleeExecutorTest {
     public void feathersArePickedUpEvenWithAFullInventoryWhenSomeAreCarried() {
         carried.put(ItemID.FEATHER, 3);
         full = true;
-        ground.add(ItemID.FEATHER);
+        drops(1, ItemID.BONES);
+        drops(1, ItemID.FEATHER);
 
         kill(TrainMeleeExecutor.KILLS_PER_ROUND);
-        executor.execute(step);
 
-        assertEquals("Picked up feathers", executor.status());
+        assertEquals("Picking up the feathers", executor.status());
         assertEquals(4, (int) carried.get(ItemID.FEATHER));
     }
 
     @Test
-    public void aPickUpThatGainsNothingIsAFailedAttemptNotSuccess() {
-        ground.add(ItemID.FEATHER);
+    public void aPickUpThatShowsNothingIsAFailedAttemptAfterItsTimeLimit() {
+        drops(1, ItemID.FEATHER);
         picksLand = false;
-
         kill(TrainMeleeExecutor.KILLS_PER_ROUND);
-        executor.execute(step);
 
-        assertEquals("Could not pick up the feathers (1/" + TrainMeleeExecutor.MAX_FAILED_ATTEMPTS + ")",
-                executor.status());
+        pass(TrainMeleeExecutor.TIMEOUT_MS - 1);
+        assertEquals("Picking up the feathers", tick());
+        assertTrue(executor.quick());
+        pass(1);
+
+        assertEquals("Could not pick up the feathers (1/" + TrainMeleeExecutor.MAX_FAILED_ATTEMPTS + ")", tick());
+        assertFalse("a miss gets its pause", executor.quick());
+    }
+
+    /** Someone else was first: no failure and no three seconds of waiting. */
+    @Test
+    public void anItemTakenBySomeoneElseIsLeftAtOnce() {
+        Rs2TileItemModel stolen = drop(ItemID.FEATHER, TrainMeleeExecutor.CHICKEN_PEN);
+        Mockito.doReturn(true).when(stolen).click("Take");
+        drops(1, ItemID.BONES);
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        assertEquals("Picking up the feathers", executor.status());
+
+        ground.remove(stolen);
+        tick();
+        pass(PendingAction.GONE_HOLDS_MS);
+
+        assertEquals("Picking up the bones", tick());
+        assertFalse(executor.missed());
+    }
+
+    /** The item cache is a game tick old at most: what was just taken may still be in it. */
+    @Test
+    public void anItemJustTakenIsNotClickedAgain() {
+        Rs2TileItemModel taken = drop(ItemID.FEATHER, TrainMeleeExecutor.CHICKEN_PEN);
+        Mockito.doAnswer(i -> carried.merge(ItemID.FEATHER, 1, Integer::sum) > 0).when(taken).click("Take");
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+
+        tick();
+        tick();
+
+        Mockito.verify(taken, times(1)).click("Take");
     }
 
     /** Run 2026-12-22: a stack stays one slot, so every pick after the first waited three seconds and "failed". */
     @Test
     public void aGrowingStackOfFeathersIsAPickUpThatLanded() {
-        ground.addAll(List.of(ItemID.FEATHER, ItemID.FEATHER));
+        drops(2, ItemID.FEATHER);
 
         kill(TrainMeleeExecutor.KILLS_PER_ROUND);
-        executor.execute(step);
-        executor.execute(step);
+        assertEquals("Picking up the feathers", tick());
+        tick();
 
-        assertEquals("Picked up feathers", executor.status());
         assertEquals(2, (int) carried.get(ItemID.FEATHER));
+        assertFalse(executor.missed());
     }
 
     @Test
     public void lootIsLeftUntilTheThirdKill() {
-        ground.addAll(List.of(ItemID.BONES, ItemID.BONES));
+        drops(2, ItemID.BONES);
 
         kill(TrainMeleeExecutor.KILLS_PER_ROUND - 1);
-        executor.execute(step);
 
-        assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
+        assertEquals(ATTACKING, executor.status());
         assertEquals(2, ground.size());
+    }
+
+    /** The earlier drops need not wait for the last chicken: it is still falling while they are taken. */
+    @Test
+    public void earlierDropsAreTakenWhileTheLastChickenFalls() {
+        WorldPoint spot = TrainMeleeExecutor.CHICKEN_PEN;
+        drops(2, ItemID.BONES);
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        assertEquals("in the tick that sees it die", "Picking up the bones", executor.status());
+        assertEquals("Picking up the bones", tick());
+        assertEquals("nothing left to take yet: bury meanwhile", "Burying the bones", tick());
+        assertEquals("Burying the bones", tick());
+        assertEquals("Waiting for the chicken's drop", tick());
+
+        // The picking led the player away; the drop of the last kill still counts.
+        here = spot.dx(TrainMeleeExecutor.PEN_RADIUS);
+        pass(1200);
+        assertEquals("Waiting for the chicken's drop", tick());
+        corpse = null;
+        assertEquals("the drop comes just after the chicken is gone", "Waiting for the chicken's drop", tick());
+        drops(1, ItemID.FEATHER);
+        assertEquals("Picking up the feathers", tick());
+        pass(TimeUnit.NANOSECONDS.toMillis(TrainMeleeExecutor.DROP_GRACE_NANOS));
+        assertEquals(ATTACKING, tick());
+    }
+
+    @Test
+    public void dropsFarFromThePlayerAndTheLastKillAreLeft() {
+        drop(ItemID.BONES, TrainMeleeExecutor.CHICKEN_PEN.dx(6));
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+
+        assertEquals("Waiting for the chicken's drop", executor.status());
+    }
+
+    /** Others' chickens may keep dying on the same spot. */
+    @Test
+    public void aSpotWhereChickensKeepFallingDoesNotHoldTheRound() {
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        for (int second = 0; second < 5; second++) {
+            pass(1000);
+            tick();
+        }
+
+        assertTrue("on to the next chicken", fighting);
     }
 
     /** Other players leave their drops: the round ends anyway, the bones are buried and the fight goes on. */
     @Test
     public void aFieldFullOfDropsDoesNotKeepTheTrainingFromFighting() {
-        ground.addAll(java.util.Collections.nCopies(50, ItemID.BONES));
+        drops(50, ItemID.BONES);
 
         kill(TrainMeleeExecutor.KILLS_PER_ROUND);
-        int actions = 0;
-        while (!inCombat && actions < 100) {
-            executor.execute(step);
+        int actions = 1;
+        while (!fighting && actions < 100) {
+            tick();
             actions++;
         }
 
         assertEquals(50 - TrainMeleeExecutor.MAX_PICKS, ground.size());
-        assertEquals("all bones buried", 0, carried.getOrDefault(ItemID.BONES, 0).intValue());
-        assertEquals(TrainMeleeExecutor.MAX_PICKS * 2 + 1, actions);
+        assertEquals("all bones buried", 0, (int) carried.get(ItemID.BONES));
+        assertEquals("no tick between two actions", TrainMeleeExecutor.MAX_PICKS * 2 + 1, actions);
     }
 
     @Test
     public void aSlowLootRoundEndsOnTime() {
-        ground.addAll(java.util.Collections.nCopies(50, ItemID.FEATHER));
+        drops(50, ItemID.FEATHER);
 
         kill(TrainMeleeExecutor.KILLS_PER_ROUND);
-        executor.execute(step);
-        nanos += java.util.concurrent.TimeUnit.SECONDS.toNanos(TrainMeleeExecutor.ROUND_SECONDS);
-        executor.execute(step);
+        corpse = null;
+        pass(TimeUnit.SECONDS.toMillis(TrainMeleeExecutor.ROUND_SECONDS));
 
-        assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
+        assertEquals(ATTACKING, tick());
         assertEquals(49, ground.size());
-    }
-
-    /** The drop lies there only once the dead animal is gone: the last kill of a round is waited for. */
-    @Test
-    public void onlyTheLastKillOfARoundIsWaitedFor() {
-        style = 1;
-        for (int kill = 1; kill < TrainMeleeExecutor.KILLS_PER_ROUND; kill++) {
-            fightUntilItDies();
-            assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
-        }
-        fightUntilItDies();
-        assertEquals("Waiting for the chicken's drop", executor.status());
-
-        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
-        executor.execute(step);
-        assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
     }
 
     /** One dying animal seen for several ticks is one kill. */
     @Test
     public void aDyingAnimalCountsOnce() {
-        ground.add(ItemID.BONES);
-        style = 1;
-        when(animal.click("Attack")).thenReturn(false);
-        fightUntilItDies();
-        for (int tick = 0; tick < 5; tick++) {
-            executor.execute(step);
+        drops(1, ItemID.BONES);
+        attacksLand = false;
+        targetLost = true; // each attack ends at once, so every few ticks the trainer looks for a kill
+        kill(1);
+        for (int tick = 0; tick < 20; tick++) {
+            pass(PendingAction.GONE_HOLDS_MS);
+            tick();
         }
-        // Counted per tick this would be a full round by now, looted once the corpse is gone.
-        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
-        executor.execute(step);
+        Mockito.verify(animal, Mockito.atLeast(5)).click("Attack");
 
+        // Counted per tick this would be a full round by now.
         assertEquals(1, ground.size());
     }
 
-    /** One tick facing the animal, one with it dead beside the player. */
-    private void fightUntilItDies() {
-        inCombat = true;
-        executor.execute(step);
-        inCombat = false;
-        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(mock(Rs2NpcModel.class));
-        executor.execute(step);
-    }
-
-    /** Kills this many; the last one is gone, so its drop lies there. */
+    /** Fights and kills this many; the last one is still falling, seen in the last tick. */
     private void kill(int kills) {
         style = 1;
         for (int kill = 0; kill < kills; kill++) {
-            fightUntilItDies();
+            corpse = null;
+            fighting = true;
+            tick();
+            fighting = false;
+            corpse = here;
+            tick();
         }
-        inCombat = false;
-        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
+    }
+
+    /** Another player was first: on to the next chicken, no three seconds of waiting. */
+    @Test
+    public void aChickenSomeoneElseFightsIsLeftAtOnce() {
+        style = 1;
+        attacksLand = false;
+        tick();
+        targetLost = true;
+        tick();
+        pass(PendingAction.GONE_HOLDS_MS);
+
+        assertEquals(ATTACKING, tick());
+
+        Mockito.verify(animal, times(2)).click("Attack");
+        assertFalse(executor.missed());
+    }
+
+    @Test
+    public void isBusyAndQuickWhileAnAttackIsUnderWay() {
+        style = 1;
+        attacksLand = false;
+        tick();
+        assertTrue(executor.busy());
+        assertTrue(executor.quick());
+
+        executor.stop();
+        assertFalse(executor.busy());
+    }
+
+    @Test
+    public void aClientThatDoesNotAnswerIsWaitedFor() {
+        clientAnswers = false;
+        assertEquals("Waiting for the client", tick());
+        assertFalse(executor.quick());
+    }
+
+    @Test
+    public void theGateIsPassedOnlyWhenNoChickenCanBeReached() {
+        style = 1;
+        when(npcQuery.nearestReachableOnClientThread()).thenReturn(null);
+        tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(false);
+        walker.when(() -> Rs2Walker.walkTo(TrainMeleeExecutor.CHICKEN_PEN, 2)).thenReturn(true);
+
+        assertEquals("Went through the gate of the chicken pen", tick());
+
+        tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(true);
+        assertEquals("Could not attack a chicken (1/" + TrainMeleeExecutor.MAX_FAILED_ATTEMPTS + ")", tick());
     }
 
     /** After a quest talk the player still faces that NPC; that is no fight to wait out. */
     @Test
     public void facingSomeoneAwayFromThePenDoesNotHoldUpTheWalk() {
         style = 1;
-        player.when(Rs2Player::isInteracting).thenReturn(true);
-        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN.dy(40));
+        fighting = true;
+        here = TrainMeleeExecutor.CHICKEN_PEN.dy(40);
         walker.when(() -> Rs2Walker.walkStep(any(), anyInt())).thenReturn(WalkerState.MOVING);
 
         executor.execute(step);
 
         assertEquals("Walking to the chicken pen", executor.status());
+        assertFalse("the walk is counted in ticks of the normal pace", executor.quick());
     }
 
     /** The click is taken and the target set, but no hit ever falls ("I can't reach that"). */
@@ -392,7 +543,7 @@ public class TrainMeleeExecutorTest {
 
         StepExecutor.Result result = StepExecutor.Result.WORKING;
         for (int tick = 0; tick < 500 && result == StepExecutor.Result.WORKING; tick++) {
-            inCombat = false; // the target set by the last click is dropped again
+            fighting = tick % 2 == 0; // the target set by a click is dropped again
             result = executor.execute(step);
         }
 
@@ -402,7 +553,7 @@ public class TrainMeleeExecutorTest {
     @Test
     public void facingAnAnimalForeverWithoutAHitEndsTheStepAsFailed() {
         style = 1;
-        inCombat = true;
+        fighting = true;
 
         assertEquals(StepExecutor.Result.FAILED, runUntilOver());
     }
@@ -410,7 +561,7 @@ public class TrainMeleeExecutorTest {
     @Test
     public void aLongFightWithHitsIsNoFailure() {
         style = 1;
-        inCombat = true;
+        fighting = true;
         player.when(Rs2Player::isInCombat).thenReturn(true);
 
         assertEquals(StepExecutor.Result.WORKING, runUntilOver());
@@ -419,6 +570,7 @@ public class TrainMeleeExecutorTest {
     private StepExecutor.Result runUntilOver() {
         StepExecutor.Result result = StepExecutor.Result.WORKING;
         for (int tick = 0; tick < 2000 && result == StepExecutor.Result.WORKING; tick++) {
+            pass(100);
             result = executor.execute(step);
         }
         return result;

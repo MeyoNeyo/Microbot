@@ -2,6 +2,8 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
@@ -10,17 +12,76 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * What every executor that acts in game itself shares: its status text, the count of actions in a
  * row that did not land (at most {@code maxFailedAttempts}, then the step is FAILED), and the walk to
  * a spot. After an action that did not land it reports {@link #missed()}, so the runner gives the
- * game a moment before the next try.
+ * game a moment before the next try. An action is either waited for within its call, or handed to
+ * {@link #begin} and watched with {@link #settle}, so the next one follows as soon as it lands.
  */
+@Slf4j
 abstract class AttemptExecutor implements StepExecutor {
     protected final Approach approach = new Approach();
     private final int maxFailedAttempts;
     private int failedAttempts;
     private boolean missed;
     private String status = "Not started";
+    private final LongSupplier nanos;
+    /** Clicked, its outcome not seen yet. */
+    private PendingAction pending;
 
     protected AttemptExecutor(int maxFailedAttempts) {
+        this(maxFailedAttempts, System::nanoTime);
+    }
+
+    protected AttemptExecutor(int maxFailedAttempts, LongSupplier nanos) {
         this.maxFailedAttempts = maxFailedAttempts;
+        this.nanos = nanos;
+    }
+
+    protected final long now() {
+        return nanos.getAsLong();
+    }
+
+    /**
+     * Clicks, and leaves the outcome to {@link #settle}: {@code landed} is seen in game, or the target
+     * is {@code gone} before it could. {@code doing} is the status meanwhile, {@code goal} names it.
+     */
+    protected final Result begin(String doing, String goal, BooleanSupplier click, BooleanSupplier landed,
+            BooleanSupplier gone, long timeoutMs) {
+        PendingAction action = new PendingAction(doing, goal, landed, gone, timeoutMs, nanos);
+        if (!click.getAsBoolean()) {
+            return failedAttempt("Could not " + goal);
+        }
+        action.clicked();
+        pending = action;
+        return waiting(doing);
+    }
+
+    /**
+     * Looks at the action under way. Empty when there is none (any more), so the caller goes on to the
+     * next one in the same tick; an action whose target was gone is no failure.
+     */
+    protected final Optional<Result> settle() {
+        if (pending == null) {
+            return Optional.empty();
+        }
+        PendingAction action = pending;
+        PendingAction.State state = action.poll();
+        if (state == PendingAction.State.BUSY) {
+            return Optional.of(waiting(action.getDoing()));
+        }
+        pending = null;
+        log.info(F2paLog.format("action", "what", action.getGoal(), "result", state,
+                "clickMs", action.clickMs(), "tookMs", action.tookMs()));
+        if (state == PendingAction.State.TIMED_OUT) {
+            return Optional.of(failedAttempt("Could not " + action.getGoal()));
+        }
+        if (state == PendingAction.State.LANDED) {
+            failedAttempts = 0;
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean busy() {
+        return pending != null;
     }
 
     /** The action landed: the failure count starts again. */
@@ -110,6 +171,7 @@ abstract class AttemptExecutor implements StepExecutor {
 
     @Override
     public void stop() {
+        pending = null;
         approach.reset();
     }
 

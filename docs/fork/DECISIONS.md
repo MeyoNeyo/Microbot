@@ -388,3 +388,20 @@ A new fight starts from 6 hitpoints instead of 4, since a fight once begun is no
 On cows the player rested for 23% of a 30-minute run and the rest of it stayed at 6 to 7 hitpoints.
 Both melee steps now stay at the chickens at every level. Cows are killed only for what a step
 needs: raw beef in `train-cooking` and `cook-food`, after the training. No route step needs cowhide.
+
+## 2026-12-22: melee training watches its actions instead of waiting them out (asked by the user)
+
+An attack, pick-up or burial is clicked and then watched as a `PendingAction`: busy, landed, gone
+(someone else was first) or timed out. The call that sees one land does the next at once. The time
+limit is only the safety net. "Gone" is no failure and has to hold for 150 ms, because an item may
+leave the ground just before it shows in the inventory. `PenSight` reads all a tick needs in one visit
+to the client thread, where each separate visit costs a frame.
+
+The runner calls an executor that is `quick()` every 50 ms; every other one, and every prep, walk, rest
+and pause after a miss, keeps the 150 ms pause, since their limits count ticks of that length. First
+only for the chickens: measure it in game, then convert the other steps. The natural mouse movement
+stays as it is.
+
+The loot round begins the moment the third animal dies: the earlier drops are taken and bones buried
+while it falls, and its 10 seconds count from when it is gone. Each action logs
+`event=action what=... result=... clickMs=... tookMs=...`.

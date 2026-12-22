@@ -43,6 +43,14 @@ public interface StepExecutor {
     }
 
     /**
+     * Whether the next call should come almost at once, because this executor only looks how its
+     * action goes and then does the next. Otherwise the runner keeps its normal pause between calls.
+     */
+    default boolean quick() {
+        return false;
+    }
+
+    /**
      * Whether the runner writes this executor's status to {@code Microbot.status}. An executor that
      * delegates to a script which writes that status itself returns false, so the two do not fight.
      */
