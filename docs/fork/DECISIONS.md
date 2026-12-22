@@ -426,3 +426,9 @@ user wants actions driven by status, not by time.
 
 Loot behind the chatbox or a side panel is tried once per round and does not count as a failure: five such
 clicks in a row happened, and eight would have ended the step.
+
+## 2026-12-22: no looting or burying at the chickens from Prayer 20 on (decided by the user)
+
+The melee training picks up bones and feathers and buries the bones only until Prayer is 20. After that it
+only fights, until the melee levels of the step are reached. No route step uses the feathers, and Demon
+Slayer farms its own bones. The world stays a random one: the user does not want it chosen by ping.

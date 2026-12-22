@@ -61,7 +61,7 @@ public class TrainMeleeExecutorTest {
     private final Rs2TileItemQueryable itemQuery = mock(Rs2TileItemQueryable.class, RETURNS_SELF);
 
     private final Map<Skill, Integer> levels = new EnumMap<>(Map.of(Skill.ATTACK, 20, Skill.STRENGTH, 12,
-            Skill.DEFENCE, 15, Skill.HITPOINTS, 15));
+            Skill.DEFENCE, 15, Skill.HITPOINTS, 15, Skill.PRAYER, 1));
     private int style;
     /** Facing a living chicken. */
     private boolean fighting;
@@ -418,6 +418,26 @@ public class TrainMeleeExecutorTest {
 
         assertEquals(2, (int) carried.get(ItemID.FEATHER));
         assertFalse(executor.missed());
+    }
+
+    /** Asked by the user: the bones are for Prayer 20, after that only the fighting counts. */
+    @Test
+    public void fromPrayerTwentyOnNothingIsLootedOrBuried() {
+        drops(2, ItemID.BONES);
+        drops(1, ItemID.FEATHER);
+        carried.put(ItemID.BONES, 1);
+        levels.put(Skill.PRAYER, TrainMeleeExecutor.PRAYER_TARGET);
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND * 2);
+
+        assertEquals(ATTACKING, executor.status());
+        assertEquals(3, ground.size());
+        assertEquals(1, (int) carried.get(ItemID.BONES));
+
+        levels.put(Skill.PRAYER, TrainMeleeExecutor.PRAYER_TARGET - 1);
+        executor.stop();
+        fighting = false;
+        assertEquals("one level lower it still loots", "Picking up the bones", tick());
     }
 
     @Test

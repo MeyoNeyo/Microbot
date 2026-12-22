@@ -35,7 +35,8 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * comes one short loot round: bones and feathers around the player, whoever left them there, at most
  * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds, beginning with the earlier drops while the last
  * chicken still falls; then the bones are buried for Prayer and
- * the fight goes on, also when more lies there. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests.
+ * the fight goes on, also when more lies there. From Prayer {@value #PRAYER_TARGET} on nothing is
+ * looted or buried any more. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests.
  * Attacks, pick-ups and burials are watched, not waited out ({@link #settle}): each call reads the
  * game once ({@link PenSight}) and does the next thing in the call that sees the last one land.
  * FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land.
@@ -45,6 +46,10 @@ public class TrainMeleeExecutor extends PenExecutor {
     /** Chicken pen by the mill (the Quest Helper's Cook's Assistant egg spot). */
     static final WorldPoint CHICKEN_PEN = new WorldPoint(3177, 3296, 0);
     private static final String ANIMAL = "Chicken";
+    /** The bones are for Prayer: from this level on it is melee training only. */
+    static final int PRAYER_TARGET = 20;
+    /** All that is read of the player's levels. */
+    private static final List<Skill> READ = List.of(Skill.STRENGTH, Skill.ATTACK, Skill.DEFENCE, Skill.PRAYER);
     /** Kills before a loot round: the first drop still lies there after the last kill. */
     static final int KILLS_PER_ROUND = 3;
     /** Bones and feathers of each kill; drops others left must not keep the training waiting. */
@@ -100,7 +105,7 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     public TrainMeleeExecutor(Map<Skill, Integer> targets) {
-        this(targets, System::nanoTime, (lastKill, target) -> PenSight.read(ANIMAL, SKILLS, lastKill, target));
+        this(targets, System::nanoTime, (lastKill, target) -> PenSight.read(ANIMAL, READ, lastKill, target));
     }
 
     TrainMeleeExecutor(Map<Skill, Integer> targets, LongSupplier nanos,
@@ -145,9 +150,9 @@ public class TrainMeleeExecutor extends PenExecutor {
         }
         Skill skill = train.get();
         int level = sight.getLevels().get(skill);
+        boolean loots = sight.getLevels().get(Skill.PRAYER) < PRAYER_TARGET;
         return watchFight(name(skill) + " " + level + "/" + goal(skill, level))
-                .or(this::lootRound)
-                .or(this::bury)
+                .or(() -> loots ? lootRound().or(this::bury) : Optional.empty())
                 .or(() -> setStyle(skill))
                 .or(this::getReady)
                 .orElseGet(() -> attack(name(skill)));
