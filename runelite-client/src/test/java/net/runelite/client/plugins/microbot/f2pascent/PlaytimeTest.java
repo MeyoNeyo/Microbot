@@ -47,7 +47,10 @@ public class PlaytimeTest {
         assertEquals(OptionalInt.empty(), playtime.minutes());
 
         playtime.onRead(300);
-        minutes(7, true);
+        for (int second = 0; second < 7 * 60; second++) {
+            nanos += TimeUnit.SECONDS.toNanos(1);
+            playtime.tick(true);
+        }
 
         assertFalse(playtime.needsReading());
         assertEquals(OptionalInt.of(307), playtime.minutes());
@@ -69,6 +72,18 @@ public class PlaytimeTest {
 
         assertTrue(playtime.needsReading());
         assertEquals("time offline is not played", OptionalInt.of(300), playtime.minutes());
+    }
+
+    /** The plugin was off or the computer asleep: nothing says the account was played meanwhile. */
+    @Test
+    public void timeNobodyCountedIsNotPlayedAndReadsAgain() {
+        minutes(0, true);
+        playtime.onRead(13 * 60);
+
+        minutes(8 * 60, true);
+
+        assertEquals(OptionalInt.of(13 * 60), playtime.minutes());
+        assertTrue(playtime.needsReading());
     }
 
     @Test

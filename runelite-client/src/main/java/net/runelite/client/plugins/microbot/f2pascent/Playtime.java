@@ -17,7 +17,10 @@ import net.runelite.client.config.ConfigManager;
 class Playtime {
     static final String READING = "playtimeMinutes";
     static final String UNLOCKED = "tradeUnlocked";
-    /** A world hop is shorter than this: no time to play elsewhere, so no new reading. */
+    /**
+     * A world hop is shorter than this: no time to play elsewhere, so no new reading. Any longer gap between
+     * two ticks, also one with the plugin off or the computer asleep, is not counted and is read again.
+     */
     static final long HOP_NANOS = TimeUnit.SECONDS.toNanos(30);
 
     private final ConfigManager config;
@@ -49,7 +52,7 @@ class Playtime {
             return;
         }
         long now = nanos.getAsLong();
-        if (!key.equals(account) || !online && now - countedAt >= HOP_NANOS) {
+        if (!key.equals(account) || now - countedAt >= HOP_NANOS) {
             account = key;
             read = false;
             Integer reading = config.getConfiguration(F2pAscentConfig.GROUP, key, READING, Integer.class);
