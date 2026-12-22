@@ -53,7 +53,7 @@ public class TrainMeleeExecutorTest {
     private static final String ATTACKING = "Attacking a chicken for Strength with 15 hitpoints";
     private final Step step = new Step(F2pRoute.MELEE_20, "Melee", Step.Kind.TRAIN, Requirements.bankKnown(), List.of());
     private final TrainMeleeExecutor executor = new TrainMeleeExecutor(
-            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), () -> this.nanos, (lastKill, target) -> look(lastKill));
+            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), () -> this.nanos, this::look);
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
     private final Rs2NpcModel animal = mock(Rs2NpcModel.class);
@@ -67,6 +67,7 @@ public class TrainMeleeExecutorTest {
     private boolean fighting;
     private boolean attacksLand = true;
     private boolean targetLost;
+    private boolean targetKilled;
     private boolean clientAnswers = true;
     /** Where a chicken is falling; null when none is. */
     private WorldPoint corpse;
@@ -153,10 +154,10 @@ public class TrainMeleeExecutorTest {
         microbot.close();
     }
 
-    private Optional<PenSight> look(WorldPoint lastKill) {
+    private Optional<PenSight> look(WorldPoint lastKill, Rs2NpcModel target) {
         WorldPoint beside = corpse != null && corpse.distanceTo(here) <= PenSight.DEATH_DISTANCE ? corpse : null;
         return clientAnswers ? Optional.of(new PenSight(new EnumMap<>(levels), levels.get(Skill.HITPOINTS), fighting,
-                targetLost, beside, corpse != null && corpse.equals(lastKill))) : Optional.empty();
+                targetLost, targetKilled && target != null, beside, corpse != null && corpse.equals(lastKill))) : Optional.empty();
     }
 
     /** An item on the ground that is carried once taken. */
@@ -453,7 +454,7 @@ public class TrainMeleeExecutorTest {
         kill(1);
         for (int tick = 0; tick < 20; tick++) {
             pass(PendingAction.GONE_HOLDS_MS);
-            tick();
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         }
         Mockito.verify(animal, Mockito.atLeast(5)).click("Attack");
 
@@ -488,6 +489,42 @@ public class TrainMeleeExecutorTest {
 
         Mockito.verify(animal, times(2)).click("Attack");
         assertFalse(executor.missed());
+    }
+
+    /** In a crowded pen others may be first many times in a row: that is no reason to give up. */
+    @Test
+    public void losingEveryRaceForAChickenDoesNotFailTheStep() {
+        style = 1;
+        attacksLand = false;
+        targetLost = true;
+        for (int tick = 0; tick < 60; tick++) {
+            pass(PendingAction.GONE_HOLDS_MS);
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
+        Mockito.verify(animal, Mockito.atLeast(20)).click("Attack");
+    }
+
+    /** One hit can kill it before the first look; it stays in sight dead for a while and is one kill. */
+    @Test
+    public void aChickenDeadAtTheFirstLookIsOneKill() {
+        style = 1;
+        attacksLand = false;
+        drops(1, ItemID.BONES);
+        for (int kill = 1; kill < TrainMeleeExecutor.KILLS_PER_ROUND; kill++) {
+            targetKilled = false;
+            corpse = null;
+            targetLost = true;
+            for (int tick = 0; tick < 4 && !ATTACKING.equals(executor.status()); tick++) {
+                tick();
+            }
+            targetKilled = true;
+            corpse = here;
+            tick();
+            assertEquals("not yet a round after kill " + kill, 1, ground.size());
+        }
+        tick();
+
+        assertEquals("the third kill starts the round", "Picking up the bones", executor.status());
     }
 
     @Test

@@ -74,6 +74,8 @@ public class TrainMeleeExecutor extends PenExecutor {
     private Rs2NpcModel target;
     /** Whether an animal was fought since the last kill, so one dying animal is one kill. */
     private boolean fought;
+    /** An attack was clicked whose fight has not been seen yet. */
+    private boolean attacked;
     /** When the last hit fell or the last attack began. */
     private long fightAliveAt;
     private int kills;
@@ -159,8 +161,18 @@ public class TrainMeleeExecutor extends PenExecutor {
         if (hits || !sight.isFighting()) {
             fightAliveAt = now();
         }
-        if (sight.isFighting()) {
+        if (sight.isFighting() || sight.isTargetKilled()) {
             fought = true;
+            if (attacked) {
+                // Counted here, not at the click: one that someone else was first to is no attack.
+                attacked = false;
+                Optional<Result> hopeless = hits ? Optional.empty() : countAttack(ANIMAL);
+                if (hopeless.isPresent()) {
+                    return hopeless;
+                }
+            }
+        }
+        if (sight.isFighting()) {
             String status = "Fighting a chicken for " + purpose;
             // Facing it is not hitting it: only a hit is progress that clears the failures.
             return now() - fightAliveAt >= NO_HIT_NANOS ? Optional.empty()
@@ -168,6 +180,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         }
         if (fought && sight.getDying() != null) {
             fought = false;
+            target = null; // counted: it lies there dead for a while yet
             kills++;
             lastKill = sight.getDying();
             killedAt = now();
@@ -274,15 +287,12 @@ public class TrainMeleeExecutor extends PenExecutor {
             return throughGate(CHICKEN_PEN) ? slowly(working("Went through the gate of the chicken pen"))
                     : failedAttempt(noWayIn(ANIMAL));
         }
-        Optional<Result> hopeless = countAttack(ANIMAL);
-        if (hopeless.isPresent()) {
-            return hopeless.get();
-        }
+        attacked = true;
         Rs2NpcModel animal = target;
         fightAliveAt = now();
         // The hitpoints each fight starts with show in the log what the last one cost.
         return begin("Attacking a chicken for " + purpose + " with " + sight.getHitpoints() + " hitpoints",
-                "attack a chicken", () -> animal.click("Attack"), () -> sight.isFighting(),
+                "attack a chicken", () -> animal.click("Attack"), () -> sight.isFighting() || sight.isTargetKilled(),
                 () -> sight.isTargetLost(), TIMEOUT_MS);
     }
 
@@ -301,6 +311,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         super.stop();
         target = null;
         fought = false;
+        attacked = false;
     }
 
     private static String name(Skill skill) {

@@ -102,6 +102,21 @@ public class PenSightTest {
         assertTrue(read(null, target).isTargetLost());
     }
 
+    /** One hit can kill a chicken before it is ever seen fighting. */
+    @Test
+    public void aTargetThatDiedInOurFightIsKilledAndNotOneSomeoneElseFought() {
+        Rs2NpcModel target = mock(Rs2NpcModel.class);
+        when(target.getNpc()).thenReturn(chicken);
+        when(player.getInteracting()).thenReturn(chicken);
+        assertFalse("still alive", read(null, target).isTargetKilled());
+        when(target.isDead()).thenReturn(true);
+        assertTrue(read(null, target).isTargetKilled());
+        when(player.getInteracting()).thenReturn(null);
+        assertFalse(read(null, target).isTargetKilled());
+        when(target.getInteracting()).thenReturn(player);
+        assertTrue(read(null, target).isTargetKilled());
+    }
+
     @Test
     public void aDyingAnimalIsSeenBesideThePlayerAndAtTheLastKill() {
         Rs2NpcModel corpse = mock(Rs2NpcModel.class);

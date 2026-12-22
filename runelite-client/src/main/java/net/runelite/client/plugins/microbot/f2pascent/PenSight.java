@@ -32,6 +32,8 @@ class PenSight {
     boolean fighting;
     /** The animal attacked last died or fights another player: that attack cannot land any more. */
     boolean targetLost;
+    /** The animal attacked last died in the player's fight, maybe before it was ever seen fighting. */
+    boolean targetKilled;
     /** Where an animal is dying beside the player; null when none is. */
     WorldPoint dying;
     /** Whether an animal is still falling at the last kill, so its drop is not there yet. */
@@ -52,11 +54,14 @@ class PenSight {
             Actor facedByTarget = target == null ? null : target.getInteracting();
             boolean targetLost = target != null
                     && (target.isDead() || facedByTarget != null && facedByTarget != player);
+            boolean targetKilled = target != null && target.isDead()
+                    && (facing != null && facing == target.getNpc() || facedByTarget == player);
             List<WorldPoint> dead = Microbot.getRs2NpcCache().query().withName(animal)
                     .where(Rs2NpcModel::isDead).toList().stream()
                     .map(Rs2NpcModel::getWorldLocation).collect(Collectors.toList());
             WorldPoint here = player.getWorldLocation();
             return new PenSight(levels, client.getBoostedSkillLevel(Skill.HITPOINTS), fighting, targetLost,
+                    targetKilled,
                     dead.stream().filter(at -> isBeside(at, here)).findFirst().orElse(null),
                     dead.stream().anyMatch(at -> isBeside(at, lastKill)));
         });
