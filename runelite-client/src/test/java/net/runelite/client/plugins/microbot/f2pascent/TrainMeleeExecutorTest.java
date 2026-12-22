@@ -216,11 +216,14 @@ public class TrainMeleeExecutorTest {
     @Test
     public void lowHitpointsRestInsteadOfAttacking() {
         style = 1;
-        levels.put(Skill.HITPOINTS, 2);
+        levels.put(Skill.HITPOINTS, TrainMeleeExecutor.REST_BELOW_HITPOINTS - 1);
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
         Mockito.verify(animal, never()).click(anyString());
+        levels.put(Skill.HITPOINTS, 6);
+        executor.execute(step);
+        assertEquals("Attacking a cow for Strength with 6 hitpoints", executor.status());
     }
 
     @Test
@@ -293,7 +296,7 @@ public class TrainMeleeExecutorTest {
         kill(TrainMeleeExecutor.KILLS_PER_ROUND - 1);
         executor.execute(step);
 
-        assertEquals("Attacking a cow for Strength", executor.status());
+        assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
         assertEquals(2, ground.size());
     }
 
@@ -323,7 +326,7 @@ public class TrainMeleeExecutorTest {
         nanos += java.util.concurrent.TimeUnit.SECONDS.toNanos(TrainMeleeExecutor.ROUND_SECONDS);
         executor.execute(step);
 
-        assertEquals("Attacking a cow for Strength", executor.status());
+        assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
         assertEquals(49, ground.size());
     }
 
@@ -333,14 +336,14 @@ public class TrainMeleeExecutorTest {
         style = 1;
         for (int kill = 1; kill < TrainMeleeExecutor.KILLS_PER_ROUND; kill++) {
             fightUntilItDies();
-            assertEquals("Attacking a cow for Strength", executor.status());
+            assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
         }
         fightUntilItDies();
         assertEquals("Waiting for the cow's drop", executor.status());
 
         when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
         executor.execute(step);
-        assertEquals("Attacking a cow for Strength", executor.status());
+        assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
     }
 
     /** One dying animal seen for several ticks is one kill. */

@@ -371,3 +371,14 @@ tiles, anyone's, at most 6 picks or 10 seconds. After it the bones are buried an
 whatever still lies there. Only the last kill of a round is waited for. A pick is checked by the
 item's quantity: feathers stay one slot, so the slot count called every later pick a failure and cost
 3 seconds each time. Farming a drop (`FarmDropExecutor`) still loots after every kill.
+
+## 2026-12-22: after a death the grave comes first (asked by the user)
+
+`GraveCollector` empties the grave with `Rs2Death` before the route goes on, also in the middle of a
+quest: the Quest Helper is stopped for it and started again after. It takes only what is free (every
+item under 100,000 coins each) and never goes to Death's Office. The grave is left after 3 failed
+tries, in the Wilderness, or when the player dies again on the way, so it cannot loop. The death spot
+is known only while the client runs: after a restart the grave is not looked for.
+
+A new fight starts from 6 hitpoints instead of 4, since a fight once begun is not broken off. The
+"Attacking" log line says how many hitpoints the player has, so a run shows what cows cost.

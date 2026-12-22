@@ -11,6 +11,11 @@ public interface Prep {
     /** One game action towards that; returns what it did. */
     String make(Step step, AccountState account);
 
+    /** Whether it cannot wait for a quiet moment: a busy step (a running Quest Helper) is stopped for it. */
+    default boolean interruptsStep() {
+        return false;
+    }
+
     /** Whether the last action did not land; the runner then waits a moment before the next. */
     default boolean missed() {
         return false;

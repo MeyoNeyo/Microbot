@@ -17,7 +17,8 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 /** Killing animals in a pen, shared by the melee trainer and the drop farmer. */
 abstract class PenExecutor extends AttemptExecutor {
     static final int PEN_RADIUS = 12;
-    static final int REST_BELOW_HITPOINTS = 4;
+    /** A cow hits at most 1, but a fight once begun is not broken off: enter it with hitpoints to spare. */
+    static final int REST_BELOW_HITPOINTS = 6;
     protected static final int TIMEOUT_MS = 3000;
     /** How near the player the animal just killed lies. */
     private static final int DROP_DISTANCE = 2;
@@ -134,6 +135,8 @@ abstract class PenExecutor extends AttemptExecutor {
         if (++attacksWithoutHit > maxAttacksWithoutHit) {
             return failed("Attacked a " + animal.toLowerCase() + " " + maxAttacksWithoutHit + " times without a hit");
         }
-        return waiting("Attacking a " + animal.toLowerCase() + " for " + purpose);
+        // The hitpoints each fight starts with show in the log what the last one cost.
+        return waiting("Attacking a " + animal.toLowerCase() + " for " + purpose + " with "
+                + Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS) + " hitpoints");
     }
 }

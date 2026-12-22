@@ -159,6 +159,7 @@ public class F2pAscentRunnerTest {
     /** Room to make for a step until made once. */
     private static final class FakeRoom implements Prep {
         private boolean due;
+        private boolean interrupts;
         private int makes;
 
         @Override
@@ -171,6 +172,11 @@ public class F2pAscentRunnerTest {
             makes++;
             due = false;
             return "Banked item 1917 to make room";
+        }
+
+        @Override
+        public boolean interruptsStep() {
+            return interrupts;
         }
     }
 
@@ -188,6 +194,28 @@ public class F2pAscentRunnerTest {
         assertEquals("making room takes this tick", 0, bank.calls);
         runner.act(snapshot(false));
         assertEquals(1, bank.calls);
+    }
+
+    /** A grave does not wait for a running Quest Helper: that is stopped, and started again after it. */
+    @Test
+    public void anInterruptingPrepStopsABusyStepAndTheStepGoesOnAfterIt() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom grave = new FakeRoom();
+        grave.interrupts = true;
+        runner.prepare(grave);
+        runner.act(snapshot(false));
+        bank.busy = true;
+        grave.due = true;
+
+        runner.act(snapshot(false));
+
+        assertEquals(1, grave.makes);
+        assertEquals(1, bank.stops);
+        assertEquals(1, bank.calls);
+        runner.act(snapshot(false));
+        assertEquals(2, bank.calls);
+        assertEquals("stopped only for the grave", 1, bank.stops);
     }
 
     @Test

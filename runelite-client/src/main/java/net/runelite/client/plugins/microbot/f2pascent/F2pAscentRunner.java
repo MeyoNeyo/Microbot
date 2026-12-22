@@ -183,14 +183,18 @@ public class F2pAscentRunner extends Script {
             missTicks = carried.missed() ? MISS_TICKS : 0;
             return;
         }
-        if (!executor.busy()) {
-            for (Prep prep : preps) {
-                if (prep.due(step, snapshot.get().getAccount())) {
-                    setStatus(new Status(State.WORKING, prep.make(step, snapshot.get().getAccount())), step);
-                    missTicks = prep.missed() ? MISS_TICKS : 0;
-                    return;
-                }
+        boolean busy = executor.busy();
+        for (Prep prep : preps) {
+            if (busy && !prep.interruptsStep() || !prep.due(step, snapshot.get().getAccount())) {
+                continue;
             }
+            if (busy) {
+                // Still the active step: it goes on where it was, whatever items it has used up.
+                executor.stop();
+            }
+            setStatus(new Status(State.WORKING, prep.make(step, snapshot.get().getAccount())), step);
+            missTicks = prep.missed() ? MISS_TICKS : 0;
+            return;
         }
         activeStepId = step.getId();
         long before = System.nanoTime();
