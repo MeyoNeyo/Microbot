@@ -75,6 +75,8 @@ public class TrainMeleeExecutorTest {
     private long nanos;
     private boolean full;
     private boolean picksLand = true;
+    private int prayerXp;
+    private int xpPerBone = 4;
     /** On the ground, nearest first, and what is carried (id to quantity). */
     private final List<Rs2TileItemModel> ground = new ArrayList<>();
     private int[] queriedIds = {};
@@ -126,7 +128,10 @@ public class TrainMeleeExecutorTest {
         inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenAnswer(i -> carried.containsKey(ItemID.FEATHER));
         inventory.when(() -> Rs2Inventory.count(ItemID.BONES)).thenAnswer(i -> carried.getOrDefault(ItemID.BONES, 0));
         inventory.when(() -> Rs2Inventory.interact(ItemID.BONES, "Bury"))
-                .thenAnswer(i -> carried.merge(ItemID.BONES, -1, Integer::sum) >= 0);
+                .thenAnswer(i -> {
+                    prayerXp += xpPerBone;
+                    return carried.merge(ItemID.BONES, -1, Integer::sum) >= 0;
+                });
         inventory.when(Rs2Inventory::isFull).thenAnswer(i -> full);
         widget = Mockito.mockStatic(Rs2Widget.class);
         widget.when(() -> Rs2Widget.clickWidget(InterfaceID.CombatInterface._1)).thenAnswer(i -> {
@@ -156,7 +161,7 @@ public class TrainMeleeExecutorTest {
 
     private Optional<PenSight> look(WorldPoint lastKill, Rs2NpcModel target) {
         WorldPoint beside = corpse != null && corpse.distanceTo(here) <= PenSight.DEATH_DISTANCE ? corpse : null;
-        return clientAnswers ? Optional.of(new PenSight(new EnumMap<>(levels), levels.get(Skill.HITPOINTS), fighting,
+        return clientAnswers ? Optional.of(new PenSight(new EnumMap<>(levels), levels.get(Skill.HITPOINTS), prayerXp, fighting,
                 targetLost, targetKilled && target != null, beside, corpse != null && corpse.equals(lastKill))) : Optional.empty();
     }
 
@@ -234,11 +239,32 @@ public class TrainMeleeExecutorTest {
 
         for (int bone = 0; bone < 12; bone++) {
             assertEquals("Burying the bones", tick());
+            assertEquals(11 - bone, (int) carried.get(ItemID.BONES));
             Mockito.verify(animal, never()).click(anyString());
         }
 
         assertEquals(0, (int) carried.get(ItemID.BONES));
         assertEquals(ATTACKING, tick());
+    }
+
+    /** Run 2026-12-22: 65 of 238 bones were clicked before the game was ready for them, three seconds each. */
+    @Test
+    public void theNextActionWaitsUntilThePrayerXpShowsTheBoneIsBuried() {
+        style = 1;
+        carried.put(ItemID.BONES, 3);
+        xpPerBone = 0;
+        tick();
+        pass(1000);
+        tick();
+        assertEquals("gone from the inventory, but no experience yet", 2, (int) carried.get(ItemID.BONES));
+
+        prayerXp += 4;
+        xpPerBone = 4;
+        tick();
+        assertEquals("the experience came: the next one at once", 1, (int) carried.get(ItemID.BONES));
+        tick();
+        assertEquals(0, (int) carried.get(ItemID.BONES));
+        assertEquals("the last one is buried: the next action at once", ATTACKING, tick());
     }
 
     /** Rs2Player.isInCombat stays true for ten seconds after the last hit; the next chicken need not wait for that. */
@@ -317,6 +343,24 @@ public class TrainMeleeExecutorTest {
         assertFalse("a miss gets its pause", executor.quick());
     }
 
+    /** Run 2026-12-22: five such clicks in a row; eight would have ended the whole step. */
+    @Test
+    public void lootBehindAPanelIsLeftWithoutCountingAsAFailure() {
+        List<Rs2TileItemModel> covered = List.of(drop(ItemID.FEATHER, TrainMeleeExecutor.CHICKEN_PEN),
+                drop(ItemID.BONES, TrainMeleeExecutor.CHICKEN_PEN));
+        covered.forEach(item -> Mockito.doReturn(false).when(item).click("Take"));
+        drops(1, ItemID.BONES);
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        assertEquals("Leaving the feathers, they cannot be clicked", executor.status());
+        assertFalse(executor.missed());
+        assertEquals("Leaving the bones, they cannot be clicked", tick());
+        assertEquals("Picking up the bones", tick());
+        tick();
+
+        covered.forEach(item -> Mockito.verify(item, times(1)).click("Take"));
+    }
+
     /** Someone else was first: no failure and no three seconds of waiting. */
     @Test
     public void anItemTakenBySomeoneElseIsLeftAtOnce() {
@@ -385,7 +429,7 @@ public class TrainMeleeExecutorTest {
 
         // The picking led the player away; the drop of the last kill still counts.
         here = spot.dx(TrainMeleeExecutor.PEN_RADIUS);
-        pass(1200);
+        pass(500);
         assertEquals("Waiting for the chicken's drop", tick());
         corpse = null;
         assertEquals("the drop comes just after the chicken is gone", "Waiting for the chicken's drop", tick());

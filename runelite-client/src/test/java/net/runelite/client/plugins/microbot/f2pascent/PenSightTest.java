@@ -49,6 +49,7 @@ public class PenSightTest {
         when(client.getLocalPlayer()).thenReturn(player);
         when(client.getRealSkillLevel(Skill.ATTACK)).thenReturn(14);
         when(client.getBoostedSkillLevel(Skill.HITPOINTS)).thenReturn(9);
+        when(client.getSkillExperience(Skill.PRAYER)).thenReturn(450);
         when(player.getWorldLocation()).thenReturn(HERE);
         when(chicken.getName()).thenReturn("Chicken");
         microbot = Mockito.mockStatic(Microbot.class);
@@ -72,6 +73,7 @@ public class PenSightTest {
 
         assertEquals(Map.of(Skill.ATTACK, 14), sight.getLevels());
         assertEquals(9, sight.getHitpoints());
+        assertEquals(450, sight.getPrayerXp());
         Mockito.verify(clientThread, Mockito.times(1)).runOnClientThreadOptional(any());
         Mockito.verifyNoMoreInteractions(clientThread);
     }

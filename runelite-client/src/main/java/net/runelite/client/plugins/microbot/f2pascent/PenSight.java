@@ -28,6 +28,8 @@ class PenSight {
     /** Real levels of the skills asked for. */
     Map<Skill, Integer> levels;
     int hitpoints;
+    /** Rises the moment a bone is really buried. */
+    int prayerXp;
     /** Facing a living animal of the kind asked for; still facing a dead one is no fight. */
     boolean fighting;
     /** The animal attacked last died or fights another player: that attack cannot land any more. */
@@ -60,8 +62,8 @@ class PenSight {
                     .where(Rs2NpcModel::isDead).toList().stream()
                     .map(Rs2NpcModel::getWorldLocation).collect(Collectors.toList());
             WorldPoint here = player.getWorldLocation();
-            return new PenSight(levels, client.getBoostedSkillLevel(Skill.HITPOINTS), fighting, targetLost,
-                    targetKilled,
+            return new PenSight(levels, client.getBoostedSkillLevel(Skill.HITPOINTS),
+                    client.getSkillExperience(Skill.PRAYER), fighting, targetLost, targetKilled,
                     dead.stream().filter(at -> isBeside(at, here)).findFirst().orElse(null),
                     dead.stream().anyMatch(at -> isBeside(at, lastKill)));
         });

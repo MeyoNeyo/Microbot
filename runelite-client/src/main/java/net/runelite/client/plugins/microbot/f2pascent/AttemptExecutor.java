@@ -45,13 +45,20 @@ abstract class AttemptExecutor implements StepExecutor {
      */
     protected final Result begin(String doing, String goal, BooleanSupplier click, BooleanSupplier landed,
             BooleanSupplier gone, long timeoutMs) {
+        return clickAndWatch(doing, goal, click, landed, gone, timeoutMs) ? waiting(doing)
+                : failedAttempt("Could not " + goal);
+    }
+
+    /** As {@link #begin}, but leaves it to the caller what a click that was not possible means. */
+    protected final boolean clickAndWatch(String doing, String goal, BooleanSupplier click, BooleanSupplier landed,
+            BooleanSupplier gone, long timeoutMs) {
         PendingAction action = new PendingAction(doing, goal, landed, gone, timeoutMs, nanos);
         if (!click.getAsBoolean()) {
-            return failedAttempt("Could not " + goal);
+            return false;
         }
         action.clicked();
         pending = action;
-        return waiting(doing);
+        return true;
     }
 
     /**

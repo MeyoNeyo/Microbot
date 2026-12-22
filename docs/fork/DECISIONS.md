@@ -416,3 +416,13 @@ another device; a world hop (under 30 seconds offline) does not. The last readin
 as a lower bound. From 20 hours on nothing is read any more, and once all three trade rules were met
 that is saved per account and never checked again. This prep also runs while a step still waits for its
 requirements, since the Grand Exchange steps wait for exactly these hours.
+
+## 2026-12-22: a bone counts as buried once the Prayer experience rises (decided by the user)
+
+In a 30-minute run 65 of 238 burials timed out after 3 seconds, every one right after another bone: the
+trainer clicked the next one as soon as the last left the inventory, which was too soon for the game. Now
+the next bone, or any next action, follows as soon as the experience rises. No fixed wait was added: the
+user wants actions driven by status, not by time.
+
+Loot behind the chatbox or a side panel is tried once per round and does not count as a failure: five such
+clicks in a row happened, and eight would have ended the step.

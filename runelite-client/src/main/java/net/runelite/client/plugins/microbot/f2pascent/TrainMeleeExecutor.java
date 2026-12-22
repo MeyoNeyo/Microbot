@@ -2,9 +2,11 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
@@ -84,8 +86,11 @@ public class TrainMeleeExecutor extends PenExecutor {
     /** When the animal killed last was still seen falling: its drop comes right after. */
     private long fallingAt;
     private int picks;
-    /** The item clicked last: the item cache may show it for a moment after it was taken. */
-    private TileItem clicked;
+    /**
+     * What this round was tried once already: the item cache may show an item for a moment after it was
+     * taken, and one behind the chatbox cannot be clicked however often it is tried.
+     */
+    private final Set<TileItem> tried = new HashSet<>();
     /** Nothing under way that ends soon: walking, resting. */
     private boolean slow = true;
 
@@ -215,6 +220,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         }
         kills = 0;
         picks = 0;
+        tried.clear();
         return Optional.empty();
     }
 
@@ -226,7 +232,7 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     boolean isWorthTaking(Rs2TileItemModel item) {
         WorldPoint at = item.getWorldLocation();
-        return at != null && item.getTileItem() != clicked
+        return at != null && !tried.contains(item.getTileItem())
                 && (near(at, LOOT_RADIUS) || lastKill != null && at.distanceTo(lastKill) <= DROP_DISTANCE);
     }
 
@@ -234,20 +240,31 @@ public class TrainMeleeExecutor extends PenExecutor {
         int id = drop.getId();
         String name = LOOT.get(id);
         TileItem item = drop.getTileItem();
-        clicked = item;
+        tried.add(item);
         // The quantity, not the slots: a stack that grows (feathers) stays one slot.
         int before = Rs2Inventory.itemQuantity(id);
-        return begin("Picking up the " + name, "pick up the " + name, () -> drop.click("Take"),
+        String doing = "Picking up the " + name;
+        boolean clicked = clickAndWatch(doing, "pick up the " + name, () -> drop.click("Take"),
                 () -> Rs2Inventory.itemQuantity(id) > before,
                 () -> Microbot.getRs2TileItemCache().getStream().noneMatch(other -> other.getTileItem() == item),
                 TIMEOUT_MS);
+        // Behind the chatbox or a side panel: left lying, no reason to give the step up.
+        return waiting(clicked ? doing : "Leaving the " + name + ", they cannot be clicked");
     }
 
+    /**
+     * Buried once the Prayer experience rises, not when the bone leaves the inventory: a next bone clicked
+     * on that sign was ignored by the game 65 times in a run (2026-12-22).
+     */
     private Optional<Result> bury() {
         int bones = Rs2Inventory.count(ItemID.BONES);
-        return bones == 0 ? Optional.empty() : Optional.of(begin("Burying the bones", "bury the bones",
+        if (bones == 0) {
+            return Optional.empty();
+        }
+        int before = sight.getPrayerXp();
+        return Optional.of(begin("Burying the bones", "bury the bones",
                 () -> Rs2Inventory.interact(ItemID.BONES, "Bury"),
-                () -> Rs2Inventory.count(ItemID.BONES) < bones, () -> false, TIMEOUT_MS));
+                () -> sight.getPrayerXp() > before, () -> false, TIMEOUT_MS));
     }
 
     /** Waited for: it happens once every few levels. */
