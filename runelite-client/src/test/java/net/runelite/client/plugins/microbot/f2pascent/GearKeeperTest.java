@@ -1,0 +1,90 @@
+package net.runelite.client.plugins.microbot.f2pascent;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
+import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
+public class GearKeeperTest {
+    private final Step step = new Step(F2pRoute.MELEE_20, "Melee", Step.Kind.TRAIN, Requirements.bankKnown(), List.of());
+    private final AccountState account = AccountState.builder().build();
+    private final GearKeeper keeper = new GearKeeper(F2pRoute.STARTER_LOADOUT);
+    private boolean swordCarried = true;
+    private boolean weaponWorn;
+    private boolean wieldWorks = true;
+    private MockedStatic<Rs2Inventory> inventory;
+    private MockedStatic<Rs2Equipment> equipment;
+    private MockedStatic<Rs2Bank> bank;
+    private MockedStatic<Global> global;
+
+    @Before
+    public void setUp() {
+        inventory = Mockito.mockStatic(Rs2Inventory.class);
+        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.BRONZE_SWORD})).thenAnswer(i -> swordCarried);
+        inventory.when(() -> Rs2Inventory.wield(new int[] {ItemID.BRONZE_SWORD})).thenAnswer(i -> {
+            if (wieldWorks) {
+                weaponWorn = true;
+                swordCarried = false;
+            }
+            return true;
+        });
+        equipment = Mockito.mockStatic(Rs2Equipment.class);
+        equipment.when(() -> Rs2Equipment.isWearing(EquipmentInventorySlot.WEAPON)).thenAnswer(i -> weaponWorn);
+        equipment.when(() -> Rs2Equipment.isWearing(EquipmentInventorySlot.SHIELD)).thenReturn(true);
+        bank = Mockito.mockStatic(Rs2Bank.class);
+        global = Mockito.mockStatic(Global.class);
+        global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
+                .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
+    }
+
+    @After
+    public void tearDown() {
+        global.close();
+        bank.close();
+        equipment.close();
+        inventory.close();
+    }
+
+    /** Run 2026-12-22: 115 chickens were fought with bare hands, the sword in the inventory. */
+    @Test
+    public void aCarriedSwordGoesBackInAnEmptyHand() {
+        assertTrue(keeper.due(step, account));
+        assertEquals("Put the bronze sword back on", keeper.make(step, account));
+        assertTrue(weaponWorn);
+        assertFalse(keeper.due(step, account));
+    }
+
+    @Test
+    public void anotherWeaponInHandIsLeftAlone() {
+        weaponWorn = true;
+
+        assertFalse(keeper.due(step, account));
+    }
+
+    @Test
+    public void aSwordThatWillNotGoOnIsGivenUpForTheStep() {
+        wieldWorks = false;
+        for (int attempt = 0; attempt < GearKeeper.MAX_FAILED_ATTEMPTS; attempt++) {
+            assertTrue(keeper.due(step, account));
+            keeper.make(step, account);
+            assertTrue(keeper.missed());
+        }
+
+        assertFalse(keeper.due(step, account));
+    }
+}

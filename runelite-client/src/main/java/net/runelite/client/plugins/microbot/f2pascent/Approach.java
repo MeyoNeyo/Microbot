@@ -25,7 +25,7 @@ final class Approach {
     /** Path computation takes far less. */
     static final int STALL_TICKS = Ticks.in(9000);
     /** Each walkStep clicks the minimap: more often than once per game tick gains nothing. */
-    static final int WALK_TICKS = (int) (600 / Ticks.TICK_MS);
+    static final int WALK_TICKS = Ticks.in(600);
     /** The dark wizards' stone circle (the Quest Helper's Delrith spot). */
     static final WorldPoint DARK_WIZARDS = new WorldPoint(3227, 3370, 0);
     /** Tiles from the circle's centre within which they attack. */
@@ -38,6 +38,8 @@ final class Approach {
     /** Both ends south of this line: the detour south serves the walk. */
     private static final int SOUTH_OF_VARROCK_Y = 3385;
     private static final int DETOUR_ARRIVE = 4;
+    /** Farther apart than the surface map is wide: an island or cave, left only by a boat, ladder or teleport. */
+    private static final int OTHER_MAP_DISTANCE = 1200;
 
     private WorldPoint target;
     private int closest = Integer.MAX_VALUE;
@@ -90,7 +92,9 @@ final class Approach {
         if (handOverFailed) {
             return WalkerState.UNREACHABLE;
         }
-        if (++stalledTicks < STALL_TICKS) {
+        // From another map walkStep cannot get here, so there is nothing to wait for.
+        boolean otherMap = here != null && Math.abs(here.getY() - spot.getY()) > OTHER_MAP_DISTANCE;
+        if (++stalledTicks < STALL_TICKS && !otherMap) {
             return WalkerState.MOVING;
         }
         stalledTicks = 0;

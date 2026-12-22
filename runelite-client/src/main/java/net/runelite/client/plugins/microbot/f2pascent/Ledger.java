@@ -71,6 +71,9 @@ public final class Ledger {
             Map.entry(F2pRoute.BUY_HAMMER, gains(Set.of(ItemID.HAMMER), 1)),
             Map.entry(F2pRoute.SMELT_BRONZE_BAR, gains(Set.of(ItemID.BRONZE_BAR), 0, ItemID.COPPER_ORE, ItemID.TIN_ORE)),
             // Cooking keeps its food and one burnt piece, with a few slots of raw beef to cook.
+            // A slot for the bones to bury, one for the feathers.
+            Map.entry(F2pRoute.MELEE_20, gains(Set.of(ItemID.BONES, ItemID.FEATHER), 2)),
+            Map.entry(F2pRoute.MELEE_30, gains(Set.of(ItemID.BONES, ItemID.FEATHER), 2)),
             Map.entry(F2pRoute.TRAIN_COOKING, gains(Set.of(ItemID.COOKED_MEAT, ItemID.BURNT_MEAT, ItemID.RAW_BEEF),
                     F2pRoute.FOOD_STOCK + 1 + 4)),
             Map.entry(F2pRoute.COOK_FOOD, gains(Set.of(ItemID.COOKED_MEAT, ItemID.RAW_BEEF), F2pRoute.CORSAIR_FOOD + 4)),

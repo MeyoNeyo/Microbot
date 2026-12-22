@@ -106,4 +106,18 @@ public class ApproachTest {
         walker.when(() -> Rs2Walker.walkStep(LUMBRIDGE_ROAD, 3)).thenReturn(WalkerState.ARRIVED);
         assertEquals("an arrival is seen at once", WalkerState.ARRIVED, approach.step(LUMBRIDGE_ROAD, 3));
     }
+
+    /** Off Misthalin's island the walk waited 17 seconds before the full walker took the boat. */
+    @Test
+    public void aWalkFromAnIslandIsHandedToTheFullWalkerAtOnce() {
+        here = new WorldPoint(1636, 4816, 0);
+        walker.when(() -> Rs2Walker.walkTo(LUMBRIDGE_ROAD, 3)).thenReturn(true);
+
+        WalkerState walk = WalkerState.MOVING;
+        for (int tick = 0; tick < 3 && walk == WalkerState.MOVING; tick++) {
+            walk = approach.step(LUMBRIDGE_ROAD, 3);
+        }
+
+        assertEquals(WalkerState.ARRIVED, walk);
+    }
 }

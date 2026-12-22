@@ -193,8 +193,9 @@ public class F2pAscentRunner extends Script {
             }
         }
         activeStepId = step.getId();
+        long before = System.nanoTime();
         StepExecutor.Result result = executor.execute(step);
-        report(new ExecutorReport(step.getId(), result, executor.status()));
+        report(new ExecutorReport(step.getId(), result, executor.status()), (System.nanoTime() - before) / 1_000_000);
         missTicks = executor.missed() ? MISS_TICKS : 0;
         State state = result == StepExecutor.Result.FAILED ? State.FAILED : State.WORKING;
         if (result == StepExecutor.Result.FAILED) {
@@ -221,7 +222,7 @@ public class F2pAscentRunner extends Script {
         }
     }
 
-    private void report(ExecutorReport report) {
+    private void report(ExecutorReport report, long tookMs) {
         if (!report.equals(lastReport)) {
             lastReport = report;
             if (report.getResult() == StepExecutor.Result.DONE) {
@@ -229,7 +230,7 @@ public class F2pAscentRunner extends Script {
                 reader.refresh();
             }
             log.info(F2paLog.format("executor", "step", report.getStepId(), "result", report.getResult(),
-                    "status", report.getStatus()));
+                    "status", report.getStatus(), "tookMs", tookMs));
         }
     }
 

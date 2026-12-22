@@ -342,3 +342,12 @@ The user wants every action done quickly. Choices, all in fork code:
   half-done quest to the bank.
 - The executors share `AttemptExecutor` (status, failure count, walk) and the two that kill animals
   share `PenExecutor`, instead of each having its own copy.
+
+## 2026-12-22: gear goes back on, melee has room for loot (30-minute real run)
+
+The run trained melee on 115 chickens with bare hands: Misthalin Mystery had swapped the sword for
+its knife. The inventory was full, so no bone was buried. `GearKeeper` now runs before a step's own
+actions and puts carried starter gear into an empty slot; a filled slot is left alone. Both melee
+steps reserve two slots, for bones and feathers. A tick was measured at about 280 ms (150 ms pause
+plus the checks around it), so `Ticks.in` counts with that. A walk from another map (an island, a
+cave) goes to the full walker at once. Executor log lines carry `tookMs`, to see where time goes.

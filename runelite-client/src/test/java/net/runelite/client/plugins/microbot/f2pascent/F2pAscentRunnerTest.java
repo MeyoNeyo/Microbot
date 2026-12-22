@@ -288,6 +288,7 @@ public class F2pAscentRunnerTest {
         }
         return appender.list.stream()
                 .map(ILoggingEvent::getFormattedMessage)
+                    .map(line -> line.replaceAll("tookMs=\\d+", "tookMs=N"))
                 .filter(line -> line.startsWith(F2paLog.PREFIX))
                 .collect(Collectors.toList());
     }
@@ -304,7 +305,7 @@ public class F2pAscentRunnerTest {
         });
 
         assertEquals(List.of(
-                "[F2PA] event=executor step=bank-snapshot result=WORKING status=\"fixed WORKING\"",
+                "[F2PA] event=executor step=bank-snapshot result=WORKING status=\"fixed WORKING\" tookMs=N",
                 "[F2PA] event=runner state=WORKING from=IDLE step=bank-snapshot detail=\"fixed WORKING\""), lines);
     }
 

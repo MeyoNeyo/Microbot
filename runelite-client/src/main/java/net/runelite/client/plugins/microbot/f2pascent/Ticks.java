@@ -7,12 +7,17 @@ package net.runelite.client.plugins.microbot.f2pascent;
 final class Ticks {
     /** Short, because every action ends its tick: this is the pause between two actions. */
     static final long TICK_MS = 150;
+    /**
+     * What a tick really takes, the pause plus the checks around every action: 60 ticks took 17
+     * seconds on the real client (run 2026-12-22).
+     */
+    private static final long TICK_COST_MS = 280;
 
     private Ticks() {
     }
 
-    /** How many ticks last at least this long; a tick that acts takes longer than {@link #TICK_MS}. */
+    /** How many ticks last about this long. */
     static int in(long millis) {
-        return (int) ((millis + TICK_MS - 1) / TICK_MS);
+        return (int) ((millis + TICK_COST_MS - 1) / TICK_COST_MS);
     }
 }

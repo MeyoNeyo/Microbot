@@ -128,4 +128,12 @@ public class LedgerTest {
         assertEquals(Ledger.MISTHALIN_ROOM, Ledger.slotsNeeded(
                 F2pRoute.questId(net.runelite.api.Quest.MISTHALIN_MYSTERY), id -> 0));
     }
+
+    /** Run 2026-12-22: with a full inventory no bone was picked up, so Prayer got nothing out of 115 kills. */
+    @Test
+    public void meleeTrainingHasRoomForBonesAndFeathers() {
+        assertEquals(2, Ledger.slotsNeeded(F2pRoute.MELEE_20, id -> 0));
+        assertEquals(2, Ledger.slotsNeeded(F2pRoute.MELEE_30, id -> 0));
+        assertFalse(Ledger.keep(route, F2pRoute.MELEE_20).contains(ItemID.UNCUT_RUBY));
+    }
 }
