@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -11,8 +12,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import net.runelite.api.Skill;
+import net.runelite.api.TileItem;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.Rs2NpcCache;
@@ -134,6 +138,31 @@ public class FarmDropExecutorTest {
         executor.execute(step);
 
         assertEquals("Could not pick up the bones (1/" + FarmDropExecutor.MAX_FAILED_ATTEMPTS + ")", executor.status());
+    }
+
+    /** Run 2026-12-22: raw beef behind the chatbox cost four of the eight attempts within five seconds. */
+    @Test
+    public void aDropThatCannotBeClickedIsLeftUntilTheNextAttack() {
+        boneOnGround = true;
+        AtomicReference<Predicate<Rs2TileItemModel>> wanted = new AtomicReference<>(item -> true);
+        Mockito.doAnswer(i -> {
+            wanted.set(i.getArgument(0));
+            return itemQuery;
+        }).when(itemQuery).where(any());
+        Mockito.doAnswer(i -> wanted.get().test(drop) ? drop : null).when(itemQuery).nearestReachableOnClientThread();
+        Mockito.doReturn(false).when(drop).click("Take");
+        when(drop.getTileItem()).thenReturn(mock(TileItem.class));
+        global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt())).thenReturn(true);
+
+        executor.execute(step);
+        assertEquals("Leaving the bones, it cannot be clicked", executor.status());
+        assertFalse(executor.missed());
+
+        executor.execute(step);
+        verify(animal).click("Attack");
+
+        executor.execute(step);
+        verify(drop, Mockito.times(2)).click("Take");
     }
 
     @Test

@@ -14,7 +14,8 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * the bones saved during the melee training come out of the bank (not before: the keys need the room),
  * and what is short is farmed from the Lumbridge chickens until {@value F2pRoute#BONES} are carried or the
  * inventory is full, then the Quest Helper hands them over; Traiborn takes them in several trips,
- * so this repeats until his key comes. No game value counts the bones he holds, so none is needed:
+ * so this repeats until his key comes. No game value counts the bones he holds, so the
+ * bones seen to go are counted here; that count is lost at a restart and then costs some extra bones only:
  * the loop ends on the key. While a dialogue is open, and for {@link #HANDOVER_GRACE_TICKS} calls
  * after carried bones are seen to go, the Quest Helper keeps the turn, so the key that follows the
  * handover is not walked away from.
@@ -30,6 +31,9 @@ public class DemonSlayerExecutor implements StepExecutor {
     private boolean handing;
     private int grace;
     private boolean farming;
+    /** Bones Traiborn took so far, and the bones carried at the last look. */
+    private int given;
+    private int lastCarried;
     private int failedFetches;
     private boolean fetchMissed;
     private String status = "Not started";
@@ -43,7 +47,15 @@ public class DemonSlayerExecutor implements StepExecutor {
     public Result execute(Step step) {
         fetchMissed = false;
         int carried = Rs2Inventory.count(ItemID.BONES);
-        if (Rs2Dialogue.isInDialogue() || !needsBones()) {
+        boolean needsBones = needsBones();
+        if (needsBones && carried < lastCarried) {
+            given += lastCarried - carried;
+            if (given >= F2pRoute.BONES) {
+                grace = HANDOVER_GRACE_TICKS;
+            }
+        }
+        lastCarried = carried;
+        if (Rs2Dialogue.isInDialogue() || !needsBones) {
             handing = false;
             return runQuest(step);
         }
@@ -56,11 +68,16 @@ public class DemonSlayerExecutor implements StepExecutor {
             grace--;
             return runQuest(step);
         }
-        if (handing || carried >= F2pRoute.BONES || carried > 0 && Rs2Inventory.emptySlotCount() == 0) {
+        if (given >= F2pRoute.BONES) {
+            // All of them and still no key: the count is wrong, so it starts again.
+            given = 0;
+        }
+        int missing = F2pRoute.BONES - given;
+        if (handing || carried >= missing || carried > 0 && Rs2Inventory.emptySlotCount() == 0) {
             handing = true;
             return runQuest(step);
         }
-        int target = Math.min(F2pRoute.BONES, carried + Rs2Inventory.emptySlotCount());
+        int target = Math.min(missing, carried + Rs2Inventory.emptySlotCount());
         if (target == 0) {
             status = "No room for Traiborn's bones";
             return Result.FAILED;
@@ -132,6 +149,7 @@ public class DemonSlayerExecutor implements StepExecutor {
         farming = false;
         handing = false;
         grace = 0;
+        lastCarried = 0;
     }
 
     @Override

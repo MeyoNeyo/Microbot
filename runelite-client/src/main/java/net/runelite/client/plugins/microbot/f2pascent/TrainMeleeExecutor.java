@@ -80,7 +80,7 @@ public class TrainMeleeExecutor extends PenExecutor {
     /** Reads the game, given the place of the last kill and the animal attacked last (either may be null). */
     private final BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look;
     /** Bones to own, carried and banked together, when the training is over; 0 when no later step needs any. */
-    private final int bonesToSave;
+    final int bonesToSave;
     private PenSight sight;
     private Rs2NpcModel target;
     /** Whether an animal was fought since the last kill, so one dying animal is one kill. */

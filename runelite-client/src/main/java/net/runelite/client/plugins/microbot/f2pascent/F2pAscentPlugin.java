@@ -64,12 +64,18 @@ public class F2pAscentPlugin extends Plugin {
     private void startRunner() {
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
-        // Gear before the grave: worn gear makes room when a grave does not fit in one go.
-        runner.prepare(new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
-                new PlaytimeReader(playtime), new BoneBurier(),
-                new TrainingPacker(F2pRoute.STARTER_LOADOUT),
-                new RoomMaker(F2pRoute.build()), new KitFetcher());
+        runner.prepare(preps(playtime));
         runner.start();
+    }
+
+    /**
+     * In the order they get their turn. Gear before the grave: worn gear makes room when a grave does not
+     * fit in one go. Bones are buried before anything walks off to a bank.
+     */
+    static Prep[] preps(Playtime playtime) {
+        return new Prep[] {new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
+            new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.STARTER_LOADOUT),
+            new RoomMaker(F2pRoute.build()), new KitFetcher()};
     }
 
     @Override

@@ -192,6 +192,19 @@ public class MakeAtObjectExecutorTest {
         assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
     }
 
+    /** Run 2026-12-22: the furnace made the bronze bar at once, and waiting for a menu took ten seconds twice. */
+    @Test
+    public void aProductMadeWithoutAMenuIsNoFailure() {
+        Mockito.doAnswer(i -> {
+            spin();
+            return true;
+        }).when(query).interact(anyString());
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("Ball of wool 1/3", executor.status());
+    }
+
     @Test
     public void aWheelReachableFromAFewTilesAwayIsClickedFromThere() {
         player = WHEEL.dx(-8);

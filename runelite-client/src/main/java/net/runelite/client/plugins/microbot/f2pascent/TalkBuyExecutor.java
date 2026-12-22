@@ -87,6 +87,10 @@ public class TalkBuyExecutor extends AttemptExecutor {
                             "shown", shownOptions()));
                     return failedAttempt("No option to get a " + itemName + " from " + npcName);
                 }
+                if (countAtTalk < 0) {
+                    // A menu that was already open (a human click) is this talk once it is answered.
+                    countAtTalk = have;
+                }
                 // Until the answer is taken, the menu still shows: do not answer it twice.
                 sleepUntil(() -> !Rs2Dialogue.hasSelectAnOption(), PAGE_TIMEOUT_MS);
                 return talking(have);
@@ -178,11 +182,8 @@ public class TalkBuyExecutor extends AttemptExecutor {
     }
 
     private Result talking(int have) {
-        if (countAtTalk < 0) {
-            // A dialogue that was already open (a human click) counts as this talk.
-            countAtTalk = have;
-        }
         String talk = "Talking to " + npcName + " (" + itemName + " " + have + "/" + quantity + ")";
-        return have > countAtTalk ? working(talk) : waiting(talk);
+        // Pages left of an earlier talk (the last dye's) are clicked away, but are not this talk.
+        return countAtTalk >= 0 && have > countAtTalk ? working(talk) : waiting(talk);
     }
 }

@@ -2,10 +2,13 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import net.runelite.api.Skill;
+import net.runelite.api.TileItem;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
@@ -33,6 +36,8 @@ abstract class PenExecutor extends AttemptExecutor {
     /** Attacks since the last hit seen; the game may take the click and still not fight. */
     private int attacksWithoutHit;
     private int facingTicks;
+    /** Behind the chatbox or a side panel; tried again after the next attack, from another spot. */
+    private final Set<TileItem> covered = new HashSet<>();
 
     protected PenExecutor(int maxFailedAttempts) {
         this(maxFailedAttempts, System::nanoTime);
@@ -127,6 +132,7 @@ abstract class PenExecutor extends AttemptExecutor {
         Rs2TileItemModel drop = Microbot.getRs2TileItemCache().query()
                 .withIds(drops.keySet().stream().mapToInt(Integer::intValue).toArray())
                 .within(radius)
+                .where(item -> !covered.contains(item.getTileItem()))
                 .nearestReachableOnClientThread();
         if (drop == null) {
             return Optional.empty();
@@ -136,7 +142,9 @@ abstract class PenExecutor extends AttemptExecutor {
         // The quantity, not the slots: a stack that grows (feathers) stays one slot.
         int before = Rs2Inventory.itemQuantity(itemId);
         if (!drop.click("Take")) {
-            return Optional.of(failedAttempt("Could not pick up the " + name));
+            // Left for now, no reason to give the step up: eight such clicks in a row would (run 2026-12-22).
+            covered.add(drop.getTileItem());
+            return Optional.of(waiting("Leaving the " + name + ", it cannot be clicked"));
         }
         return Optional.of(sleepUntil(() -> Rs2Inventory.itemQuantity(itemId) > before, TIMEOUT_MS)
                 ? working("Picked up " + name)
@@ -144,6 +152,7 @@ abstract class PenExecutor extends AttemptExecutor {
     }
 
     protected final Result attack(WorldPoint pen, String animal, String purpose) {
+        covered.clear();
         Rs2NpcModel target = freeAnimal(pen, animal);
         if (target == null || !target.click("Attack")
                 || !sleepUntil(Rs2Player::isInteracting, TIMEOUT_MS)) {

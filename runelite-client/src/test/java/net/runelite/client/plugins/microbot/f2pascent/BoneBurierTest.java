@@ -8,9 +8,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import net.runelite.api.Client;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
@@ -112,6 +114,22 @@ public class BoneBurierTest {
         bones = 2;
         account = AccountState.builder().build();
         assertEquals("nothing read yet", 0, buryAll(step(F2pRoute.MAKE_YELLOW_DYE)));
+    }
+
+    @Test
+    public void itsTurnComesBeforeAnythingWalksToABank() {
+        List<Class<?>> order = Arrays.stream(F2pAscentPlugin.preps(null)).map(Object::getClass)
+                .collect(Collectors.toList());
+
+        assertTrue(order.contains(BoneBurier.class));
+        assertTrue(order.indexOf(BoneBurier.class) < order.indexOf(TrainingPacker.class));
+        assertTrue(order.indexOf(BoneBurier.class) < order.indexOf(RoomMaker.class));
+    }
+
+    @Test
+    public void onlyTheTrainingBeforeDemonSlayerSavesBones() {
+        assertEquals(F2pRoute.BONES, ((TrainMeleeExecutor) StepExecutors.create().get(F2pRoute.MELEE_20)).bonesToSave);
+        assertEquals(0, ((TrainMeleeExecutor) StepExecutors.create().get(F2pRoute.MELEE_30)).bonesToSave);
     }
 
     @Test

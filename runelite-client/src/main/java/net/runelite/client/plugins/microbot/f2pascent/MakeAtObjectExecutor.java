@@ -77,8 +77,13 @@ public class MakeAtObjectExecutor extends AttemptExecutor {
                 return failedAttempt("Could not get past the door to the " + objectName);
             }
             if (!Microbot.getRs2TileObjectCache().query().withName(objectName).within(spot, NEAR + 2).interact(action)
-                    || !sleepUntil(Rs2Widget::isProductionWidgetOpen, Reach.CLICK_TIMEOUT_MS)) {
+                    || !sleepUntil(() -> Rs2Widget.isProductionWidgetOpen() || Rs2Inventory.count(productId) > made,
+                            Reach.CLICK_TIMEOUT_MS)) {
                 return failedAttempt("The " + objectName + " showed no make options");
+            }
+            if (Rs2Inventory.count(productId) > made) {
+                // With one thing to make the game asks nothing: the furnace just makes the bar.
+                return working(productName + " " + Rs2Inventory.count(productId) + "/" + target);
             }
             return working("Using the " + objectName);
         }

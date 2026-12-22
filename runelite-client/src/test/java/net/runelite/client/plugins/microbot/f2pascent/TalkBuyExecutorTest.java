@@ -325,6 +325,36 @@ public class TalkBuyExecutorTest {
         assertEquals(2, beers);
     }
 
+    /** Run 2026-12-22: the last page of the yellow dye's talk counted as a failed talk for the red one. */
+    @Test
+    public void aPageLeftFromAnEarlierTalkIsNoFailedTalk() {
+        TalkBuyExecutor executor = bartender();
+        inDialogue = true; // a page to continue, no menu
+
+        executor.execute(step);
+        assertFalse(inDialogue);
+        executor.execute(step);
+
+        assertEquals("Talking to Bartender", executor.status());
+        assertFalse(executor.missed());
+    }
+
+    @Test
+    public void aMakeInterfaceThatClosesWithoutADyeCountsAsOneFailure() {
+        onions = 4;
+        aggieAnswers("yellow", "Can you make dyes for me, please?", () -> makeOpen = true);
+        widget.when(() -> Rs2Widget.handleProcessingInterface("yellow dye")).thenAnswer(i -> makeOpen = false);
+        StepExecutor executor = aggie(F2pRoute.MAKE_YELLOW_DYE);
+
+        for (int tick = 0; tick < 10 && !executor.missed(); tick++) {
+            executor.execute(step);
+        }
+        assertEquals("Chose but got no yellow dye from Aggie (1/3)", executor.status());
+
+        executor.execute(step);
+        assertEquals("Talking to Aggie", executor.status());
+    }
+
     @Test
     public void aMakeInterfaceLeftOpenBySomethingElseDoesNotStopTheTalk() {
         makeOpen = true;

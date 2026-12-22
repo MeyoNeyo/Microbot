@@ -137,6 +137,44 @@ public class DemonSlayerExecutorTest {
         verify(quest).execute(step);
     }
 
+    /** Verifier finding: coins, keys and food leave 19 slots; the second trip then farmed 13 bones too many. */
+    @Test
+    public void savedBonesThatTakeTwoTripsNeedNoFarming() {
+        twoKeys();
+        emptySlots = 19;
+        banked = 25;
+        when(quest.execute(any())).thenAnswer(i -> {
+            int bonesCarried = carried.getOrDefault(ItemID.BONES, 0);
+            if (bonesCarried > 0) {
+                emptySlots += bonesCarried;
+                carried.put(ItemID.BONES, 0);
+            }
+            return StepExecutor.Result.WORKING;
+        });
+
+        for (int tick = 0; tick < DemonSlayerExecutor.HANDOVER_GRACE_TICKS + 10; tick++) {
+            executor.execute(step);
+        }
+
+        assertEquals(0, banked);
+        assertEquals(0, (int) carried.get(ItemID.BONES));
+        verify(bones, never()).execute(anyInt());
+    }
+
+    @Test
+    public void aCountThatProvesWrongStartsAgain() {
+        twoKeys();
+        carried.put(ItemID.BONES, F2pRoute.BONES);
+        executor.execute(step);
+        carried.put(ItemID.BONES, 0);
+
+        for (int tick = 0; tick <= DemonSlayerExecutor.HANDOVER_GRACE_TICKS; tick++) {
+            executor.execute(step);
+        }
+
+        verify(bones).execute(20);
+    }
+
     @Test
     public void beforeTheKeysTheBonesStayInTheBank() {
         banked = 25;
