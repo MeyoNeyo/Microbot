@@ -7,6 +7,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +40,8 @@ public class F2pAscentScript {
     /** The last logged plan line; a plan is logged only when this line changes. */
     private String lastPlanLine;
     private volatile Boolean lastLoggedIn;
+    @Inject
+    private Playtime playtime;
     private final LoginSettle loginSettle = new LoginSettle();
 
     /** The latest published state; empty until the first read after login. */
@@ -95,6 +98,7 @@ public class F2pAscentScript {
 
     private void tick(F2pAscentConfig config, ScheduledExecutorService owner) {
         boolean loggedIn = Microbot.isLoggedIn();
+        playtime.tick(loggedIn);
         if (!Boolean.valueOf(loggedIn).equals(lastLoggedIn)) {
             lastLoggedIn = loggedIn;
             log.info(F2paLog.format("login", "loggedIn", loggedIn));
@@ -105,13 +109,17 @@ public class F2pAscentScript {
             snapshot.set(null);
             return;
         }
-        Optional<AccountState> read = AccountStateReader.read(config.tradingUnlockedManual());
+        Optional<AccountState> read = AccountStateReader.read(config.tradingUnlockedManual(), playtime);
         if (read.isEmpty() || owner.isShutdown()) {
             return;
         }
         AccountState account = read.get();
         Plan plan = Planner.plan(route, account);
-        Snapshot next = new Snapshot(account, plan, TradeUnlock.evaluate(account));
+        TradeUnlock.Result trade = TradeUnlock.evaluate(account);
+        if (trade.getCheck() == Check.MET && !trade.isManual()) {
+            playtime.onUnlocked();
+        }
+        Snapshot next = new Snapshot(account, plan, trade);
         synchronized (this) {
             // A tick that was already running when stop() ran must not republish.
             if (owner != executor) {

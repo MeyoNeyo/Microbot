@@ -4,14 +4,12 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.stream.Stream;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
-import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
@@ -53,22 +51,20 @@ public final class AccountStateReader {
     }
 
     /** Empty when the client thread did not answer (logged out mid-read, interrupted, timed out). */
-    public static Optional<AccountState> read(boolean tradeConfirmedManually) {
+    public static Optional<AccountState> read(boolean tradeConfirmedManually, Playtime playtime) {
         Optional<AccountState.AccountStateBuilder> fromClient = Microbot.getClientThread().runOnClientThreadOptional(() -> {
             Client client = Microbot.getClient();
             Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
             for (Skill skill : Skill.values()) {
                 levels.put(skill, client.getRealSkillLevel(skill));
             }
-            int playtime = client.getVarcIntValue(VarClientID.ACCOUNT_SUMMARY_PLAYTIME);
             Map<Quest, Integer> stages = new EnumMap<>(Quest.class);
             STAGED.forEach((quest, helper) -> stages.put(quest, helper.getVar(client)));
             return AccountState.builder()
                     .levels(Map.copyOf(levels))
                     .questStages(Map.copyOf(stages))
                     .totalLevel(client.getTotalLevel())
-                    .questPoints(client.getVarpValue(VarPlayerID.QP))
-                    .playtimeRaw(playtime > 0 ? OptionalInt.of(playtime) : OptionalInt.empty());
+                    .questPoints(client.getVarpValue(VarPlayerID.QP));
         });
         if (fromClient.isEmpty()) {
             return Optional.empty();
@@ -80,7 +76,9 @@ public final class AccountStateReader {
                 .equipment(equipment())
                 .bank(bankKnown ? quantities(Rs2Bank.bankItems().stream()) : Map.of())
                 .bankKnown(bankKnown)
+                .playtimeMinutes(playtime.minutes())
                 .tradeConfirmedManually(tradeConfirmedManually)
+                .tradeUnlockedBefore(playtime.isUnlocked())
                 .build());
     }
 

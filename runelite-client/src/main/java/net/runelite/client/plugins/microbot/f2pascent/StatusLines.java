@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import lombok.Value;
 
 /**
@@ -123,9 +123,12 @@ final class StatusLines {
         if (trade.isManual()) {
             return new Line("Trade:", "ticked", color);
         }
+        if (trade.getCheck() == Check.MET) {
+            return new Line("Trade:", "unlocked", color);
+        }
         AccountState account = snapshot.getAccount();
-        OptionalDouble hours = TradeUnlock.assumedHoursPlayed(account);
-        String h = hours.isPresent() ? (int) hours.getAsDouble() + "/" + TradeUnlock.HOURS_PLAYED : "?";
+        OptionalInt played = account.getPlaytimeMinutes();
+        String h = played.isPresent() ? TradeUnlock.hoursAndMinutes(played.getAsInt()) + "/" + TradeUnlock.HOURS_PLAYED : "?";
         return new Line("Trade:", "QP " + account.getQuestPoints() + "/" + TradeUnlock.QUEST_POINTS
                 + " \u00b7 Lvl " + account.getTotalLevel() + "/" + TradeUnlock.TOTAL_LEVEL
                 + " \u00b7 h " + h, color);

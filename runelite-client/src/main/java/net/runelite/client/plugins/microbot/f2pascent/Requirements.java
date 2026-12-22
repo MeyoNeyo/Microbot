@@ -333,7 +333,7 @@ public final class Requirements {
                         .collect(Collectors.joining(", ")));
             }
             return new Outcome(trade.getCheck(),
-                    trade.getCheck() == Check.MET ? "Trading unlocked" : "Time played: open it in game");
+                    trade.getCheck() == Check.MET ? "Trading unlocked" : "Time played: not read yet");
         }
     }
 

@@ -255,7 +255,7 @@ Nothing is trusted from a previous session alone; everything is re-read from the
 | Skill levels | Real levels | `Rs2Player.getRealSkillLevel(Skill)` |
 | Items carried | Inventory | inventory queryable |
 | Items in the bank | Bank mirror cache, restored at login | `Rs2Bank.restoreBankMirrorCache()`, `Rs2Bank.hasBankItem(..)` |
-| Hours played (trade unlock) | Not found in the client yet | **Gap**: read the in-game play time, or count own session time |
+| Hours played (trade unlock) | `PlaytimeReader` reads the Character Summary once per login, `Playtime` counts on | Built |
 
 ### Route as data
 

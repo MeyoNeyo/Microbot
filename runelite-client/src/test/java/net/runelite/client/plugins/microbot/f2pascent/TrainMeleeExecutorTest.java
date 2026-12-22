@@ -527,6 +527,31 @@ public class TrainMeleeExecutorTest {
         assertEquals("the third kill starts the round", "Picking up the bones", executor.status());
     }
 
+    /** The corpse stays in sight while the loot round goes on: counted again, a new round would follow at once. */
+    @Test
+    public void aCorpseThatLingersThroughTheLootRoundIsNotCountedAgain() {
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND - 1);
+        attacksLand = false;
+        corpse = null;
+        fighting = true;
+        tick();
+        fighting = false;
+        corpse = here;
+        targetKilled = true;
+        tick();
+        Mockito.clearInvocations(animal);
+        for (int tick = 0; tick < 20; tick++) {
+            pass(1000);
+            targetKilled = targetKilled && Mockito.mockingDetails(animal).getInvocations().isEmpty();
+            tick();
+        }
+
+        Mockito.verify(animal, Mockito.atLeastOnce()).click("Attack");
+        drops(1, ItemID.BONES);
+        tick();
+        assertEquals("no round is due after it", 1, ground.size());
+    }
+
     @Test
     public void isBusyAndQuickWhileAnAttackIsUnderWay() {
         style = 1;

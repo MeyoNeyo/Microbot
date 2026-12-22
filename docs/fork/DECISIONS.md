@@ -405,3 +405,14 @@ stays as it is.
 The loot round begins the moment the third animal dies: the earlier drops are taken and bones buried
 while it falls, and its 10 seconds count from when it is gone. Each action logs
 `event=action what=... result=... clickMs=... tookMs=...`.
+
+## 2026-12-22: the hours played are read once per login and counted on (asked by the user)
+
+The game shows the time played only in the Character Summary, behind "Click to reveal". After a login
+`PlaytimeReader` opens it once and reads the text itself ("5 hours, 0 minutes"), which leaves no doubt
+about the unit. If the game asks first, the plain "Yes" is chosen, so no account setting changes.
+`Playtime` counts on from there. Every login reads again, because the account may have been played on
+another device; a world hop (under 30 seconds offline) does not. The last reading is kept per account
+as a lower bound. From 20 hours on nothing is read any more, and once all three trade rules were met
+that is saved per account and never checked again. This prep also runs while a step still waits for its
+requirements, since the Grand Exchange steps wait for exactly these hours.

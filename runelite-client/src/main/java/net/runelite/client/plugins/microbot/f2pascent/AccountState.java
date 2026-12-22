@@ -40,9 +40,11 @@ public class AccountState {
     @Builder.Default
     Map<Integer, Integer> bank = Map.of();
     boolean bankKnown;
-    /** Raw ACCOUNT_SUMMARY_PLAYTIME value; empty while the game has not filled it (0). */
+    /** Minutes played, read once per login and counted on from there; empty before the first reading. */
     @Builder.Default
-    OptionalInt playtimeRaw = OptionalInt.empty();
+    OptionalInt playtimeMinutes = OptionalInt.empty();
     /** The user ticked "Trading unlocked" after checking in game. */
     boolean tradeConfirmedManually;
+    /** All trade rules were met at some moment before; none can be lost again. */
+    boolean tradeUnlockedBefore;
 }

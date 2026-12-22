@@ -135,7 +135,7 @@ public class StatusLinesTest {
         AccountState account = AccountState.builder()
                 .questPoints(12)
                 .totalLevel(130)
-                .playtimeRaw(OptionalInt.of(25 * 60))
+                .playtimeMinutes(OptionalInt.of(5 * 60 + 7))
                 .build();
         Optional<F2pAscentScript.Snapshot> snapshot = snapshot(List.of(quest(Quest.COOKS_ASSISTANT)), account);
 
@@ -148,7 +148,18 @@ public class StatusLinesTest {
         assertEquals("FAILED: Could not reach th..", failed.getValue());
         assertEquals(Color.RED, failed.getColor());
         assertEquals("no executor", noExecutor.getValue());
-        assertEquals("QP 12/10 · Lvl 130/100 · h 25/20", trade.getValue());
+        assertEquals("QP 12/10 · Lvl 130/100 · h 5:07/20", trade.getValue());
+        assertEquals(Color.RED, trade.getColor());
+    }
+
+    @Test
+    public void anUnlockedTradeNeedsNoNumbers() {
+        AccountState account = AccountState.builder().tradeUnlockedBefore(true).build();
+
+        StatusLines.Line trade = StatusLines.build(snapshot(List.of(quest(Quest.COOKS_ASSISTANT)), account), false, WORKING)
+                .stream().filter(line -> line.getLabel().equals("Trade:")).findFirst().orElseThrow();
+
+        assertEquals("unlocked", trade.getValue());
         assertEquals(Color.GREEN, trade.getColor());
     }
 

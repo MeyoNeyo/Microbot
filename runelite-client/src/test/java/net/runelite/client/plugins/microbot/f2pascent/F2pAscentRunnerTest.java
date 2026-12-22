@@ -162,6 +162,7 @@ public class F2pAscentRunnerTest {
     private static final class FakeRoom implements Prep {
         private boolean due;
         private boolean interrupts;
+        private boolean beforeRequirements;
         private int makes;
 
         @Override
@@ -179,6 +180,11 @@ public class F2pAscentRunnerTest {
         @Override
         public boolean interruptsStep() {
             return interrupts;
+        }
+
+        @Override
+        public boolean beforeRequirements() {
+            return beforeRequirements;
         }
     }
 
@@ -405,6 +411,25 @@ public class F2pAscentRunnerTest {
 
         runner.act(miningSnapshot(10));
         assertEquals(1, bank.calls);
+    }
+
+    /** The Grand Exchange waits for the hours played, which only a prep can read. */
+    @Test
+    public void onlyAPrepForTheRequirementsActsWhileTheStepWaits() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom prep = new FakeRoom();
+        prep.due = true;
+        runner.prepare(prep);
+
+        runner.act(miningSnapshot(5));
+        assertEquals(0, prep.makes);
+        prep.beforeRequirements = true;
+        runner.act(miningSnapshot(5));
+        assertEquals(1, prep.makes);
+        assertEquals(0, bank.calls);
+        runner.act(miningSnapshot(5));
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WAITING, "needs Mining 5/10"), runner.getStatus());
     }
 
     @Test

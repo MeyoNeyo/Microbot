@@ -16,6 +16,11 @@ public interface Prep {
         return false;
     }
 
+    /** Whether it also goes on while the step still waits for its requirements. */
+    default boolean beforeRequirements() {
+        return false;
+    }
+
     /** Whether the last action did not land; the runner then waits a moment before the next. */
     default boolean missed() {
         return false;

@@ -174,6 +174,13 @@ public class F2pAscentRunner extends Script {
         Optional<Outcome> unmet = step.getId().equals(activeStepId) ? Optional.empty()
                 : current.get().getRequirements().stream().filter(r -> r.getCheck() != Check.MET).findFirst();
         if (unmet.isPresent()) {
+            AccountState account = snapshot.get().getAccount();
+            Optional<Prep> first = preps.stream()
+                    .filter(prep -> prep.beforeRequirements() && prep.due(step, account)).findFirst();
+            if (first.isPresent() && ready.getAsBoolean()) {
+                setStatus(new Status(State.WORKING, first.get().make(step, account)), step);
+                return;
+            }
             setStatus(new Status(State.WAITING, "needs " + unmet.get().getDetail()), step);
             return;
         }
