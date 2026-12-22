@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -298,10 +299,39 @@ public class TalkBuyExecutorTest {
     @Test
     public void aMakeInterfaceThatGivesNothingEndsTheStepAsFailed() {
         onions = 4;
-        inDialogue = false;
-        makeOpen = true;
+        aggieAnswers("yellow", "Can you make dyes for me, please?", () -> makeOpen = true);
 
         assertEquals(StepExecutor.Result.FAILED, runDye(aggie(F2pRoute.MAKE_YELLOW_DYE)));
+    }
+
+    /** The helper answers false when a page follows the dye; the dye in the inventory is what counts. */
+    @Test
+    public void aMakeInterfaceThatOpensAtOnceCountsByTheDyeNotByTheHelpersAnswer() {
+        onions = 4;
+        Mockito.doAnswer(i -> makeOpen = true).when(query).interact(anyString());
+        widget.when(() -> Rs2Widget.handleProcessingInterface("yellow dye")).thenAnswer(i -> {
+            makeOpen = false;
+            beers++;
+            onions -= 2;
+            return false;
+        });
+        StepExecutor executor = aggie(F2pRoute.MAKE_YELLOW_DYE);
+
+        for (int tick = 0; tick < 4; tick++) {
+            executor.execute(step);
+            assertFalse(executor.missed());
+        }
+
+        assertEquals(2, beers);
+    }
+
+    @Test
+    public void aMakeInterfaceLeftOpenBySomethingElseDoesNotStopTheTalk() {
+        makeOpen = true;
+
+        assertEquals(StepExecutor.Result.WORKING, bartender().execute(step));
+
+        Mockito.verify(query).interact("Talk-to");
     }
 
     /** Between two pages no dialogue shows for a moment; a talk is over only when none follows. */

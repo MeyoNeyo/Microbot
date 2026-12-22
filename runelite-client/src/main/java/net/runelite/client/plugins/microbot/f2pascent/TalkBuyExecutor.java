@@ -76,7 +76,8 @@ public class TalkBuyExecutor extends AttemptExecutor {
             countAtTalk = -1;
             return done("Have " + have + " " + itemName);
         }
-        if (Rs2Widget.isProductionWidgetOpen()) {
+        // One left open by something else is not this talk's.
+        if (countAtTalk >= 0 && Rs2Widget.isProductionWidgetOpen()) {
             return make(have);
         }
         if (Rs2Dialogue.isInDialogue()) {
@@ -125,7 +126,8 @@ public class TalkBuyExecutor extends AttemptExecutor {
             return walk.get();
         }
         if (!Microbot.getRs2NpcCache().query().withName(npcName).within(spot, TALK_RADIUS).interact("Talk-to")
-                || !sleepUntil(Rs2Dialogue::isInDialogue, DIALOGUE_TIMEOUT_MS)) {
+                || !sleepUntil(() -> Rs2Dialogue.isInDialogue() || Rs2Widget.isProductionWidgetOpen(),
+                        DIALOGUE_TIMEOUT_MS)) {
             return failedAttempt("Could not talk to " + npcName);
         }
         countAtTalk = have;
@@ -137,11 +139,12 @@ public class TalkBuyExecutor extends AttemptExecutor {
             // The menu remembers "All", which would use up ingredients meant for another step.
             Rs2Widget.enableQuantityOption("1");
         }
-        if (!Rs2Widget.handleProcessingInterface(itemName)
-                || !sleepUntil(() -> Rs2Inventory.count(itemId) > have, PRODUCT_TIMEOUT_MS)) {
+        // Its answer is no proof: it is also false when a page follows the item. The inventory tells.
+        Rs2Widget.handleProcessingInterface(itemName);
+        if (!sleepUntil(() -> Rs2Inventory.count(itemId) > have, PRODUCT_TIMEOUT_MS)) {
+            countAtTalk = -1;
             return failedAttempt("Chose but got no " + itemName + " from " + npcName);
         }
-        countAtTalk = -1;
         return working("Got a " + itemName + " from " + npcName);
     }
 
