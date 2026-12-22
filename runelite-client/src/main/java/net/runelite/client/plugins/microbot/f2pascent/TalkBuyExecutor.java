@@ -10,8 +10,6 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
-import net.runelite.client.plugins.microbot.util.player.Rs2Player;
-import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
  * Gets an item from an NPC through dialogue rather than a shop (a beer from the Blue Moon Inn
@@ -23,13 +21,14 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * the nearest bank first when not carried, for all the items still to get, so the route needs no
  * bank step whose done-check would undo itself as the ingredients are used up.
  */
-public class TalkBuyExecutor implements StepExecutor {
-    private final Approach approach = new Approach();
+public class TalkBuyExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int ARRIVE_DISTANCE = 4;
     /** How far from the spot the NPC may stand. */
     static final int TALK_RADIUS = 8;
     private static final int DIALOGUE_TIMEOUT_MS = 4000;
+    /** Two game ticks: a dialogue page follows on the click within that. */
+    private static final int PAGE_TIMEOUT_MS = 1200;
 
     private final WorldPoint spot;
     private final String npcName;
@@ -39,10 +38,8 @@ public class TalkBuyExecutor implements StepExecutor {
     private final String itemName;
     /** Ingredient item id to how many one item takes; empty when the NPC only takes coins. */
     private final Map<Integer, Integer> perItem;
-    private int failedAttempts;
     /** The item count when the current talk began; -1 while not talking. */
     private int countAtTalk = -1;
-    private String status = "Not started";
 
     /**
      * @param options dialogue options to pick, matched as parts of the option text, for example
@@ -55,6 +52,7 @@ public class TalkBuyExecutor implements StepExecutor {
 
     public TalkBuyExecutor(WorldPoint spot, String npcName, List<String> options, int itemId, int quantity,
             String itemName, Map<Integer, Integer> perItem) {
+        super(MAX_FAILED_ATTEMPTS);
         this.perItem = Map.copyOf(perItem);
         this.spot = spot;
         this.npcName = npcName;
@@ -68,22 +66,35 @@ public class TalkBuyExecutor implements StepExecutor {
     public Result execute(Step step) {
         int have = Rs2Inventory.count(itemId);
         if (have >= quantity) {
-            failedAttempts = 0;
             countAtTalk = -1;
-            status = "Have " + have + " " + itemName;
-            return Result.DONE;
+            return done("Have " + have + " " + itemName);
         }
         if (Rs2Dialogue.isInDialogue()) {
             if (Rs2Dialogue.hasSelectAnOption()) {
                 if (!Rs2Dialogue.clickOption(options)) {
                     return failedAttempt("No option to get a " + itemName + " from " + npcName);
                 }
+                // Until the answer is taken, the menu still shows: do not answer it twice.
+                sleepUntil(() -> !Rs2Dialogue.hasSelectAnOption(), PAGE_TIMEOUT_MS);
                 return talking(have);
             }
             if (Rs2Dialogue.hasContinue()) {
                 Rs2Dialogue.clickContinue();
+                sleepUntil(() -> !Rs2Dialogue.hasContinue(), PAGE_TIMEOUT_MS);
             }
             return talking(have);
+        }
+        if (countAtTalk >= 0 && have <= countAtTalk && sleepUntil(
+                () -> Rs2Dialogue.isInDialogue() || Rs2Inventory.count(itemId) > countAtTalk, PAGE_TIMEOUT_MS)) {
+            // Between two pages no dialogue shows for a moment: the talk was not over yet.
+            return waiting("Talking to " + npcName);
+        }
+        if (countAtTalk >= 0) {
+            boolean gained = have > countAtTalk;
+            countAtTalk = -1;
+            if (!gained) {
+                return failedAttempt("Talked to " + npcName + " but got no " + itemName);
+            }
         }
         Optional<Map.Entry<Integer, Integer>> shortIngredient = perItem.entrySet().stream()
                 .filter(e -> Rs2Inventory.count(e.getKey()) < e.getValue())
@@ -96,31 +107,16 @@ public class TalkBuyExecutor implements StepExecutor {
             Rs2Bank.closeBank();
             return working("Ingredients taken out of the bank");
         }
-        if (countAtTalk >= 0) {
-            boolean gained = have > countAtTalk;
-            countAtTalk = -1;
-            if (!gained) {
-                return failedAttempt("Talked to " + npcName + " but got no " + itemName);
-            }
-        }
-        WorldPoint here = Rs2Player.getWorldLocation();
-        if (here == null || here.getPlane() != spot.getPlane() || here.distanceTo(spot) > TALK_RADIUS) {
-            WalkerState walk = approach.step(spot, ARRIVE_DISTANCE);
-            if (walk == WalkerState.MOVING) {
-                status = "Walking to " + npcName + " for a " + itemName;
-                return Result.WORKING;
-            }
-            if (walk != WalkerState.ARRIVED) {
-                return failedAttempt("Could not get to " + npcName + " (" + walk + ")");
-            }
+        Optional<Result> walk = walkTo(spot, TALK_RADIUS, ARRIVE_DISTANCE, npcName + " for a " + itemName);
+        if (walk.isPresent()) {
+            return walk.get();
         }
         if (!Microbot.getRs2NpcCache().query().withName(npcName).within(spot, TALK_RADIUS).interact("Talk-to")
                 || !sleepUntil(Rs2Dialogue::isInDialogue, DIALOGUE_TIMEOUT_MS)) {
             return failedAttempt("Could not talk to " + npcName);
         }
         countAtTalk = have;
-        status = "Talking to " + npcName;
-        return Result.WORKING;
+        return waiting("Talking to " + npcName);
     }
 
     private Result fetchIngredient(int id, int wanted) {
@@ -133,9 +129,8 @@ public class TalkBuyExecutor implements StepExecutor {
         int carried = Rs2Inventory.count(id);
         if (Rs2Bank.count(id) < wanted - carried) {
             Rs2Bank.closeBank();
-            status = "Not enough of item " + id + " in the bank for " + (quantity - Rs2Inventory.count(itemId))
-                    + " " + itemName;
-            return Result.FAILED;
+            return failed("Not enough of item " + id + " in the bank for " + (quantity - Rs2Inventory.count(itemId))
+                    + " " + itemName);
         }
         if (!Rs2Bank.withdrawX(id, wanted - carried) || !sleepUntil(() -> Rs2Inventory.count(id) >= wanted, DIALOGUE_TIMEOUT_MS)) {
             return failedAttempt("Could not take item " + id + " out of the bank");
@@ -143,38 +138,18 @@ public class TalkBuyExecutor implements StepExecutor {
         return working("Took item " + id + " out of the bank");
     }
 
-    private Result working(String what) {
-        failedAttempts = 0;
-        status = what;
-        return Result.WORKING;
-    }
-
     @Override
     public void stop() {
-        approach.reset();
+        super.stop();
         countAtTalk = -1;
-    }
-
-    @Override
-    public String status() {
-        return status;
     }
 
     private Result talking(int have) {
         if (countAtTalk < 0) {
             // A dialogue that was already open (a human click) counts as this talk.
             countAtTalk = have;
-        } else if (have > countAtTalk) {
-            failedAttempts = 0;
-            countAtTalk = have;
         }
-        status = "Talking to " + npcName + " (" + itemName + " " + have + "/" + quantity + ")";
-        return Result.WORKING;
-    }
-
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+        String talk = "Talking to " + npcName + " (" + itemName + " " + have + "/" + quantity + ")";
+        return have > countAtTalk ? working(talk) : waiting(talk);
     }
 }

@@ -2,8 +2,10 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
@@ -13,15 +15,19 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * runs with its own item fetching off, so a quest whose items are banked would stall. Only items
  * the bank cache holds are fetched; one short in the bank is left for the step to report. One
  * action per call: open the nearest bank, take one item, close the bank once the kit is carried.
- * After {@value #MAX_FAILED_ATTEMPTS} actions in a row that do not land it gives up for that step.
+ * A quest's kit is settled once, when the quest step comes up: what the quest used up since is not
+ * fetched again. After {@value #MAX_FAILED_ATTEMPTS} actions in a row that do not land it gives up for that step.
  */
 @Slf4j
 public class KitFetcher implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int BANK_TIMEOUT_MS = 3000;
 
+    /** Quest steps whose kit was settled when they came up. */
+    private final Set<String> settled = new HashSet<>();
     private boolean bankOpenedHere;
     private int failedAttempts;
+    private boolean missed;
     private String failedStepId;
 
     @Override
@@ -29,11 +35,24 @@ public class KitFetcher implements Prep {
         if (bankOpenedHere) {
             return true;
         }
-        return !step.getId().equals(failedStepId) && missing(step).isPresent();
+        if (step.getId().equals(failedStepId) || settled.contains(step.getId())) {
+            return false;
+        }
+        boolean due = missing(step).isPresent();
+        if (!due && step.getKind() == Step.Kind.QUEST) {
+            settled.add(step.getId());
+        }
+        return due;
+    }
+
+    @Override
+    public boolean missed() {
+        return missed;
     }
 
     @Override
     public String make(Step step, AccountState account) {
+        missed = false;
         Optional<Map.Entry<Integer, Integer>> next = missing(step);
         if (next.isEmpty()) {
             bankOpenedHere = false;
@@ -75,6 +94,7 @@ public class KitFetcher implements Prep {
 
     private String failed(Step step, String reason) {
         failedAttempts++;
+        missed = true;
         if (failedAttempts < MAX_FAILED_ATTEMPTS) {
             return reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
         }

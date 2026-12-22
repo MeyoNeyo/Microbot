@@ -3,28 +3,30 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import lombok.Value;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
-import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.security.LoginManager;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
-import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
  * Gathers an item until the inventory holds {@code quantity} of it, one game action per call:
  * walk to the spot, then interact with the nearest source there (shear a sheep, pick an onion,
  * search a cupboard, take a ground spawn). An action counts only when the item count is seen to
- * go up; {@value #MAX_FAILED_ATTEMPTS} actions in a row without that end the step as FAILED. A spot
+ * go up; one whose object goes first (another player mined it) is
+ * left for the next at once. {@value #MAX_FAILED_ATTEMPTS} actions in a row without that end the step as FAILED. A spot
  * picked clean is waited on briefly, then left for another F2P world (at most {@value #MAX_HOPS}
  * hops), and only then waited on until the respawn patience runs out.
  */
-public class GatherExecutor implements StepExecutor {
-    private final Approach approach = new Approach();
+public class GatherExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final int ARRIVE_DISTANCE = 6;
     /** How close to the spot the full walker takes the player when a shut gate or door is in the way. */
@@ -32,6 +34,9 @@ public class GatherExecutor implements StepExecutor {
     /** How far from the spot a source may be. */
     static final int SEARCH_RADIUS = 15;
     private static final int GAIN_TIMEOUT_MS = 6000;
+    private static final int LAST_ITEM_MS = 700;
+    /** Another player taking the rock is no failure of ours, but many in a row are not normal. */
+    static final int MAX_LOST_SOURCES = 20;
     /** How long to wait for picked onions, berries or sheared sheep to grow back. */
     static final long RESPAWN_PATIENCE_MS = 90_000;
     /** An empty spot is waited on this long, then the account hops: another world's spot is full. */
@@ -48,15 +53,15 @@ public class GatherExecutor implements StepExecutor {
     static final WorldHopper F2P_HOPPER = () -> otherF2pWorld().map(Microbot::hopToWorld).orElse(false);
 
     /** A few draws so a pick of the current world (a hop that would do nothing) is drawn again. */
-    private static java.util.Optional<Integer> otherF2pWorld() {
+    private static Optional<Integer> otherF2pWorld() {
         int current = Microbot.getClient().getWorld();
         for (int draw = 0; draw < 5; draw++) {
             int world = LoginManager.getRandomWorld(false);
             if (world != current) {
-                return java.util.Optional.of(world);
+                return Optional.of(world);
             }
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     /** Where an item comes from. Actions are tried in order; the first the source offers is used. */
@@ -94,6 +99,12 @@ public class GatherExecutor implements StepExecutor {
         }
     }
 
+    @Value
+    private static class Clicked {
+        WorldPoint at;
+        String action;
+    }
+
     private final WorldPoint spot;
     private final Source source;
     private final int itemId;
@@ -102,10 +113,12 @@ public class GatherExecutor implements StepExecutor {
     private final LongSupplier clock;
     private final WorldHopper hopper;
     private int hops;
-    private int failedAttempts;
+    /** The object clicked last; null when none was (NPCs, ground items). */
+    private Clicked clicked;
+    /** Sources that went without giving the item, since the last one that did. */
+    private int lostSources;
     /** When the spot was first seen without a source to use; 0 while sources are there. */
     private long emptySince;
-    private String status = "Not started";
 
     public GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName) {
         this(spot, source, itemId, quantity, itemName, System::currentTimeMillis, F2P_HOPPER);
@@ -113,6 +126,7 @@ public class GatherExecutor implements StepExecutor {
 
     GatherExecutor(WorldPoint spot, Source source, int itemId, int quantity, String itemName, LongSupplier clock,
             WorldHopper hopper) {
+        super(MAX_FAILED_ATTEMPTS);
         this.clock = clock;
         this.hopper = hopper;
         this.spot = spot;
@@ -126,24 +140,18 @@ public class GatherExecutor implements StepExecutor {
     public Result execute(Step step) {
         int before = Rs2Inventory.count(itemId);
         if (before >= quantity) {
-            failedAttempts = 0;
-            status = "Have " + before + " " + itemName;
-            return Result.DONE;
+            return done("Have " + before + " " + itemName);
         }
         if (Rs2Inventory.isFull()) {
-            status = "Inventory full before " + quantity + " " + itemName;
-            return Result.FAILED;
+            return failed("Inventory full before " + quantity + " " + itemName);
         }
-        WorldPoint here = Rs2Player.getWorldLocation();
-        if (here == null || here.getPlane() != spot.getPlane() || here.distanceTo(spot) > SEARCH_RADIUS) {
-            WalkerState walk = approach.step(spot, ARRIVE_DISTANCE);
-            if (walk == WalkerState.MOVING) {
-                failedAttempts = 0;
-                status = "Walking to the " + itemName;
-                return Result.WORKING;
-            }
-            // ARRIVED while still away from the spot (another floor, say) counts as a failure too.
-            return failedAttempt("Could not get to the " + itemName + " (" + walk + ")");
+        Optional<Result> walk = walkTo(spot, SEARCH_RADIUS, ARRIVE_DISTANCE, "the " + itemName);
+        if (walk.isPresent()) {
+            return walk.get();
+        }
+        if (!near(spot, SEARCH_RADIUS)) {
+            // The walker says it arrived, yet the spot is still away (another floor, say).
+            return failedAttempt("Could not get to the " + itemName + " (ARRIVED)");
         }
         if (!Rs2Tile.isTileReachable(spot)) {
             // Near, but a shut gate or door is in the way: a click on a source behind it goes
@@ -152,6 +160,7 @@ public class GatherExecutor implements StepExecutor {
                 return failedAttempt("Could not get past the gate to the " + itemName);
             }
         }
+        clicked = null;
         if (!interact()) {
             // Picked clean (onions, berries) or every sheep sheared: they grow back in time.
             long now = clock.getAsLong();
@@ -162,33 +171,36 @@ public class GatherExecutor implements StepExecutor {
             if (waited >= HOP_AFTER_MS && hops < MAX_HOPS && hopper.hop()) {
                 hops++;
                 emptySince = 0;
-                status = "No " + describe() + " left here, hopping world (" + hops + "/" + MAX_HOPS + ")";
-                return Result.WORKING;
+                return waiting("No " + describe() + " left here, hopping world (" + hops + "/" + MAX_HOPS + ")");
             }
             if (waited >= RESPAWN_PATIENCE_MS) {
-                status = "No " + describe() + " near the spot for " + waited / 1000 + " s";
-                return Result.FAILED;
+                return failed("No " + describe() + " near the spot for " + waited / 1000 + " s");
             }
-            status = "Waiting for a " + describe() + " to grow back (" + waited / 1000 + " s)";
-            return Result.WORKING;
+            return waiting("Waiting for a " + describe() + " to grow back (" + waited / 1000 + " s)");
         }
         emptySince = 0;
-        if (!sleepUntil(() -> Rs2Inventory.count(itemId) > before, GAIN_TIMEOUT_MS)) {
+        BooleanSupplier gained = () -> Rs2Inventory.count(itemId) > before;
+        sleepUntil(() -> gained.getAsBoolean() || spent(), GAIN_TIMEOUT_MS);
+        // The source goes as the item comes, so a spent one gets a moment more.
+        if (!sleepUntil(gained, LAST_ITEM_MS)) {
+            if (spent() && ++lostSources < MAX_LOST_SOURCES) {
+                return waiting("The " + describe() + " was used up or changed, on to the next");
+            }
             return failedAttempt("Got no " + itemName + " from the " + describe());
         }
-        failedAttempts = 0;
-        status = itemName + " " + Rs2Inventory.count(itemId) + "/" + quantity;
-        return Result.WORKING;
+        lostSources = 0;
+        return working(itemName + " " + Rs2Inventory.count(itemId) + "/" + quantity);
     }
 
-    @Override
-    public void stop() {
-        approach.reset();
-    }
-
-    @Override
-    public String status() {
-        return status;
+    /** Whether the clicked object no longer offers what it was clicked for: mined out, picked, or opened. */
+    private boolean spent() {
+        Clicked last = clicked;
+        return last != null && Microbot.getRs2TileObjectCache().query()
+                .where(object -> last.at.equals(object.getWorldLocation()))
+                .withName(source.getName())
+                .where(object -> source.getIds().isEmpty() || source.getIds().contains(object.getId()))
+                .withAction(last.action)
+                .firstOnClientThread() == null;
     }
 
     private boolean interact() {
@@ -209,12 +221,12 @@ public class GatherExecutor implements StepExecutor {
                         .within(spot, SEARCH_RADIUS)
                         .interact(action);
             case OBJECT:
-                return Microbot.getRs2TileObjectCache().query()
-                        .withName(source.getName())
-                        .where(object -> source.getIds().isEmpty() || source.getIds().contains(object.getId()))
-                        .withAction(action)
-                        .within(spot, SEARCH_RADIUS)
-                        .interact(action);
+                Rs2TileObjectModel object = objects(action).nearestReachableOnClientThread();
+                if (object == null) {
+                    return objects(action).interact(action);
+                }
+                clicked = new Clicked(object.getWorldLocation(), action);
+                return object.click(action);
             case GROUND_ITEM:
                 return Microbot.getRs2TileItemCache().query()
                         .withId(itemId)
@@ -225,13 +237,15 @@ public class GatherExecutor implements StepExecutor {
         }
     }
 
-    private String describe() {
-        return source.getKind() == Source.Kind.GROUND_ITEM ? itemName + " spawn" : source.getName();
+    private Rs2TileObjectQueryable objects(String action) {
+        return Microbot.getRs2TileObjectCache().query()
+                .withName(source.getName())
+                .where(object -> source.getIds().isEmpty() || source.getIds().contains(object.getId()))
+                .withAction(action)
+                .within(spot, SEARCH_RADIUS);
     }
 
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+    private String describe() {
+        return source.getKind() == Source.Kind.GROUND_ITEM ? itemName + " spawn" : source.getName();
     }
 }

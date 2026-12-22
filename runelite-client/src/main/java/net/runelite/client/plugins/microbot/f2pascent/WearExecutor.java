@@ -12,16 +12,15 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * worn. FAILED when an item is neither worn nor carried (the kit did not bring it), or after
  * {@value #MAX_FAILED_ATTEMPTS} wears in a row that did not land.
  */
-public class WearExecutor implements StepExecutor {
+public class WearExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int TIMEOUT_MS = 3000;
 
     private final List<Integer> itemIds;
     private final String what;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public WearExecutor(List<Integer> itemIds, String what) {
+        super(MAX_FAILED_ATTEMPTS);
         this.itemIds = List.copyOf(itemIds);
         this.what = what;
     }
@@ -30,27 +29,15 @@ public class WearExecutor implements StepExecutor {
     public Result execute(Step step) {
         Optional<Integer> next = itemIds.stream().filter(id -> !Rs2Equipment.isWearing(id)).findFirst();
         if (next.isEmpty()) {
-            failedAttempts = 0;
-            status = "Wearing " + what;
-            return Result.DONE;
+            return done("Wearing " + what);
         }
         int id = next.get();
         if (!Rs2Inventory.hasItem(id)) {
-            status = "Item " + id + " is neither worn nor carried";
-            return Result.FAILED;
+            return failed("Item " + id + " is neither worn nor carried");
         }
         if (!Rs2Inventory.interact(id, "Wear") || !sleepUntil(() -> Rs2Equipment.isWearing(id), TIMEOUT_MS)) {
-            failedAttempts++;
-            status = "Could not put on item " + id + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-            return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+            return failedAttempt("Could not put on item " + id);
         }
-        failedAttempts = 0;
-        status = "Put on item " + id;
-        return Result.WORKING;
-    }
-
-    @Override
-    public String status() {
-        return status;
+        return working("Put on item " + id);
     }
 }

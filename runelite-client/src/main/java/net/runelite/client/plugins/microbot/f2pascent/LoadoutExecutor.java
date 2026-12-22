@@ -13,16 +13,15 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * opens, so the deposit cannot take the sword away. Each action counts only once its effect is
  * observed; {@value #MAX_FAILED_ATTEMPTS} failed attempts in a row end the step as FAILED.
  */
-public class LoadoutExecutor implements StepExecutor {
+public class LoadoutExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int EQUIP_TIMEOUT_MS = 3000;
     private static final int DEPOSIT_TIMEOUT_MS = 5000;
 
     private final Loadout loadout;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public LoadoutExecutor(Loadout loadout) {
+        super(MAX_FAILED_ATTEMPTS);
         this.loadout = loadout;
     }
 
@@ -37,27 +36,15 @@ public class LoadoutExecutor implements StepExecutor {
         if (hasItemsToBank()) {
             return bank();
         }
-        failedAttempts = 0;
-        if (Rs2Bank.isOpen() && !Rs2Bank.closeBank()) {
-            status = "Ready, but closing the bank failed";
-        } else {
-            status = "Wearing gear, carrying " + loadout.getCarryName();
-        }
-        return Result.DONE;
-    }
-
-    @Override
-    public String status() {
-        return status;
+        return done(Rs2Bank.isOpen() && !Rs2Bank.closeBank() ? "Ready, but closing the bank failed"
+                : "Wearing gear, carrying " + loadout.getCarryName());
     }
 
     private Result equip(Loadout.Wear wear) {
         int[] ids = wear.getItemIds().stream().mapToInt(Integer::intValue).toArray();
         if (!Rs2Inventory.hasItem(ids)) {
             // Nothing to try again with: waiting does not put a sword in the inventory.
-            status = "No " + wear.getName() + " in the inventory to wear";
-            closeBankIfOpen();
-            return Result.FAILED;
+            return failed("No " + wear.getName() + " in the inventory to wear");
         }
         if (Rs2Bank.isOpen()) {
             if (!Rs2Bank.closeBank()) {
@@ -89,23 +76,9 @@ public class LoadoutExecutor implements StepExecutor {
         return Rs2Inventory.items().anyMatch(item -> !loadout.getCarry().contains(item.getId()));
     }
 
-    private Result working(String what) {
-        failedAttempts = 0;
-        status = what;
-        return Result.WORKING;
-    }
-
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        if (failedAttempts < MAX_FAILED_ATTEMPTS) {
-            return Result.WORKING;
-        }
-        closeBankIfOpen();
-        return Result.FAILED;
-    }
-
-    private static void closeBankIfOpen() {
+    /** Leaves no bank open behind. */
+    @Override
+    protected void onGiveUp() {
         if (Rs2Bank.isOpen()) {
             Rs2Bank.closeBank();
         }

@@ -2,14 +2,13 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.Optional;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
-import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
-import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
  * Uses an inventory item on an object until the inventory holds {@code target} of the product (an
@@ -17,8 +16,7 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * item on the object, and wait for the product. FAILED when the input runs out first, or after
  * {@value #MAX_FAILED_ATTEMPTS} uses in a row that made nothing.
  */
-public class UseItemOnObjectExecutor implements StepExecutor {
-    private final Approach approach = new Approach();
+public class UseItemOnObjectExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 4;
     private static final int NEAR = 3;
     /** How close to the object the full walker takes the player when a wall or shut door is in the way. */
@@ -32,11 +30,10 @@ public class UseItemOnObjectExecutor implements StepExecutor {
     private final int productId;
     private final int target;
     private final String productName;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public UseItemOnObjectExecutor(WorldPoint spot, int objectId, String objectName, int inputId, int productId,
             int target, String productName) {
+        super(MAX_FAILED_ATTEMPTS);
         this.spot = spot;
         this.objectId = objectId;
         this.objectName = objectName;
@@ -50,23 +47,14 @@ public class UseItemOnObjectExecutor implements StepExecutor {
     public Result execute(Step step) {
         int made = Rs2Inventory.count(productId);
         if (made >= target) {
-            failedAttempts = 0;
-            status = "Have " + made + " " + productName;
-            return Result.DONE;
+            return done("Have " + made + " " + productName);
         }
         if (!Rs2Inventory.hasItem(inputId)) {
-            status = "Nothing left to make " + productName + " from (" + made + "/" + target + ")";
-            return Result.FAILED;
+            return failed("Nothing left to make " + productName + " from (" + made + "/" + target + ")");
         }
-        WorldPoint here = Rs2Player.getWorldLocation();
-        if (here == null || here.getPlane() != spot.getPlane() || here.distanceTo(spot) > NEAR) {
-            WalkerState walk = approach.step(spot, NEAR - 1);
-            if (walk == WalkerState.MOVING) {
-                return working("Walking to the " + objectName);
-            }
-            if (walk != WalkerState.ARRIVED) {
-                return failedAttempt("Could not get to the " + objectName + " (" + walk + ")");
-            }
+        Optional<Result> walk = walkTo(spot, NEAR, NEAR - 1, "the " + objectName, () -> Reach.object(spot, objectId));
+        if (walk.isPresent()) {
+            return walk.get();
         }
         if (Rs2Player.isAnimating()) {
             // The game repeats the use for every input carried: wait for the next product.
@@ -81,35 +69,13 @@ public class UseItemOnObjectExecutor implements StepExecutor {
         if (object == null) {
             return failedAttempt("No " + objectName + " here");
         }
-        if (!Rs2Tile.isTileObjectReachable(object.getTileObject()) && !Rs2Walker.walkTo(spot, THROUGH_DOOR_DISTANCE)) {
+        if (!Reach.reachable(object) && !Rs2Walker.walkTo(spot, THROUGH_DOOR_DISTANCE)) {
             return failedAttempt("Could not get past the door to the " + objectName);
         }
         if (!Rs2Inventory.useItemOnObject(inputId, objectId)
-                || !sleepUntil(() -> Rs2Inventory.count(productId) > made, PRODUCT_TIMEOUT_MS)) {
+                || !sleepUntil(() -> Rs2Inventory.count(productId) > made, Reach.CLICK_TIMEOUT_MS)) {
             return failedAttempt("Used the item on the " + objectName + " but made no " + productName);
         }
         return working(productName + " " + Rs2Inventory.count(productId) + "/" + target);
-    }
-
-    @Override
-    public void stop() {
-        approach.reset();
-    }
-
-    @Override
-    public String status() {
-        return status;
-    }
-
-    private Result working(String what) {
-        failedAttempts = 0;
-        status = what;
-        return Result.WORKING;
-    }
-
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
     }
 }

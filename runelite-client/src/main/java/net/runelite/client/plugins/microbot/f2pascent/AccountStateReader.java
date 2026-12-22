@@ -21,7 +21,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
-/** The only class in this plugin that reads the game. Reads only; never acts. */
+/** Reads the {@link AccountState} the plan is made from. Reads only; never acts. */
 public final class AccountStateReader {
     private AccountStateReader() {
     }

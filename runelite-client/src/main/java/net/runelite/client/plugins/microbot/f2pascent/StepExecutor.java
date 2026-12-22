@@ -35,6 +35,14 @@ public interface StepExecutor {
     }
 
     /**
+     * Whether the last call's action did not land and the next call tries again. The runner then
+     * waits a moment first, so a few quick misses do not use up every attempt at once.
+     */
+    default boolean missed() {
+        return false;
+    }
+
+    /**
      * Whether the runner writes this executor's status to {@code Microbot.status}. An executor that
      * delegates to a script which writes that status itself returns false, so the two do not fight.
      */

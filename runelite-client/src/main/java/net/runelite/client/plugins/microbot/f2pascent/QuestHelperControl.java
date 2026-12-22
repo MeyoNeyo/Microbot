@@ -38,6 +38,12 @@ interface QuestHelperControl {
      */
     Optional<WorldPoint> walledOffEntry();
 
+    /**
+     * When the helper is walking up to the NPC its active step talks to and that NPC can already be
+     * reached and seen, ends the walk and clicks "Talk-to"; true when it did.
+     */
+    boolean talkToStepNpc();
+
     /** Walks with the full walker, which opens doors and gates; true once the player is on the tile. */
     boolean walkTo(WorldPoint tile);
 }

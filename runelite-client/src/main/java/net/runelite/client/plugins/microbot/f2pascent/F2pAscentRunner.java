@@ -23,7 +23,8 @@ import net.runelite.client.plugins.microbot.Script;
 @Slf4j
 @Singleton
 public class F2pAscentRunner extends Script {
-    private static final long TICK_MS = 600;
+    /** How long an action that did not land gets before the next try. */
+    private static final int MISS_TICKS = Ticks.in(600);
 
     public enum State {
         IDLE,
@@ -57,6 +58,8 @@ public class F2pAscentRunner extends Script {
     private volatile Map<String, StepExecutor> executors;
     private volatile Status status = NOT_STARTED;
     private ExecutorReport lastReport;
+    /** Ticks left to wait after an action that did not land. */
+    private int missTicks;
     /** The step whose executor ran last; its executor is stopped once another step is current. */
     private volatile String activeStepId;
     /** XP lamps to use between actions; none until the plugin hands them over. */
@@ -103,6 +106,7 @@ public class F2pAscentRunner extends Script {
         executors = newExecutors.get();
         lastReport = null;
         activeStepId = null;
+        missTicks = 0;
         setStatus(WAITING_FOR_PLAN, null);
         mainScheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(() -> {
             try {
@@ -110,7 +114,7 @@ public class F2pAscentRunner extends Script {
             } catch (Exception ex) {
                 log.error(F2paLog.format("error", "where", "runner", "reason", ex), ex);
             }
-        }, 0, TICK_MS, TimeUnit.MILLISECONDS);
+        }, 0, Ticks.TICK_MS, TimeUnit.MILLISECONDS);
         return true;
     }
 
@@ -152,6 +156,13 @@ public class F2pAscentRunner extends Script {
             setStatus(new Status(State.WAITING_FOR_EXECUTOR, ""), step);
             return;
         }
+        // Only before the step starts: a step under way may use its required items up.
+        Optional<Outcome> unmet = step.getId().equals(activeStepId) ? Optional.empty()
+                : current.get().getRequirements().stream().filter(r -> r.getCheck() != Check.MET).findFirst();
+        if (unmet.isPresent()) {
+            setStatus(new Status(State.WAITING, "needs " + unmet.get().getDetail()), step);
+            return;
+        }
         if (!ready.getAsBoolean()) {
             setStatus(new Status(State.WAITING, "not ready"), step);
             return;
@@ -161,16 +172,22 @@ public class F2pAscentRunner extends Script {
             setStatus(new Status(State.WORKING, eats.eat()), step);
             return;
         }
+        if (missTicks > 0) {
+            missTicks--;
+            return;
+        }
         Lamps carried = lamps;
         if (carried != null && !executor.busy() && carried.due()) {
             // A quiet moment between actions (a quest reward lamp shows up as its step ends).
             setStatus(new Status(State.WORKING, carried.use()), step);
+            missTicks = carried.missed() ? MISS_TICKS : 0;
             return;
         }
         if (!executor.busy()) {
             for (Prep prep : preps) {
                 if (prep.due(step, snapshot.get().getAccount())) {
                     setStatus(new Status(State.WORKING, prep.make(step, snapshot.get().getAccount())), step);
+                    missTicks = prep.missed() ? MISS_TICKS : 0;
                     return;
                 }
             }
@@ -178,6 +195,7 @@ public class F2pAscentRunner extends Script {
         activeStepId = step.getId();
         StepExecutor.Result result = executor.execute(step);
         report(new ExecutorReport(step.getId(), result, executor.status()));
+        missTicks = executor.missed() ? MISS_TICKS : 0;
         State state = result == StepExecutor.Result.FAILED ? State.FAILED : State.WORKING;
         if (result == StepExecutor.Result.FAILED) {
             stopActive();
@@ -206,6 +224,10 @@ public class F2pAscentRunner extends Script {
     private void report(ExecutorReport report) {
         if (!report.equals(lastReport)) {
             lastReport = report;
+            if (report.getResult() == StepExecutor.Result.DONE) {
+                // The plan moves on at once instead of at the reader's next read.
+                reader.refresh();
+            }
             log.info(F2paLog.format("executor", "step", report.getStepId(), "result", report.getResult(),
                     "status", report.getStatus()));
         }

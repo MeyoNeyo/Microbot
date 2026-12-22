@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
+import java.util.Optional;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
@@ -10,7 +11,6 @@ import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
-import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 /**
@@ -22,7 +22,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * at low levels much of it burns, which is progress too. FAILED after
  * {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land, or when the cow part fails.
  */
-public class CookingTrainer implements StepExecutor {
+public class CookingTrainer extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 4;
     /** The Lumbridge Castle kitchen range (the Quest Helper's Lumbridge diary bread step). */
     static final WorldPoint LUMBRIDGE_RANGE = new WorldPoint(3212, 3216, 0);
@@ -35,13 +35,10 @@ public class CookingTrainer implements StepExecutor {
      */
     static final List<String> MENU_CHOICES = List.of("Cooked meat", "Raw beef");
 
-    private final Approach approach = new Approach();
     private final FarmDropExecutor cows;
     private final int level;
     private final int stock;
     private final int burnt;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public CookingTrainer(int level, int stock, int burnt) {
         this(new FarmDropExecutor(TrainMeleeExecutor.COW_PEN, "Cow", ItemID.RAW_BEEF, Integer.MAX_VALUE, "raw beef"),
@@ -49,6 +46,7 @@ public class CookingTrainer implements StepExecutor {
     }
 
     CookingTrainer(FarmDropExecutor cows, int level, int stock, int burnt) {
+        super(MAX_FAILED_ATTEMPTS);
         this.cows = cows;
         this.level = level;
         this.stock = stock;
@@ -62,11 +60,11 @@ public class CookingTrainer implements StepExecutor {
         int raw = Rs2Inventory.count(ItemID.RAW_BEEF);
         int cooking = Rs2Player.getRealSkillLevel(Skill.COOKING);
         if (cooking >= level && cooked >= stock && burned >= burnt) {
-            failedAttempts = 0;
-            status = "Cooking " + cooking + ", " + cooked + " cooked meat, " + burned + " burnt";
-            return Result.DONE;
+            return done("Cooking " + cooking + ", " + cooked + " cooked meat, " + burned + " burnt");
         }
-        if (Rs2Player.isAnimating()) {
+        boolean amongCows = near(TrainMeleeExecutor.COW_PEN, PenExecutor.PEN_RADIUS);
+        // Among the cows the character animates from fighting, not cooking.
+        if (!amongCows && Rs2Player.isAnimating()) {
             if (raw > 0 && sleepUntil(() -> Rs2Inventory.count(ItemID.RAW_BEEF) < raw, COOK_TIMEOUT_MS)) {
                 return working(progress());
             }
@@ -80,33 +78,18 @@ public class CookingTrainer implements StepExecutor {
         }
         if (raw == 0) {
             if (Rs2Inventory.emptySlotCount() == 0) {
-                status = "No room for raw beef";
-                return Result.FAILED;
+                return failed("No room for raw beef");
             }
-            Result farmed = cows.execute(Rs2Inventory.emptySlotCount());
-            if (farmed == Result.FAILED) {
-                status = cows.status();
-                return Result.FAILED;
-            }
-            status = cows.status();
-            return Result.WORKING;
+            return part("", cows, cows.execute(Rs2Inventory.emptySlotCount()));
         }
-        if (Rs2Inventory.emptySlotCount() > 0 && Rs2Player.getWorldLocation() != null
-                && Rs2Player.getWorldLocation().distanceTo(TrainMeleeExecutor.COW_PEN) <= TrainMeleeExecutor.PEN_RADIUS) {
+        if (Rs2Inventory.emptySlotCount() > 0 && amongCows) {
             // Still among the cows with room: fill up before the walk to the range.
-            Result farmed = cows.execute(raw + Rs2Inventory.emptySlotCount());
-            status = cows.status();
-            return farmed == Result.FAILED ? Result.FAILED : Result.WORKING;
+            return part("", cows, cows.execute(raw + Rs2Inventory.emptySlotCount()));
         }
-        WorldPoint here = Rs2Player.getWorldLocation();
-        if (here == null || here.getPlane() != LUMBRIDGE_RANGE.getPlane() || here.distanceTo(LUMBRIDGE_RANGE) > NEAR) {
-            WalkerState walk = approach.step(LUMBRIDGE_RANGE, NEAR - 1);
-            if (walk == WalkerState.MOVING) {
-                return working("Walking to the range");
-            }
-            if (walk != WalkerState.ARRIVED) {
-                return failedAttempt("Could not get to the range (" + walk + ")");
-            }
+        Optional<Result> walk = walkTo(LUMBRIDGE_RANGE, NEAR, NEAR - 1, "the range",
+                () -> Reach.object(LUMBRIDGE_RANGE, ObjectID.COOKSQUESTRANGE));
+        if (walk.isPresent()) {
+            return walk.get();
         }
         if (Rs2Widget.isProductionWidgetOpen()) {
             boolean picked = MENU_CHOICES.stream().anyMatch(Rs2Widget::handleProcessingInterface);
@@ -125,7 +108,7 @@ public class CookingTrainer implements StepExecutor {
         }
         if (!Rs2Inventory.useItemOnObject(ItemID.RAW_BEEF, ObjectID.COOKSQUESTRANGE)
                 || !sleepUntil(() -> Rs2Widget.isProductionWidgetOpen() || Rs2Dialogue.hasSelectAnOption()
-                        || Rs2Inventory.count(ItemID.RAW_BEEF) < raw, COOK_TIMEOUT_MS)) {
+                        || Rs2Inventory.count(ItemID.RAW_BEEF) < raw, Reach.CLICK_TIMEOUT_MS)) {
             return failedAttempt("Used raw beef on the range but nothing happened");
         }
         return working(Rs2Inventory.count(ItemID.RAW_BEEF) < raw ? progress() : "Choosing what to cook");
@@ -145,24 +128,7 @@ public class CookingTrainer implements StepExecutor {
 
     @Override
     public void stop() {
-        approach.reset();
+        super.stop();
         cows.stop();
-    }
-
-    @Override
-    public String status() {
-        return status;
-    }
-
-    private Result working(String what) {
-        failedAttempts = 0;
-        status = what;
-        return Result.WORKING;
-    }
-
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
     }
 }

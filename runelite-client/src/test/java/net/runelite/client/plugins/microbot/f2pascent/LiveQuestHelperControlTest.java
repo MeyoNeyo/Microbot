@@ -12,16 +12,27 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import net.runelite.api.NPC;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.managers.QuestManager;
+import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
+import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -90,5 +101,55 @@ public class LiveQuestHelperControlTest {
 
         verify(clientThread, never()).invokeLater(Mockito.any(Runnable.class));
         verify(config, never()).setConfiguration(eq("questhelper"), eq("TurnOn"), anyString());
+    }
+
+    private static final WorldPoint HERE = new WorldPoint(3208, 3220, 0);
+
+    /** The Cook six tiles away, reachable and in sight, the helper walking to him; each argument breaks one of that. */
+    private boolean talks(String text, WorldPoint goal, boolean reachable, boolean inSight, boolean busy) {
+        WorldPoint cook = HERE.dy(-6);
+        NpcStep step = mock(NpcStep.class);
+        when(step.getText()).thenReturn(List.of(text));
+        when(step.getIconItemID()).thenReturn(-1);
+        when(step.getNpcs()).thenReturn(new ArrayList<>(List.of(mock(NPC.class))));
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+        Mockito.doAnswer(i -> Optional.ofNullable(i.<Callable<?>>getArgument(0).call()))
+                .when(clientThread).runOnClientThreadOptional(Mockito.any());
+        walker.when(Rs2Walker::getCurrentTarget).thenReturn(goal);
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+                MockedStatic<Rs2Dialogue> dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+                MockedStatic<Rs2Tile> tile = Mockito.mockStatic(Rs2Tile.class);
+                MockedConstruction<Rs2NpcModel> npcs = Mockito.mockConstruction(Rs2NpcModel.class, (npc, context) -> {
+                    when(npc.getWorldLocation()).thenReturn(cook);
+                    when(npc.hasLineOfSight()).thenReturn(inSight);
+                    when(npc.click("Talk-to")).thenReturn(true);
+                })) {
+            player.when(Rs2Player::getWorldLocation).thenReturn(HERE);
+            player.when(Rs2Player::isInteracting).thenReturn(busy);
+            tile.when(() -> Rs2Tile.isTileReachable(cook)).thenReturn(reachable);
+            return control.talkToStepNpc();
+        }
+    }
+
+    @Test
+    public void theStepsNpcInSightIsTalkedToAndTheWalkToHimEnded() {
+        assertTrue(talks("Talk to the Cook.", HERE.dy(-6), true, true, false));
+
+        walker.verify(() -> Rs2Walker.clearWalkingRoute(anyString()));
+    }
+
+    @Test
+    public void theHelpersWalkIsLeftAloneWhenTalkingFromHereIsNotTheStep() {
+        WorldPoint cook = HERE.dy(-6);
+        assertFalse("no walk under way", talks("Talk to the Cook.", null, true, true, false));
+        assertFalse("walking to something else first", talks("Talk to the Cook.", HERE.dx(60), true, true, false));
+        assertFalse("behind a shut door", talks("Talk to the Cook.", cook, false, true, false));
+        assertFalse("out of sight", talks("Talk to the Cook.", cook, true, false, false));
+        assertFalse("already on the way to someone", talks("Talk to the Cook.", cook, true, true, true));
+        assertFalse("not a talk", talks("Kill the Cook.", cook, true, true, false));
+
+        walker.verify(() -> Rs2Walker.clearWalkingRoute(anyString()), never());
     }
 }

@@ -12,7 +12,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
         name = PluginDescriptor.Default + "F2P Ascent",
-        description = "Plans a free-to-play account's Lumbridge-to-max route and carries out the steps it can (so far: opening the bank once).",
+        description = "Plans a free-to-play account's Lumbridge-to-max route and carries out the steps it can.",
         tags = {"f2p", "quest", "route", "planner", "microbot"},
         enabledByDefault = true
 )
@@ -52,12 +52,17 @@ public class F2pAscentPlugin extends Plugin {
         }
         overlayManager.add(overlay);
         script.start(config);
+        if (!config.dryRun()) {
+            startRunner();
+        }
+    }
+
+    /** With new helpers each time, so what they gave up on is tried again after a restart. */
+    private void startRunner() {
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
         runner.prepare(new RoomMaker(F2pRoute.build()), new KitFetcher());
-        if (!config.dryRun()) {
-            runner.start();
-        }
+        runner.start();
     }
 
     @Override
@@ -88,7 +93,7 @@ public class F2pAscentPlugin extends Plugin {
         if (config.dryRun()) {
             runner.shutdown();
         } else {
-            runner.start();
+            startRunner();
         }
     }
 }

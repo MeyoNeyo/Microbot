@@ -7,4 +7,9 @@ interface Lamps {
 
     /** Uses one lamp; what happened, for the status line. */
     String use();
+
+    /** Whether the last action did not land; the runner then waits a moment before the next. */
+    default boolean missed() {
+        return false;
+    }
 }

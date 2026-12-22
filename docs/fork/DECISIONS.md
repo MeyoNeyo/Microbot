@@ -317,3 +317,28 @@ valuables are banked (`Ledger.REWARDS`), the ghostspeak amulet and Silverlight a
 their quest is done (`BANK_AFTER`), and the pirate message, research notes and beginner clue are
 dropped once their quest is done (`DROP_AFTER`). `Prep` now receives the `AccountState` so it can
 see quest states.
+
+## 2026-12-22: F2P Ascent acts faster; requirements hold a step back
+
+The user wants every action done quickly. Choices, all in fork code:
+
+- The runner ticks every 150 ms instead of 600. Limits that count ticks are written as a duration
+  (`Ticks.in`), so they still last as long as before. An action that did not land is followed by a
+  600 ms pause (`missed()`): without it, a few quick misses would fail a step within a second.
+- A step reporting DONE has the account read at once instead of at the reader's next second.
+- A fight is over when the player no longer faces the animal. `Rs2Player.isInCombat()` stays true
+  for ten seconds after the last hit. An animal dying beside the player is waited for, because its
+  drop appears only once it is gone.
+- A rock or bush that is used up while the player waits on it is left for the next one, and is not
+  a failed attempt; 20 in a row without an item still count as failures.
+- Objects are clicked from up to 10 tiles away and shopkeepers from up to 7, once reachable (object)
+  or in sight (shopkeeper). A shop that did not open that way is walked up to on the next try.
+- When the Quest Helper is walking to the NPC its step talks to, F2P Ascent ends that walk and
+  clicks "Talk-to" once the NPC is within 10 tiles, reachable and in sight. The Quest Helper's own
+  waits (`QuestScript`) are upstream code and stay as they are.
+- A step does not start while one of its `requires` is missing or unknown; it waits and says which.
+  A started step is not stopped by this, as it may use its required items up.
+- A quest's kit is settled once per quest step, like its room, so a used-up item never sends a
+  half-done quest to the bank.
+- The executors share `AttemptExecutor` (status, failure count, walk) and the two that kill animals
+  share `PenExecutor`, instead of each having its own copy.

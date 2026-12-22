@@ -7,9 +7,9 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
- * One executor's walk toward a spot, one {@link Rs2Walker#walkStep} per tick. walkStep issues no
+ * One executor's walk toward a spot, one {@link Rs2Walker#walkStep} every {@value #WALK_TICKS} ticks. walkStep issues no
  * click on a route it cannot drive (a door, stairs, a transport) yet keeps answering MOVING, so a
- * walk that has not got closer for {@value #STALL_TICKS} ticks is handed to the blocking
+ * walk that has not got closer for about nine seconds ({@link #STALL_TICKS}) is handed to the blocking
  * {@link Rs2Walker#walkTo}, which can. Its answer becomes ARRIVED or UNREACHABLE; after a failed
  * hand-over every tick answers UNREACHABLE until the player gets closer, so the executor's own
  * failure count (which a MOVING tick resets) ends a walk that cannot be made.
@@ -22,8 +22,10 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  */
 @Slf4j
 final class Approach {
-    /** About nine seconds at the runner's 600 ms tick; path computation takes far less. */
-    static final int STALL_TICKS = 15;
+    /** Path computation takes far less. */
+    static final int STALL_TICKS = Ticks.in(9000);
+    /** Each walkStep clicks the minimap: more often than once per game tick gains nothing. */
+    static final int WALK_TICKS = (int) (600 / Ticks.TICK_MS);
     /** The dark wizards' stone circle (the Quest Helper's Delrith spot). */
     static final WorldPoint DARK_WIZARDS = new WorldPoint(3227, 3370, 0);
     /** Tiles from the circle's centre within which they attack. */
@@ -43,6 +45,9 @@ final class Approach {
     private boolean handOverFailed;
     /** Whether this walk already went by the detour south of the wizards. */
     private boolean detoured;
+    /** walkStep calls on this walk; the first two (set the goal, first click) follow at once. */
+    private int walkSteps;
+    private int ticksToNextWalkStep;
 
     WalkerState step(WorldPoint spot, int distance) {
         if (!spot.equals(target)) {
@@ -55,7 +60,7 @@ final class Approach {
                 if (here.distanceTo(SOUTH_OF_WIZARDS) <= DETOUR_ARRIVE) {
                     detoured = true;
                 } else {
-                    WalkerState leg = Rs2Walker.walkStep(SOUTH_OF_WIZARDS, DETOUR_ARRIVE);
+                    WalkerState leg = walkStep(SOUTH_OF_WIZARDS, DETOUR_ARRIVE, here);
                     if (leg == WalkerState.ARRIVED) {
                         detoured = true;
                     } else if (leg == WalkerState.MOVING) {
@@ -70,7 +75,7 @@ final class Approach {
                 return WalkerState.MOVING;
             }
         }
-        WalkerState walk = Rs2Walker.walkStep(spot, distance);
+        WalkerState walk = walkStep(spot, distance, here);
         if (walk != WalkerState.MOVING) {
             restart(spot);
             return walk;
@@ -97,6 +102,17 @@ final class Approach {
         }
         handOverFailed = true;
         return WalkerState.UNREACHABLE;
+    }
+
+    /** Within arriving distance every tick asks, so an arrival is seen at once. */
+    private WalkerState walkStep(WorldPoint spot, int distance, WorldPoint here) {
+        boolean close = here != null && here.getPlane() == spot.getPlane() && here.distanceTo(spot) <= distance;
+        if (!close && ticksToNextWalkStep > 0) {
+            ticksToNextWalkStep--;
+            return WalkerState.MOVING;
+        }
+        ticksToNextWalkStep = walkSteps++ == 0 ? 0 : WALK_TICKS - 1;
+        return Rs2Walker.walkStep(spot, distance);
     }
 
     /**
@@ -152,5 +168,7 @@ final class Approach {
         stalledTicks = 0;
         handOverFailed = false;
         detoured = false;
+        walkSteps = 0;
+        ticksToNextWalkStep = 0;
     }
 }

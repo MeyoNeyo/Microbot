@@ -3,12 +3,16 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
+import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.ObjectStep;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import java.util.concurrent.atomic.AtomicLong;
@@ -31,6 +35,7 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 final class LiveQuestHelperControl implements QuestHelperControl {
     /** Only an object this close counts: farther off, the helper's own walk is still under way. */
     static final int WALLED_OFF_RANGE = 2;
+    static final String TALK = "Talk-to";
     static final String TURN_ON = "TurnOn";
     static final String OBTAIN_MISSING_ITEMS = "obtainMissingItems";
 
@@ -91,9 +96,7 @@ final class LiveQuestHelperControl implements QuestHelperControl {
 
     @Override
     public String activeStepText() {
-        return plugin().map(QuestHelperPlugin::getSelectedQuest)
-                .map(QuestHelper::getCurrentStep)
-                .map(step -> step.getActiveStep() != null ? step.getActiveStep() : step)
+        return activeStep()
                 .map(QuestStep::getText)
                 .map(text -> String.join(" ", text))
                 .orElse("");
@@ -134,12 +137,44 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         return Rs2Walker.walkTo(tile, 0);
     }
 
+    @Override
+    public boolean talkToStepNpc() {
+        WorldPoint here = Rs2Player.getWorldLocation();
+        WorldPoint goal = Rs2Walker.getCurrentTarget();
+        if (here == null || goal == null || Rs2Player.isInteracting() || Rs2Dialogue.isInDialogue()) {
+            return false;
+        }
+        Optional<Rs2NpcModel> npc = Microbot.getClientThread().runOnClientThreadOptional(() -> stepNpcNear(here, goal));
+        if (npc.isEmpty() || !Rs2Tile.isTileReachable(npc.get().getWorldLocation()) || !npc.get().hasLineOfSight()) {
+            return false;
+        }
+        Rs2Walker.clearWalkingRoute("f2pascent: quest NPC in sight");
+        return npc.get().click(TALK);
+    }
+
+    /**
+     * The NPC the active step talks to, when it is close and the walk under way goes to it (not to
+     * an item the step needs first); on the client thread. Steps that use an item on the NPC, or
+     * pick from several, are left to the helper.
+     */
+    private static Rs2NpcModel stepNpcNear(WorldPoint here, WorldPoint goal) {
+        QuestStep step = activeStep().orElse(null);
+        if (!(step instanceof NpcStep) || ((NpcStep) step).isAllowMultipleHighlights() || step.getIconItemID() != -1
+                || step.getText().stream().noneMatch(text -> text.toLowerCase(Locale.ROOT).contains("talk to"))) {
+            return null;
+        }
+        return new ArrayList<>(((NpcStep) step).getNpcs()).stream()
+                .findFirst()
+                .map(Rs2NpcModel::new)
+                .filter(npc -> npc.getWorldLocation().getPlane() == here.getPlane())
+                .filter(npc -> npc.getWorldLocation().distanceTo(here) <= Reach.CLICK_DISTANCE)
+                .filter(npc -> npc.getWorldLocation().distanceTo(goal) <= Reach.CLICK_DISTANCE)
+                .orElse(null);
+    }
+
     /** The active object step's nearest object within {@value #WALLED_OFF_RANGE} tiles; on the client thread. */
     private static TileObject stepObjectNear(WorldPoint here) {
-        QuestStep step = plugin().map(QuestHelperPlugin::getSelectedQuest)
-                .map(QuestHelper::getCurrentStep)
-                .map(current -> current.getActiveStep() != null ? current.getActiveStep() : current)
-                .orElse(null);
+        QuestStep step = activeStep().orElse(null);
         if (!(step instanceof ObjectStep)) {
             return null;
         }
@@ -166,6 +201,12 @@ final class LiveQuestHelperControl implements QuestHelperControl {
             tiles.add(new WorldPoint(maxX + 1, y, area.getPlane()));
         }
         return tiles;
+    }
+
+    private static Optional<QuestStep> activeStep() {
+        return plugin().map(QuestHelperPlugin::getSelectedQuest)
+                .map(QuestHelper::getCurrentStep)
+                .map(step -> step.getActiveStep() != null ? step.getActiveStep() : step);
     }
 
     private static Optional<QuestHelperPlugin> plugin() {

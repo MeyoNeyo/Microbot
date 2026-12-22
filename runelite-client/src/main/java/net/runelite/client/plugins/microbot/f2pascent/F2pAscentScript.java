@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -33,6 +34,8 @@ public class F2pAscentScript {
     private final List<Step> route = F2pRoute.build();
     private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
     private ScheduledExecutorService executor;
+    /** One extra read on the reader thread; null while stopped. */
+    private volatile Runnable readNow;
     /** The last logged plan line; a plan is logged only when this line changes. */
     private String lastPlanLine;
     private volatile Boolean lastLoggedIn;
@@ -52,20 +55,38 @@ public class F2pAscentScript {
             thread.setDaemon(true);
             return thread;
         });
-        started.scheduleWithFixedDelay(() -> {
+        Runnable read = () -> {
             try {
                 tick(config, started);
             } catch (Exception ex) {
                 log.error(F2paLog.format("error", "where", "reader", "reason", ex), ex);
             }
-        }, 0, TICK_MS, TimeUnit.MILLISECONDS);
+        };
+        started.scheduleWithFixedDelay(read, 0, TICK_MS, TimeUnit.MILLISECONDS);
+        // On the reader's own thread, so reads never overlap; refused once stop() shut it down.
+        readNow = () -> {
+            try {
+                started.execute(read);
+            } catch (RejectedExecutionException ex) {
+                log.debug("reader stopped before the extra read", ex);
+            }
+        };
         executor = started;
+    }
+
+    /** Reads the account now instead of at the next tick; does nothing while stopped. */
+    void refresh() {
+        Runnable read = readNow;
+        if (read != null) {
+            read.run();
+        }
     }
 
     public synchronized void stop() {
         if (executor != null) {
             executor.shutdownNow();
             executor = null;
+            readNow = null;
         }
         snapshot.set(null);
         lastPlanLine = null;

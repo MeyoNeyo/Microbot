@@ -24,6 +24,9 @@ public class QuestHelperExecutorTest {
         int stops;
         /** Set while the step's object is behind a wall or shut door next to the player. */
         WorldPoint walledOffEntry;
+        /** The NPC the step talks to can be clicked, though the helper is still walking. */
+        boolean npcInSight;
+        int talks;
         boolean walkSucceeds = true;
         final java.util.List<WorldPoint> walks = new java.util.ArrayList<>();
 
@@ -70,6 +73,14 @@ public class QuestHelperExecutorTest {
         @Override
         public Optional<WorldPoint> walledOffEntry() {
             return Optional.ofNullable(walledOffEntry);
+        }
+
+        @Override
+        public boolean talkToStepNpc() {
+            if (npcInSight) {
+                talks++;
+            }
+            return npcInSight;
         }
 
         @Override
@@ -215,10 +226,26 @@ public class QuestHelperExecutorTest {
         control.on = false;
         control.scriptStatus = "Quest helper stopped: no route to the Cook";
 
-        executor.execute(step);
+        for (int tick = 1; tick < QuestHelperExecutor.OFF_TICKS; tick++) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
 
         assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
         assertEquals("Quest Helper turned off: Quest helper stopped: no route to the Cook", executor.status());
+    }
+
+    @Test
+    public void anNpcInSightIsTalkedToOnceNotEveryTick() {
+        executor.execute(step);
+        control.npcInSight = true;
+
+        executor.execute(step);
+        executor.execute(step);
+        assertEquals(1, control.talks);
+
+        now += QuestHelperExecutor.EARLY_TALK_COOLDOWN_MS;
+        executor.execute(step);
+        assertEquals("the click did not lead to a talk: again", 2, control.talks);
     }
 
     @Test

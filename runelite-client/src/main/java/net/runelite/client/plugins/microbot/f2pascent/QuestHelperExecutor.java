@@ -20,11 +20,15 @@ import net.runelite.api.coords.WorldPoint;
 @Slf4j
 public class QuestHelperExecutor implements StepExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
-    /** Ticks (600 ms) an object must stay walled off before F2P Ascent walks round for the helper. */
-    static final int WALL_TICKS = 3;
+    /** Ticks an object must stay walled off before F2P Ascent walks round for the helper. */
+    static final int WALL_TICKS = Ticks.in(1800);
     static final long PAUSE_LIMIT_MS = 120_000;
-    /** Ticks (600 ms) to wait for the queued start to show; the client thread takes about a frame. */
-    static final int MAX_START_WAITS = 10;
+    /** Ticks to wait for the queued start to show; the client thread takes about a frame. */
+    static final int MAX_START_WAITS = Ticks.in(6000);
+    /** Ticks the helper must stay off before that counts as stopped. */
+    static final int OFF_TICKS = Ticks.in(1200);
+    /** Time for the walk to an NPC talked to early, before it is tried again. */
+    static final long EARLY_TALK_COOLDOWN_MS = 5000;
     private static final int STEP_TEXT_LENGTH = 60;
     /** Starts of the statuses QuestScript writes while it waits for the player; pinned by a test. */
     static final List<String> PAUSE_PREFIXES = List.of(
@@ -36,6 +40,8 @@ public class QuestHelperExecutor implements StepExecutor {
     private final QuestHelperControl control;
     private final LongSupplier clock;
     private int failedAttempts;
+    private boolean missed;
+    private long nextEarlyTalk;
     private long pausedSince = -1;
     /** Ticks the selection has not shown the quest since it was started. */
     private int startWaits;
@@ -58,8 +64,10 @@ public class QuestHelperExecutor implements StepExecutor {
 
     @Override
     public Result execute(Step step) {
+        missed = false;
         if (!started) {
             if (!control.start(quest.getName())) {
+                missed = true;
                 failedAttempts++;
                 status = "Quest Helper is not active or has no helper for " + quest.getName()
                         + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
@@ -84,9 +92,9 @@ public class QuestHelperExecutor implements StepExecutor {
         String scriptStatus = control.scriptStatus();
         if (!control.isOn()) {
             // Selection and "on" are written in one client-thread task, so one read may fall
-            // between them; off on two ticks in a row means the helper stopped itself
+            // between them; off for {@link #OFF_TICKS} means the helper stopped itself
             // (stopQuesterWithReason) or the user turned it off.
-            if (++offTicks >= 2) {
+            if (++offTicks >= OFF_TICKS) {
                 status = "Quest Helper turned off: " + scriptStatus;
                 return Result.FAILED;
             }
@@ -112,6 +120,10 @@ public class QuestHelperExecutor implements StepExecutor {
             return Result.WORKING;
         }
         pausedSince = -1;
+        // The helper walks up to an NPC before it looks again; talk as soon as it is in sight.
+        if (clock.getAsLong() >= nextEarlyTalk && control.talkToStepNpc()) {
+            nextEarlyTalk = clock.getAsLong() + EARLY_TALK_COOLDOWN_MS;
+        }
         status = "Quest Helper: " + shorten(control.activeStepText());
         return Result.WORKING;
     }
@@ -140,6 +152,11 @@ public class QuestHelperExecutor implements StepExecutor {
     @Override
     public String status() {
         return status;
+    }
+
+    @Override
+    public boolean missed() {
+        return missed;
     }
 
     @Override

@@ -193,4 +193,21 @@ public class TalkBuyExecutorTest {
 
         assertEquals(StepExecutor.Result.FAILED, run(aggie, 3));
     }
+
+    /** Between two pages no dialogue shows for a moment; a talk is over only when none follows. */
+    @Test
+    public void aGapBetweenTwoPagesIsNotTheEndOfTheTalk() {
+        TalkBuyExecutor executor = bartender();
+        executor.execute(step); // talking
+        inDialogue = false;
+        global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt())).thenAnswer(i -> {
+            inDialogue = true; // the next page comes while waiting
+            return i.<BooleanSupplier>getArgument(0).getAsBoolean();
+        });
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("Talking to Bartender", executor.status());
+        Mockito.verify(query).interact("Talk-to");
+    }
 }

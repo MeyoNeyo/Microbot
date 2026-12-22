@@ -21,6 +21,7 @@ import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.Rs2NpcCache;
 import net.runelite.client.plugins.microbot.api.npc.Rs2NpcQueryable;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.util.Global;
@@ -29,6 +30,7 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
+import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import org.junit.After;
 import org.junit.Before;
@@ -70,7 +72,7 @@ public class TrainMeleeExecutorTest {
         player = Mockito.mockStatic(Rs2Player.class);
         player.when(() -> Rs2Player.getRealSkillLevel(any(Skill.class))).thenAnswer(i -> levels.get(i.<Skill>getArgument(0)));
         player.when(() -> Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS)).thenAnswer(i -> levels.get(Skill.HITPOINTS));
-        player.when(Rs2Player::isInCombat).thenAnswer(i -> inCombat);
+        player.when(Rs2Player::isInteracting).thenAnswer(i -> inCombat);
         player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.COW_PEN);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         widget = Mockito.mockStatic(Rs2Widget.class);
@@ -134,12 +136,44 @@ public class TrainMeleeExecutorTest {
 
     @Test
     public void buriesBonesBeforeTheNextCow() {
-        inventory.when(() -> Rs2Inventory.hasItem(ItemID.BONES)).thenReturn(true, true, false);
-        inventory.when(() -> Rs2Inventory.interact(ItemID.BONES, "Bury")).thenReturn(true);
+        carryBones(1);
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
-        inventory.verify(() -> Rs2Inventory.interact(ItemID.BONES, "Bury"));
+        assertEquals("Buried bones", executor.status());
+        Mockito.verify(npcQuery, never()).interact(anyString());
+    }
+
+    /** Demon Slayer leaves bones behind: from nine on, burying them one by one failed the step. */
+    @Test
+    public void manyBonesAreBuriedOneByOneWithoutAFailure() {
+        int[] bones = carryBones(12);
+
+        for (int bone = 0; bone < 12; bone++) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+            assertEquals("Buried bones", executor.status());
+        }
+        assertEquals(0, bones[0]);
+    }
+
+    private int[] carryBones(int count) {
+        int[] bones = {count};
+        inventory.when(() -> Rs2Inventory.hasItem(ItemID.BONES)).thenAnswer(i -> bones[0] > 0);
+        inventory.when(() -> Rs2Inventory.count(ItemID.BONES)).thenAnswer(i -> bones[0]);
+        inventory.when(() -> Rs2Inventory.interact(ItemID.BONES, "Bury")).thenAnswer(i -> bones[0]-- > 0);
+        return bones;
+    }
+
+    /** Rs2Player.isInCombat stays true for ten seconds after the last hit; the next cow need not wait for that. */
+    @Test
+    public void theNextAnimalIsAttackedAsSoonAsTheLastOneIsGone() {
+        style = 1;
+        player.when(Rs2Player::isInCombat).thenReturn(true);
+        player.when(Rs2Player::isInteracting).thenReturn(false);
+
+        executor.execute(step);
+
+        Mockito.verify(npcQuery).interact("Attack");
     }
 
     @Test
@@ -169,7 +203,9 @@ public class TrainMeleeExecutorTest {
 
         executor.execute(step);
 
-        Mockito.verify(npcQuery).withName("Chicken");
+        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Chicken");
+        Mockito.verify(npcQuery, never()).withName("Cow");
     }
 
     @Test
@@ -178,7 +214,9 @@ public class TrainMeleeExecutorTest {
 
         executor.execute(step);
 
-        Mockito.verify(npcQuery).withName("Cow");
+        Mockito.verify(npcQuery).interact("Attack");
+        Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Cow");
+        Mockito.verify(npcQuery, never()).withName("Chicken");
     }
 
     @Test
@@ -210,5 +248,33 @@ public class TrainMeleeExecutorTest {
 
         assertEquals("Could not pick up the feathers (1/" + TrainMeleeExecutor.MAX_FAILED_ATTEMPTS + ")",
                 executor.status());
+    }
+
+    /** The drop lies there only once the dead animal is gone; attacking the next one first leaves it behind. */
+    @Test
+    public void anAnimalDyingBesideThePlayerIsWaitedForBeforeTheNext() {
+        style = 1;
+        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(mock(Rs2NpcModel.class));
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        assertEquals("Waiting for the cow's drop", executor.status());
+        Mockito.verify(npcQuery, never()).interact(anyString());
+
+        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
+        executor.execute(step);
+        Mockito.verify(npcQuery).interact("Attack");
+    }
+
+    /** After a quest talk the player still faces that NPC; that is no fight to wait out. */
+    @Test
+    public void facingSomeoneAwayFromThePenDoesNotHoldUpTheWalk() {
+        style = 1;
+        player.when(Rs2Player::isInteracting).thenReturn(true);
+        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.COW_PEN.dy(40));
+        walker.when(() -> Rs2Walker.walkStep(any(), anyInt())).thenReturn(WalkerState.MOVING);
+
+        executor.execute(step);
+
+        assertEquals("Walking to the cow pen", executor.status());
     }
 }

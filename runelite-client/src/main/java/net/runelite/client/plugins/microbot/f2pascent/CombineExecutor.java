@@ -11,7 +11,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * A make interface that opens is answered with {@code productName}. FAILED when an input runs out
  * first, or after {@value #MAX_FAILED_ATTEMPTS} combines in a row that made nothing.
  */
-public class CombineExecutor implements StepExecutor {
+public class CombineExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int PRODUCT_TIMEOUT_MS = 3000;
 
@@ -20,10 +20,9 @@ public class CombineExecutor implements StepExecutor {
     private final int productId;
     private final int target;
     private final String productName;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public CombineExecutor(int usedId, int onId, int productId, int target, String productName) {
+        super(MAX_FAILED_ATTEMPTS);
         this.usedId = usedId;
         this.onId = onId;
         this.productId = productId;
@@ -35,13 +34,10 @@ public class CombineExecutor implements StepExecutor {
     public Result execute(Step step) {
         int made = Rs2Inventory.count(productId);
         if (made >= target) {
-            failedAttempts = 0;
-            status = "Have " + made + " " + productName;
-            return Result.DONE;
+            return done("Have " + made + " " + productName);
         }
         if (!Rs2Inventory.hasItem(usedId) || !Rs2Inventory.hasItem(onId)) {
-            status = "Nothing left to make " + productName + " from (" + made + "/" + target + ")";
-            return Result.FAILED;
+            return failed("Nothing left to make " + productName + " from (" + made + "/" + target + ")");
         }
         if (Rs2Widget.isProductionWidgetOpen()) {
             if (target - made == 1) {
@@ -60,22 +56,12 @@ public class CombineExecutor implements StepExecutor {
                 return made();
             }
             // A make interface opened: answered on the next call, which counts as this attempt.
-            status = "Choosing " + productName;
-            return Result.WORKING;
+            return waiting("Choosing " + productName);
         }
-        failedAttempts++;
-        status = "Combined but made no " + productName + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
+        return failedAttempt("Combined but made no " + productName);
     }
 
     private Result made() {
-        failedAttempts = 0;
-        status = productName + " " + Rs2Inventory.count(productId) + "/" + target;
-        return Result.WORKING;
-    }
-
-    @Override
-    public String status() {
-        return status;
+        return working(productName + " " + Rs2Inventory.count(productId) + "/" + target);
     }
 }

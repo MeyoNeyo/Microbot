@@ -394,7 +394,7 @@ public final class F2pRoute {
                 quest(Quest.IMP_CATCHER),
                 quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
                 quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
-                // No Quest Helper exists for it: last, so it holds up nothing else.
+                // No Quest Helper exists for it: last before Dragon Slayer I, so it holds up only that.
                 quest(Quest.MUDFOOTS_BIG_ADVENTURE),
                 // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an
                 // account that did the quest below these levels does not stall here.

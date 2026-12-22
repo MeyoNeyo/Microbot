@@ -73,7 +73,7 @@ public class FarmDropExecutorTest {
         player = Mockito.mockStatic(Rs2Player.class);
         player.when(() -> Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS)).thenReturn(10);
         // Each kill is over by the next tick.
-        player.when(Rs2Player::isInCombat).thenReturn(false);
+        player.when(Rs2Player::isInteracting).thenReturn(false);
         player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(ItemID.BONES)).thenAnswer(i -> bones);

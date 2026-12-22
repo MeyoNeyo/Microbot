@@ -11,12 +11,12 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * bones are farmed from the Lumbridge chickens until {@value F2pRoute#BONES} are carried or the
  * inventory is full, then the Quest Helper hands them over; Traiborn takes them in several trips,
  * so this repeats until his key comes. No game value counts the bones he holds, so none is needed:
- * the loop ends on the key. While a dialogue is open, and for {@value #HANDOVER_GRACE_TICKS} calls
+ * the loop ends on the key. While a dialogue is open, and for {@link #HANDOVER_GRACE_TICKS} calls
  * after carried bones are seen to go, the Quest Helper keeps the turn, so the key that follows the
  * handover is not walked away from.
  */
 public class DemonSlayerExecutor implements StepExecutor {
-    static final int HANDOVER_GRACE_TICKS = 15;
+    static final int HANDOVER_GRACE_TICKS = Ticks.in(9000);
 
     private final StepExecutor quest;
     private final FarmDropExecutor bones;
@@ -99,6 +99,11 @@ public class DemonSlayerExecutor implements StepExecutor {
     @Override
     public boolean busy() {
         return !farming && quest.busy();
+    }
+
+    @Override
+    public boolean missed() {
+        return farming ? bones.missed() : quest.missed();
     }
 
     @Override

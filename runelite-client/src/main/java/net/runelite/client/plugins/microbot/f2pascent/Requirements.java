@@ -325,7 +325,15 @@ public final class Requirements {
     public static class TradeUnlocked implements Requirement {
         @Override
         public Outcome check(AccountState state) {
-            return new Outcome(TradeUnlock.evaluate(state).getCheck(), "Trading unlocked");
+            TradeUnlock.Result trade = TradeUnlock.evaluate(state);
+            if (trade.getCheck() == Check.MISSING) {
+                return new Outcome(Check.MISSING, "trade: " + trade.getRules().stream()
+                        .filter(rule -> rule.getCheck() == Check.MISSING)
+                        .map(Outcome::getDetail)
+                        .collect(Collectors.joining(", ")));
+            }
+            return new Outcome(trade.getCheck(),
+                    trade.getCheck() == Check.MET ? "Trading unlocked" : "Time played: open it in game");
         }
     }
 

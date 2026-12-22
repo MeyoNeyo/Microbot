@@ -14,7 +14,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * of a quest stay in the inventory. FAILED at once when an item to take is not in the bank, and
  * after {@value #MAX_FAILED_ATTEMPTS} actions in a row that are not seen to land.
  */
-public class BankItemsExecutor implements StepExecutor {
+public class BankItemsExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int BANK_TIMEOUT_MS = 3000;
 
@@ -22,10 +22,9 @@ public class BankItemsExecutor implements StepExecutor {
     /** Item id to the quantity wanted in the inventory. */
     private final Map<Integer, Integer> withdraw;
     private final String what;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public BankItemsExecutor(Set<Integer> deposit, Map<Integer, Integer> withdraw, String what) {
+        super(MAX_FAILED_ATTEMPTS);
         this.deposit = Set.copyOf(deposit);
         this.withdraw = Map.copyOf(withdraw);
         this.what = what;
@@ -39,13 +38,7 @@ public class BankItemsExecutor implements StepExecutor {
                 .sorted(Map.Entry.comparingByKey())
                 .findFirst();
         if (toDeposit.isEmpty() && toWithdraw.isEmpty()) {
-            failedAttempts = 0;
-            if (Rs2Bank.isOpen() && !Rs2Bank.closeBank()) {
-                status = "Done, but closing the bank failed";
-            } else {
-                status = "Done: " + what;
-            }
-            return Result.DONE;
+            return done(Rs2Bank.isOpen() && !Rs2Bank.closeBank() ? "Done, but closing the bank failed" : "Done: " + what);
         }
         if (!Rs2Bank.isOpen()) {
             if (!Rs2Bank.walkToBankAndUseBank() || !Rs2Bank.isOpen()) {
@@ -64,9 +57,7 @@ public class BankItemsExecutor implements StepExecutor {
         int wanted = toWithdraw.get().getValue();
         int carried = Rs2Inventory.count(id);
         if (Rs2Bank.count(id) < wanted - carried) {
-            status = "Not enough of item " + id + " in the bank for: " + what;
-            Rs2Bank.closeBank();
-            return Result.FAILED;
+            return failed("Not enough of item " + id + " in the bank for: " + what);
         }
         if (!Rs2Bank.withdrawX(id, wanted - carried) || !sleepUntil(() -> Rs2Inventory.count(id) >= wanted, BANK_TIMEOUT_MS)) {
             return failedAttempt("Could not take item " + id + " out of the bank");
@@ -74,26 +65,11 @@ public class BankItemsExecutor implements StepExecutor {
         return working("Took item " + id + " out of the bank");
     }
 
+    /** Leaves no bank open behind. */
     @Override
-    public String status() {
-        return status;
-    }
-
-    private Result working(String text) {
-        failedAttempts = 0;
-        status = text;
-        return Result.WORKING;
-    }
-
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        if (failedAttempts < MAX_FAILED_ATTEMPTS) {
-            return Result.WORKING;
-        }
+    protected void onGiveUp() {
         if (Rs2Bank.isOpen()) {
             Rs2Bank.closeBank();
         }
-        return Result.FAILED;
     }
 }

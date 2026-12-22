@@ -16,6 +16,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectCache;
 import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -307,5 +308,63 @@ public class GatherExecutorTest {
         when(spent.getId()).thenReturn(net.runelite.api.gameval.ObjectID.FAI_VARROCK_REDBERRYBUSH_0);
         org.junit.Assert.assertTrue(filter.getValue().test(full));
         org.junit.Assert.assertFalse(filter.getValue().test(spent));
+    }
+
+    /** Run of 2026-12-21: "Could not get to the garlic (ARRIVED) (1/5)" with the player beside the cupboard. */
+    @Test
+    public void aBlockingWalkThatArrivesIsNotAFailedAttempt() {
+        player = new WorldPoint(3222, 3218, 0);
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenAnswer(i -> {
+            player = FIELD;
+            return WalkerState.ARRIVED;
+        });
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("onion 1/5", executor.status());
+    }
+
+    /** Another player mined the rock first: six seconds of waiting, and a failed attempt, for nothing. */
+    @Test
+    public void aSourceThatIsGoneIsLeftForTheNextWithoutAFailedAttempt() {
+        Rs2TileObjectModel onion = mock(Rs2TileObjectModel.class);
+        when(onion.getWorldLocation()).thenReturn(FIELD);
+        when(onion.click("Pick")).thenReturn(true);
+        when(query.nearestReachableOnClientThread()).thenReturn(onion);
+        when(query.firstOnClientThread()).thenReturn(null);
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals("The Onion was used up or changed, on to the next", executor.status());
+        org.junit.Assert.assertFalse(executor.missed());
+    }
+
+    @Test
+    public void aSourceStillThereThatGaveNothingIsAFailedAttempt() {
+        Rs2TileObjectModel onion = mock(Rs2TileObjectModel.class);
+        when(onion.getWorldLocation()).thenReturn(FIELD);
+        when(onion.click("Pick")).thenReturn(true);
+        when(query.nearestReachableOnClientThread()).thenReturn(onion);
+        when(query.firstOnClientThread()).thenReturn(onion);
+
+        executor.execute(step);
+
+        assertEquals("Got no onion from the Onion (1/" + GatherExecutor.MAX_FAILED_ATTEMPTS + ")", executor.status());
+        org.junit.Assert.assertTrue(executor.missed());
+    }
+
+    @Test
+    public void sourcesThatKeepVanishingEndTheStepAtLast() {
+        Rs2TileObjectModel onion = mock(Rs2TileObjectModel.class);
+        when(onion.getWorldLocation()).thenReturn(FIELD);
+        when(onion.click("Pick")).thenReturn(true);
+        when(query.nearestReachableOnClientThread()).thenReturn(onion);
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 100 && result == StepExecutor.Result.WORKING; tick++) {
+            result = executor.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
     }
 }

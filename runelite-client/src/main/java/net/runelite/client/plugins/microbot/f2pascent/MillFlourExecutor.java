@@ -2,14 +2,13 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.Optional;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
-import net.runelite.client.plugins.microbot.util.player.Rs2Player;
-import net.runelite.client.plugins.microbot.util.walker.WalkerState;
 
 /**
  * Mills flour at the mill north of Lumbridge until the inventory holds {@code target} pots of
@@ -19,13 +18,11 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * already milled is never picked again. Each action counts only once its effect is observed;
  * {@value #MAX_FAILED_ATTEMPTS} failures in a row end the step as FAILED.
  */
-public class MillFlourExecutor implements StepExecutor {
-    private final Approach approach = new Approach();
+public class MillFlourExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final WorldPoint HOPPER = new WorldPoint(3166, 3307, 2);
     static final WorldPoint FLOUR_BIN = new WorldPoint(3166, 3306, 0);
     private static final int NEAR = 3;
-    private static final int ACTION_TIMEOUT_MS = 6000;
 
     private final int target;
     private final GatherExecutor.Source wheat = GatherExecutor.Source.object("Wheat", "Pick");
@@ -33,10 +30,9 @@ public class MillFlourExecutor implements StepExecutor {
     private int pickWheatFor = -1;
     /** Grain went into the hopper and the controls were not operated yet. */
     private boolean hopperLoaded;
-    private int failedAttempts;
-    private String status = "Not started";
 
     public MillFlourExecutor(int target) {
+        super(MAX_FAILED_ATTEMPTS);
         this.target = target;
     }
 
@@ -47,8 +43,7 @@ public class MillFlourExecutor implements StepExecutor {
             return done("Have " + flour + " pots of flour");
         }
         if (!Rs2Inventory.hasItem(ItemID.POT_EMPTY)) {
-            status = "No empty pot for flour (" + flour + "/" + target + ")";
-            return Result.FAILED;
+            return failed("No empty pot for flour (" + flour + "/" + target + ")");
         }
         int inBin = Microbot.getVarbitValue(VarbitID.MILL_FLOUR);
         int grain = Rs2Inventory.count(ItemID.GRAIN);
@@ -67,15 +62,10 @@ public class MillFlourExecutor implements StepExecutor {
 
     @Override
     public void stop() {
-        approach.reset();
+        super.stop();
         if (pickWheat != null) {
             pickWheat.stop();
         }
-    }
-
-    @Override
-    public String status() {
-        return status;
     }
 
     private Result pickWheat(int grainWanted) {
@@ -83,18 +73,18 @@ public class MillFlourExecutor implements StepExecutor {
             pickWheat = new GatherExecutor(F2pRoute.LUMBRIDGE_WHEAT_FIELD, wheat, ItemID.GRAIN, grainWanted, "grain");
             pickWheatFor = grainWanted;
         }
-        Result result = pickWheat.execute(null);
-        status = "Wheat: " + pickWheat.status();
         // The gather step is done with the grain; the milling goes on.
-        return result == Result.DONE ? Result.WORKING : result;
+        return part("Wheat: ", pickWheat, pickWheat.execute(null));
     }
 
     private Result loadHopper(int grain) {
-        if (!near(HOPPER)) {
-            return walkTo(HOPPER, "the hopper");
+        Optional<Result> walk = walkTo(HOPPER, NEAR, NEAR - 1, "the hopper",
+                () -> Reach.object(HOPPER, ObjectID.HOPPER1));
+        if (walk.isPresent()) {
+            return walk.get();
         }
         if (!Rs2Inventory.useItemOnObject(ItemID.GRAIN, ObjectID.HOPPER1)
-                || !sleepUntil(() -> Rs2Inventory.count(ItemID.GRAIN) < grain, ACTION_TIMEOUT_MS)) {
+                || !sleepUntil(() -> Rs2Inventory.count(ItemID.GRAIN) < grain, Reach.CLICK_TIMEOUT_MS)) {
             return failedAttempt("Could not put grain in the hopper");
         }
         hopperLoaded = true;
@@ -102,11 +92,13 @@ public class MillFlourExecutor implements StepExecutor {
     }
 
     private Result operateControls(int inBin) {
-        if (!near(HOPPER)) {
-            return walkTo(HOPPER, "the hopper controls");
+        Optional<Result> walk = walkTo(HOPPER, NEAR, NEAR - 1, "the hopper controls",
+                () -> Reach.object(HOPPER, ObjectID.HOPPERLEVERS1));
+        if (walk.isPresent()) {
+            return walk.get();
         }
         if (!Microbot.getRs2TileObjectCache().query().withId(ObjectID.HOPPERLEVERS1).interact("Operate")
-                || !sleepUntil(() -> Microbot.getVarbitValue(VarbitID.MILL_FLOUR) > inBin, ACTION_TIMEOUT_MS)) {
+                || !sleepUntil(() -> Microbot.getVarbitValue(VarbitID.MILL_FLOUR) > inBin, Reach.CLICK_TIMEOUT_MS)) {
             return failedAttempt("Operating the hopper controls milled nothing");
         }
         hopperLoaded = false;
@@ -115,47 +107,15 @@ public class MillFlourExecutor implements StepExecutor {
 
     private Result emptyBin(int flour) {
         // The scene holds the bin by its base id; the flour form is only its impostor.
-        if (!near(FLOUR_BIN)) {
-            return walkTo(FLOUR_BIN, "the flour bin");
+        Optional<Result> walk = walkTo(FLOUR_BIN, NEAR, NEAR - 1, "the flour bin",
+                () -> Reach.object(FLOUR_BIN, ObjectID.MILLBASE, ObjectID.MILLBASE_FLOUR));
+        if (walk.isPresent()) {
+            return walk.get();
         }
         if (!Microbot.getRs2TileObjectCache().query().withIds(ObjectID.MILLBASE, ObjectID.MILLBASE_FLOUR).interact("Empty")
-                || !sleepUntil(() -> Rs2Inventory.count(ItemID.POT_FLOUR) > flour, ACTION_TIMEOUT_MS)) {
+                || !sleepUntil(() -> Rs2Inventory.count(ItemID.POT_FLOUR) > flour, Reach.CLICK_TIMEOUT_MS)) {
             return failedAttempt("Could not fill a pot at the flour bin");
         }
         return working("Pots of flour " + Rs2Inventory.count(ItemID.POT_FLOUR) + "/" + target);
-    }
-
-    private static boolean near(WorldPoint spot) {
-        WorldPoint here = Rs2Player.getWorldLocation();
-        return here != null && here.getPlane() == spot.getPlane() && here.distanceTo(spot) <= NEAR;
-    }
-
-    private Result walkTo(WorldPoint spot, String what) {
-        WalkerState walk = approach.step(spot, NEAR - 1);
-        if (walk == WalkerState.MOVING) {
-            return working("Walking to " + what);
-        }
-        if (walk == WalkerState.ARRIVED) {
-            return working("At " + what);
-        }
-        return failedAttempt("Could not get to " + what + " (" + walk + ")");
-    }
-
-    private Result done(String what) {
-        failedAttempts = 0;
-        status = what;
-        return Result.DONE;
-    }
-
-    private Result working(String what) {
-        failedAttempts = 0;
-        status = what;
-        return Result.WORKING;
-    }
-
-    private Result failedAttempt(String reason) {
-        failedAttempts++;
-        status = reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
-        return failedAttempts < MAX_FAILED_ATTEMPTS ? Result.WORKING : Result.FAILED;
     }
 }

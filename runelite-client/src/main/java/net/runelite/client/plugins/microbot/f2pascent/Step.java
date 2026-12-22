@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Value;
 import net.runelite.api.Quest;
 
-/** One route step: done when {@link #done} is MET; {@link #requires} must hold before starting it. */
+/** One route step: done when {@link #done} is MET; the runner waits with starting it until {@link #requires} hold. */
 @Value
 @AllArgsConstructor
 public class Step {

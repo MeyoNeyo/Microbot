@@ -93,4 +93,17 @@ public class ApproachTest {
 
         walker.verify(() -> Rs2Walker.walkStep(LUMBRIDGE_ROAD, 3));
     }
+
+    @Test
+    public void walkStepIsAskedOncePerGameTickAfterTheFirstTwo() {
+        here = VARROCK_GATE_NORTH.dy(40);
+        for (int tick = 0; tick < 2 + 2 * Approach.WALK_TICKS; tick++) {
+            assertEquals(WalkerState.MOVING, approach.step(LUMBRIDGE_ROAD, 3));
+        }
+        walker.verify(() -> Rs2Walker.walkStep(LUMBRIDGE_ROAD, 3), Mockito.times(4));
+
+        here = LUMBRIDGE_ROAD.dy(2);
+        walker.when(() -> Rs2Walker.walkStep(LUMBRIDGE_ROAD, 3)).thenReturn(WalkerState.ARRIVED);
+        assertEquals("an arrival is seen at once", WalkerState.ARRIVED, approach.step(LUMBRIDGE_ROAD, 3));
+    }
 }

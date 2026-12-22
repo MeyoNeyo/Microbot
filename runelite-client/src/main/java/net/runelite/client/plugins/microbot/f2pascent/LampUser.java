@@ -64,6 +64,7 @@ final class LampUser implements Lamps {
 
     private final Supplier<Skill> skill;
     private int failedAttempts;
+    private boolean missed;
 
     LampUser(Supplier<Skill> skill) {
         this.skill = skill;
@@ -76,7 +77,13 @@ final class LampUser implements Lamps {
     }
 
     @Override
+    public boolean missed() {
+        return missed;
+    }
+
+    @Override
     public String use() {
+        missed = false;
         Skill target = skill.get();
         Integer button = SKILL_BUTTON.get(target);
         Optional<Rs2ItemModel> lamp = lamp();
@@ -103,6 +110,7 @@ final class LampUser implements Lamps {
             return "Used " + ("AEIOU".indexOf(name.charAt(0)) >= 0 ? "an " : "a ") + name + " on " + target.getName();
         }
         failedAttempts++;
+        missed = true;
         return "Could not use the " + name + " on " + target.getName() + " (" + failedAttempts + "/"
                 + MAX_FAILED_ATTEMPTS + (failedAttempts >= MAX_FAILED_ATTEMPTS ? ", leaving it" : "") + ")";
     }

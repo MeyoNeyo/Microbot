@@ -191,4 +191,26 @@ public class MakeAtObjectExecutorTest {
         }
         assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
     }
+
+    @Test
+    public void aWheelReachableFromAFewTilesAwayIsClickedFromThere() {
+        player = WHEEL.dx(-8);
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        walker.verify(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt()), never());
+        verify(query).interact(anyString());
+    }
+
+    @Test
+    public void aWheelBehindAWallIsWalkedToNotClickedFromAfar() {
+        player = WHEEL.dx(-8);
+        wheelReachable = false;
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
+
+        executor.execute(step);
+
+        walker.verify(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt()));
+        verify(query, never()).interact(anyString());
+    }
 }

@@ -11,6 +11,10 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.npc.Rs2NpcCache;
+import net.runelite.client.plugins.microbot.api.npc.Rs2NpcQueryable;
+import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
@@ -212,5 +216,44 @@ public class ShopBuyExecutorTest {
 
         assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
         assertEquals("No route to the shop (UNREACHABLE) (3/3)", executor.status());
+    }
+
+    @Test
+    public void aShopkeeperInSightIsTradedWithFromThere() {
+        player = F2pRoute.LUMBRIDGE_GENERAL_STORE.dx(-6);
+        try (MockedStatic<Microbot> microbot = shopkeeper(true)) {
+            executor.execute(step);
+        }
+
+        assertEquals("Shop opened", executor.status());
+        walker.verify(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt()), never());
+    }
+
+    /** In sight through a window, but not to be traded with: the next try walks all the way. */
+    @Test
+    public void aTradeThatDidNotOpenFromAfarWalksUpNext() {
+        player = F2pRoute.LUMBRIDGE_GENERAL_STORE.dx(-6);
+        shop.when(() -> Rs2Shop.openShop(anyString())).thenReturn(true);
+        shopOpen = false; // stubbing ran the answer from setUp once
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
+        try (MockedStatic<Microbot> microbot = shopkeeper(true)) {
+            executor.execute(step);
+            assertEquals("Could not open the shop of Shop keeper (1/3)", executor.status());
+            executor.execute(step);
+        }
+
+        assertEquals("Walking to the shop for a spade", executor.status());
+    }
+
+    private static MockedStatic<Microbot> shopkeeper(boolean inSight) {
+        Rs2NpcModel keeper = Mockito.mock(Rs2NpcModel.class);
+        Mockito.when(keeper.hasLineOfSight()).thenReturn(inSight);
+        Rs2NpcQueryable query = Mockito.mock(Rs2NpcQueryable.class, Mockito.RETURNS_SELF);
+        Mockito.when(query.nearestOnClientThread()).thenReturn(keeper);
+        Rs2NpcCache npcs = Mockito.mock(Rs2NpcCache.class);
+        Mockito.when(npcs.query()).thenReturn(query);
+        MockedStatic<Microbot> microbot = Mockito.mockStatic(Microbot.class);
+        microbot.when(Microbot::getRs2NpcCache).thenReturn(npcs);
+        return microbot;
     }
 }

@@ -14,14 +14,12 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
  * copper) are never dropped. FAILED when the mining part fails or a drop is not seen to land
  * {@value #MAX_FAILED_DROPS} times in a row.
  */
-public class MiningTrainer implements StepExecutor {
+public class MiningTrainer extends AttemptExecutor {
     static final int MAX_FAILED_DROPS = 3;
     private static final int DROP_TIMEOUT_MS = 3000;
 
     private final StepExecutor mine;
     private final int level;
-    private int failedDrops;
-    private String status = "Not started";
 
     public MiningTrainer(int level) {
         this(new GatherExecutor(F2pRoute.VARROCK_SE_MINE, GatherExecutor.Source.object("Tin rocks", "Mine"),
@@ -29,6 +27,7 @@ public class MiningTrainer implements StepExecutor {
     }
 
     MiningTrainer(StepExecutor mine, int level) {
+        super(MAX_FAILED_DROPS);
         this.mine = mine;
         this.level = level;
     }
@@ -37,33 +36,22 @@ public class MiningTrainer implements StepExecutor {
     public Result execute(Step step) {
         int mining = Rs2Player.getRealSkillLevel(Skill.MINING);
         if (mining >= level) {
-            status = "Mining " + mining;
-            return Result.DONE;
+            return done("Mining " + mining);
         }
         int tin = Rs2Inventory.count(ItemID.TIN_ORE);
         if (Rs2Inventory.isFull() && tin > 0) {
             if (!Rs2Inventory.dropAll(ItemID.TIN_ORE)
                     || !sleepUntil(() -> Rs2Inventory.count(ItemID.TIN_ORE) < tin, DROP_TIMEOUT_MS)) {
-                failedDrops++;
-                status = "Could not drop the tin (" + failedDrops + "/" + MAX_FAILED_DROPS + ")";
-                return failedDrops < MAX_FAILED_DROPS ? Result.WORKING : Result.FAILED;
+                return failedAttempt("Could not drop the tin");
             }
-            failedDrops = 0;
-            status = "Dropped " + tin + " tin ore";
-            return Result.WORKING;
+            return working("Dropped " + tin + " tin ore");
         }
-        Result mined = mine.execute(step);
-        status = "Mining " + mining + "/" + level + ": " + mine.status();
-        return mined == Result.FAILED ? Result.FAILED : Result.WORKING;
+        return part("Mining " + mining + "/" + level + ": ", mine, mine.execute(step));
     }
 
     @Override
     public void stop() {
+        super.stop();
         mine.stop();
-    }
-
-    @Override
-    public String status() {
-        return status;
     }
 }

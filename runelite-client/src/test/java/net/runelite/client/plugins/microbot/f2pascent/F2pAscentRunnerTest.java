@@ -352,4 +352,90 @@ public class F2pAscentRunnerTest {
 
         assertEquals(1, bank.stops);
     }
+
+    private static Optional<F2pAscentScript.Snapshot> miningSnapshot(int mining) {
+        Step gated = new Step(F2pRoute.BANK_SNAPSHOT, "Needs Mining", Step.Kind.GATHER, Requirements.bankKnown(),
+                List.of(Requirements.skillAtLeast(net.runelite.api.Skill.MINING, 10)));
+        AccountState account = AccountState.builder().levels(Map.of(net.runelite.api.Skill.MINING, mining)).build();
+        return Optional.of(new F2pAscentScript.Snapshot(account, Planner.plan(List.of(gated), account),
+                TradeUnlock.evaluate(account)));
+    }
+
+    /** The Grand Exchange steps ran (and failed for good) while trading was still locked. */
+    @Test
+    public void aStepWaitsUntilItsRequirementsAreMetThenRuns() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(miningSnapshot(5));
+
+        assertEquals(0, bank.calls);
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WAITING, "needs Mining 5/10"), runner.getStatus());
+
+        runner.act(miningSnapshot(10));
+        assertEquals(1, bank.calls);
+    }
+
+    @Test
+    public void aStartedStepGoesOnWhenItUsesItsRequiredItemsUp() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(miningSnapshot(10));
+        runner.act(miningSnapshot(5));
+
+        assertEquals(2, bank.calls);
+    }
+
+    /** An action that did not land, then one that did. */
+    private static final class MissingExecutor implements StepExecutor {
+        private int calls;
+        private boolean missed = true;
+
+        @Override
+        public Result execute(Step step) {
+            calls++;
+            return Result.WORKING;
+        }
+
+        @Override
+        public boolean missed() {
+            return missed;
+        }
+
+        @Override
+        public String status() {
+            return "call " + calls;
+        }
+    }
+
+    /** At a fast pace a few quick misses would else fail a step within a second. */
+    @Test
+    public void afterAMissTheNextTryWaitsButAfterAHitItDoesNot() {
+        MissingExecutor executor = new MissingExecutor();
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, executor));
+
+        runner.act(snapshot(false));
+        for (int tick = 0; tick < Ticks.in(600); tick++) {
+            runner.act(snapshot(false));
+            assertEquals("held", 1, executor.calls);
+        }
+        executor.missed = false;
+        runner.act(snapshot(false));
+        assertEquals(2, executor.calls);
+        runner.act(snapshot(false));
+        assertEquals("no wait after an action that landed", 3, executor.calls);
+    }
+
+    @Test
+    public void aStepReportingDoneHasTheAccountReadAtOnceAndOnlyOnce() {
+        F2pAscentScript reader = org.mockito.Mockito.mock(F2pAscentScript.class);
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.DONE);
+        F2pAscentRunner runner = new F2pAscentRunner(reader, () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+
+        runner.act(snapshot(false));
+        runner.act(snapshot(false));
+
+        org.mockito.Mockito.verify(reader).refresh();
+    }
 }

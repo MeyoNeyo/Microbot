@@ -116,4 +116,19 @@ public class KitFetcherTest {
         assertFalse(kit.due(smelt, account));
         assertFalse(bankOpen);
     }
+
+    /** Prince Ali uses 3 of the 4 beers: a helper restart must not send the player back for the fourth. */
+    @Test
+    public void aQuestsKitIsNotFetchedAgainOnceTheQuestUsesItUp() {
+        Step princeAli = F2pRoute.build().stream()
+                .filter(s -> s.getId().equals(F2pRoute.questId(net.runelite.api.Quest.PRINCE_ALI_RESCUE)))
+                .findFirst().orElseThrow();
+        banked.put(ItemID.BEER, 4);
+        fetchWhileDue(princeAli);
+        assertEquals(3, (int) carried.get(ItemID.BEER));
+
+        carried.put(ItemID.BEER, 0);
+
+        assertFalse(kit.due(princeAli, account));
+    }
 }

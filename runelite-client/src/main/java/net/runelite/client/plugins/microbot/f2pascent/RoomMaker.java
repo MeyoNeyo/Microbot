@@ -47,6 +47,7 @@ public class RoomMaker implements Prep {
     private final Set<String> settled = new HashSet<>();
     private boolean bankOpenedHere;
     private int failedAttempts;
+    private boolean missed;
     private String failedStepId;
 
     public RoomMaker(List<Step> route) {
@@ -69,8 +70,19 @@ public class RoomMaker implements Prep {
     }
 
     @Override
+    public boolean missed() {
+        return missed;
+    }
+
+    @Override
     public String make(Step step, AccountState account) {
+        missed = false;
         if (!isShort(step) || toDrop(account).isEmpty() && toBank(step, account).isEmpty()) {
+            if (Ledger.kitSlotsNeeded(step.getId(), Rs2Inventory::count, Rs2Bank::count) > 0) {
+                // The kit comes out of this same bank next: the KitFetcher closes it.
+                bankOpenedHere = false;
+                return "Room made for " + step.getTitle();
+            }
             return closeBank("Room made for " + step.getTitle());
         }
         Optional<Integer> worthless = toDrop(account);
@@ -160,6 +172,7 @@ public class RoomMaker implements Prep {
 
     private String failed(Step step, String reason) {
         failedAttempts++;
+        missed = true;
         if (failedAttempts < MAX_FAILED_ATTEMPTS) {
             return reason + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
         }
