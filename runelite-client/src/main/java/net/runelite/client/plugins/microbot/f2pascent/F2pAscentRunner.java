@@ -169,8 +169,8 @@ public class F2pAscentRunner extends Script {
         }
         if (!executor.busy()) {
             for (Prep prep : preps) {
-                if (prep.due(step)) {
-                    setStatus(new Status(State.WORKING, prep.make(step)), step);
+                if (prep.due(step, snapshot.get().getAccount())) {
+                    setStatus(new Status(State.WORKING, prep.make(step, snapshot.get().getAccount())), step);
                     return;
                 }
             }

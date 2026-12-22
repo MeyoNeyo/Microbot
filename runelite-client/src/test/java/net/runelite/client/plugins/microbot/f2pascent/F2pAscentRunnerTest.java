@@ -162,12 +162,12 @@ public class F2pAscentRunnerTest {
         private int makes;
 
         @Override
-        public boolean due(Step step) {
+        public boolean due(Step step, AccountState account) {
             return due;
         }
 
         @Override
-        public String make(Step step) {
+        public String make(Step step, AccountState account) {
             makes++;
             due = false;
             return "Banked item 1917 to make room";

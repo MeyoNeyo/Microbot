@@ -6,8 +6,8 @@ package net.runelite.client.plugins.microbot.f2pascent;
  */
 public interface Prep {
     /** Whether the step needs this done (or a bank opened for it closed) before it acts. */
-    boolean due(Step step);
+    boolean due(Step step, AccountState account);
 
     /** One game action towards that; returns what it did. */
-    String make(Step step);
+    String make(Step step, AccountState account);
 }

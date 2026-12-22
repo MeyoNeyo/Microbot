@@ -307,3 +307,13 @@ not use, then bank tradeable, unstackable items no step knows. Untradeable items
 quest items (research notes, pirate message, skull, keys) and are never dropped, banked or
 destroyed; stackables such as coins stay as well. Risk: a tradeable quest item the ledger does not
 list could be banked; it is banked only as a last resort, after ledger items.
+
+## 2026-12-22: quest room is settled once per quest step; quest leftovers by quest state
+
+Misthalin Mystery reserves 8 slots: its island hands out up to about ten items and has no bank.
+Room for a quest step is decided once when the step comes up, so RoomMaker never walks a
+half-done quest to a bank. Quest rewards are sorted from the Quest Helper's item rewards: unused
+valuables are banked (`Ledger.REWARDS`), the ghostspeak amulet and Silverlight are banked once
+their quest is done (`BANK_AFTER`), and the pirate message, research notes and beginner clue are
+dropped once their quest is done (`DROP_AFTER`). `Prep` now receives the `AccountState` so it can
+see quest states.

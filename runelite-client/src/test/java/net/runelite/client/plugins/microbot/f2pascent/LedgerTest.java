@@ -115,4 +115,17 @@ public class LedgerTest {
             assertFalse(String.valueOf(junk), Ledger.ITEMS.contains(junk));
         }
     }
+
+    @Test
+    public void leftoversDroppedAfterTheirQuestAreNothingTheRouteUses() {
+        for (int leftover : Ledger.DROP_AFTER.keySet()) {
+            assertFalse(String.valueOf(leftover), Ledger.ITEMS.contains(leftover));
+        }
+    }
+
+    @Test
+    public void misthalinMysteryReservesRoomForTheIsland() {
+        assertEquals(Ledger.MISTHALIN_ROOM, Ledger.slotsNeeded(
+                F2pRoute.questId(net.runelite.api.Quest.MISTHALIN_MYSTERY), id -> 0));
+    }
 }

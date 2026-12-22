@@ -21,6 +21,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class KitFetcherTest {
+    private final AccountState account = AccountState.builder().build();
     private final Step smelt = F2pRoute.build().stream().filter(s -> s.getId().equals(F2pRoute.SMELT_BRONZE_BAR))
             .findFirst().orElseThrow();
     private final Step noKit = new Step("no-kit", "No kit", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
@@ -66,8 +67,8 @@ public class KitFetcherTest {
     }
 
     private void fetchWhileDue(Step step) {
-        for (int tick = 0; tick < 20 && kit.due(step); tick++) {
-            kit.make(step);
+        for (int tick = 0; tick < 20 && kit.due(step, account); tick++) {
+            kit.make(step, account);
         }
     }
 
@@ -76,7 +77,7 @@ public class KitFetcherTest {
         banked.put(ItemID.COPPER_ORE, 5);
         banked.put(ItemID.TIN_ORE, 1);
 
-        assertTrue(kit.due(smelt));
+        assertTrue(kit.due(smelt, account));
         fetchWhileDue(smelt);
 
         assertEquals(1, (int) carried.get(ItemID.COPPER_ORE));
@@ -89,8 +90,8 @@ public class KitFetcherTest {
     public void aKitAlreadyCarriedOrNotInTheBankFetchesNothing() {
         carried.put(ItemID.COPPER_ORE, 1);
 
-        assertFalse(kit.due(smelt));
-        assertFalse(kit.due(noKit));
+        assertFalse(kit.due(smelt, account));
+        assertFalse(kit.due(noKit, account));
     }
 
     @Test
@@ -100,7 +101,7 @@ public class KitFetcherTest {
 
         fetchWhileDue(smelt);
 
-        assertFalse(kit.due(smelt));
+        assertFalse(kit.due(smelt, account));
         assertFalse(carried.containsKey(ItemID.COPPER_ORE));
     }
 
@@ -112,7 +113,7 @@ public class KitFetcherTest {
 
         fetchWhileDue(smelt);
 
-        assertFalse(kit.due(smelt));
+        assertFalse(kit.due(smelt, account));
         assertFalse(bankOpen);
     }
 }

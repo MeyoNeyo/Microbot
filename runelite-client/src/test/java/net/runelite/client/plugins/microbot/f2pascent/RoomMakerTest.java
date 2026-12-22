@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
@@ -33,6 +35,7 @@ public class RoomMakerTest {
     /** Carried item id to count; every item takes one slot. */
     private final Map<Integer, Integer> carried = new HashMap<>();
     private int otherSlots;
+    private AccountState account = AccountState.builder().build();
     private final List<Integer> dropped = new java.util.ArrayList<>();
     private boolean bankOpen;
     private boolean bankReachable = true;
@@ -90,8 +93,8 @@ public class RoomMakerTest {
     }
 
     private void makeRoomWhileDue() {
-        for (int tick = 0; tick < 20 && room.due(clay); tick++) {
-            room.make(clay);
+        for (int tick = 0; tick < 20 && room.due(clay, account); tick++) {
+            room.make(clay, account);
         }
     }
 
@@ -100,7 +103,7 @@ public class RoomMakerTest {
         carried.put(ItemID.BEER, 3);
         carried.put(ItemID.BRONZE_PICKAXE, 1);
 
-        assertFalse(room.due(clay));
+        assertFalse(room.due(clay, account));
     }
 
     @Test
@@ -113,7 +116,7 @@ public class RoomMakerTest {
         carried.put(QUEST_ITEM, 1);
         otherSlots = 12;
 
-        assertTrue(room.due(clay));
+        assertTrue(room.due(clay, account));
         makeRoomWhileDue();
 
         assertFalse(carried.containsKey(ItemID.BEER));
@@ -131,7 +134,7 @@ public class RoomMakerTest {
         carried.put(ItemID.BRONZE_PICKAXE, 1);
         otherSlots = 24;
 
-        assertFalse(room.due(clay));
+        assertFalse(room.due(clay, account));
         bank.verify(Rs2Bank::walkToBankAndUseBank, never());
     }
 
@@ -144,7 +147,7 @@ public class RoomMakerTest {
 
         makeRoomWhileDue();
 
-        assertFalse(room.due(clay));
+        assertFalse(room.due(clay, account));
         assertEquals(3, (int) carried.get(ItemID.BEER));
     }
 
@@ -161,9 +164,9 @@ public class RoomMakerTest {
         carried.put(ItemID.EYE_OF_NEWT, 1);
         otherSlots = 14;
 
-        assertTrue(room.due(princeAli));
-        for (int tick = 0; tick < 20 && room.due(princeAli); tick++) {
-            room.make(princeAli);
+        assertTrue(room.due(princeAli, account));
+        for (int tick = 0; tick < 20 && room.due(princeAli, account); tick++) {
+            room.make(princeAli, account);
         }
         assertFalse(carried.containsKey(ItemID.EYE_OF_NEWT));
         assertTrue(carried.containsKey(ItemID.GARLIC));
@@ -175,7 +178,7 @@ public class RoomMakerTest {
         carried.put(ItemID.BRONZE_PICKAXE, 1);
         otherSlots = 20;
 
-        assertTrue(room.due(clay));
+        assertTrue(room.due(clay, account));
         makeRoomWhileDue();
 
         assertEquals(List.of(ItemID.BURNT_CHICKEN, ItemID.BURNT_CHICKEN), dropped);
@@ -190,7 +193,7 @@ public class RoomMakerTest {
         carried.put(ItemID.BRONZE_PICKAXE, 1);
         otherSlots = 21;
 
-        assertTrue(room.due(clay));
+        assertTrue(room.due(clay, account));
         makeRoomWhileDue();
 
         assertFalse(carried.containsKey(ItemID.COW_HIDE));
@@ -221,12 +224,80 @@ public class RoomMakerTest {
         carried.put(QUEST_ITEM, 1);
         otherSlots = 20;
 
-        assertTrue(room.due(runeMysteries));
-        for (int tick = 0; tick < 20 && room.due(runeMysteries); tick++) {
-            room.make(runeMysteries);
+        assertTrue(room.due(runeMysteries, account));
+        for (int tick = 0; tick < 20 && room.due(runeMysteries, account); tick++) {
+            room.make(runeMysteries, account);
         }
 
         assertTrue(Rs2Inventory.emptySlotCount() >= RoomMaker.QUEST_ROOM);
         assertTrue(carried.containsKey(QUEST_ITEM));
+    }
+
+    private Step step(String id) {
+        return route.stream().filter(s -> s.getId().equals(id)).findFirst().orElseThrow();
+    }
+
+    private void makeRoomWhileDue(Step step) {
+        for (int tick = 0; tick < 20 && room.due(step, account); tick++) {
+            room.make(step, account);
+        }
+    }
+
+    /** Seen in a real run: the pirate message stayed after Pirate's Treasure, next to Rune Mysteries' notes. */
+    @Test
+    public void leftoversOfAFinishedQuestAreDroppedButThoseOfAnOpenOneStay() {
+        account = AccountState.builder().quests(Map.of(Quest.PIRATES_TREASURE, QuestState.FINISHED,
+                Quest.RUNE_MYSTERIES, QuestState.IN_PROGRESS)).build();
+        carried.put(ItemID.PIRATEMESSAGE, 1);
+        carried.put(ItemID.RESEARCH_NOTES, 1);
+        carried.put(ItemID.BRONZE_PICKAXE, 1);
+        otherSlots = 19;
+
+        makeRoomWhileDue();
+
+        assertEquals(List.of(ItemID.PIRATEMESSAGE), dropped);
+        assertTrue(carried.containsKey(ItemID.RESEARCH_NOTES));
+        bank.verify(Rs2Bank::walkToBankAndUseBank, never());
+    }
+
+    @Test
+    public void aKeptQuestRewardIsBankedOnlyOnceItsQuestIsDone() {
+        carried.put(ItemID.AMULET_OF_GHOSTSPEAK, 1);
+        carried.put(ItemID.BRONZE_PICKAXE, 1);
+        otherSlots = 21;
+
+        assertFalse(room.due(clay, account));
+
+        account = AccountState.builder().quests(Map.of(Quest.THE_RESTLESS_GHOST, QuestState.FINISHED)).build();
+        makeRoomWhileDue();
+
+        assertFalse(carried.containsKey(ItemID.AMULET_OF_GHOSTSPEAK));
+        assertTrue(dropped.isEmpty());
+    }
+
+    @Test
+    public void misthalinMysteryStartsWithRoomForTheIsland() {
+        Step misthalin = step("quest-misthalin-mystery");
+        carried.put(ItemID.CLAY, 7);
+        otherSlots = 16;
+
+        assertTrue(room.due(misthalin, account));
+        makeRoomWhileDue(misthalin);
+
+        assertTrue(Rs2Inventory.emptySlotCount() >= Ledger.MISTHALIN_ROOM);
+    }
+
+    /** Room is settled as a quest comes up; the island fills the inventory with no bank to go to. */
+    @Test
+    public void aQuestThatStartedWithRoomIsNotSentToTheBankLater() {
+        Step misthalin = step("quest-misthalin-mystery");
+        carried.put(ItemID.CLAY, 7);
+        otherSlots = 5;
+
+        assertFalse(room.due(misthalin, account));
+
+        otherSlots = 16;
+        assertFalse(room.due(misthalin, account));
+        bank.verify(Rs2Bank::walkToBankAndUseBank, never());
     }
 }

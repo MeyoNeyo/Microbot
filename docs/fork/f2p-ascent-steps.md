@@ -148,6 +148,16 @@ and which items it uses; before a step that needs more free slots than there are
 banks the carried ledger items that the step and the next six steps do not use. Quest items and
 gear are outside the ledger and are never banked by it. Rules 4 and 5 are still design only.
 
+Since 2026-12-22 (after a real run reached Pirate's Treasure and Rune Mysteries with 28 of 28
+slots full), every quest step starts with at least 4 free slots (`RoomMaker.QUEST_ROOM`);
+Pirate's Treasure reserves 2 and Misthalin Mystery 8 (`Ledger.MISTHALIN_ROOM`, the island has no
+bank). Room for a quest step is settled once, when it comes up, so a quest is never walked away
+from mid-way. With room enough the step goes on; otherwise, cheapest first and only until there
+is room: drop `Ledger.JUNK` and `Ledger.DROP_AFTER` leftovers of finished quests (pirate message,
+research notes, beginner clue); bank unused ledger items and `Ledger.REWARDS`; bank
+`Ledger.BANK_AFTER` items of finished quests (ghostspeak amulet, Silverlight); bank tradeable,
+unstackable items no step knows. Other untradeable items count as quest items and stay.
+
 The rules:
 
 Rules, evaluated before every trip and when the inventory is nearly full:

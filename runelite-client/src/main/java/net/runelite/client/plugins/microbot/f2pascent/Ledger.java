@@ -32,6 +32,9 @@ public final class Ledger {
         Set<Integer> uses;
     }
 
+    /** Free slots Misthalin Mystery starts with: enough for what the island hands out. */
+    static final int MISTHALIN_ROOM = 8;
+
     static final Map<String, Carry> CARRY = Map.ofEntries(
             Map.entry("quest-cooks-assistant-items", gains(Set.of(ItemID.EGG, ItemID.BUCKET_MILK, ItemID.POT_FLOUR), 3,
                     ItemID.POT_EMPTY, ItemID.BUCKET_EMPTY)),
@@ -57,6 +60,12 @@ public final class Ledger {
             // The Falador Park dig gives a casket, opened into a gold ring and an emerald (coins stack).
             Map.entry(F2pRoute.questId(Quest.PIRATES_TREASURE), gains(Set.of(ItemID.PIRATE_CASKET, ItemID.GOLD_RING,
                     ItemID.EMERALD), 2, ItemID.SPADE)),
+            // Everything for Misthalin Mystery is picked up on the island, which has no bank: bucket,
+            // knife, tinderbox, three notes, four keys and the killer's knife, several held at once.
+            Map.entry(F2pRoute.questId(Quest.MISTHALIN_MYSTERY), gains(Set.of(ItemID.BUCKET_EMPTY, ItemID.KNIFE,
+                    ItemID.TINDERBOX, ItemID.MISTMYST_FRONTDOOR_KEY, ItemID.MISTMYST_RUBY_KEY, ItemID.MISTMYST_EMERALD_KEY,
+                    ItemID.MISTMYST_SAPPHIRE_KEY, ItemID.MISTMYST_CLUE_LIBRARY, ItemID.MISTMYST_CLUE_OUTSIDE,
+                    ItemID.MISTMYST_CLUE_KITCHEN, ItemID.MISTMYST_CUTSCENE_KNIFE), MISTHALIN_ROOM)),
             Map.entry(F2pRoute.GATHER_ASHES, gains(Set.of(ItemID.ASHES, ItemID.LOGS), 2, ItemID.BRONZE_AXE,
                     ItemID.TINDERBOX)),
             Map.entry(F2pRoute.BUY_HAMMER, gains(Set.of(ItemID.HAMMER), 1)),
@@ -143,10 +152,23 @@ public final class Ledger {
                     .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
 
     /**
-     * Quest rewards no route step uses (Goblin Diplomacy's gold bar, Pirate's Treasure's ring and
-     * emerald, Rune Mysteries' talisman): bankable for room like ledger items.
+     * Quest rewards no route step uses (the Quest Helper's item rewards: Goblin Diplomacy's gold
+     * bar, Pirate's Treasure's ring and emerald, Rune Mysteries' talisman, Misthalin Mystery's
+     * uncut gems, Imp Catcher's amulet): bankable for room like ledger items.
      */
-    static final Set<Integer> REWARDS = Set.of(ItemID.GOLD_BAR, ItemID.GOLD_RING, ItemID.EMERALD, ItemID.AIR_TALISMAN);
+    static final Set<Integer> REWARDS = Set.of(ItemID.GOLD_BAR, ItemID.GOLD_RING, ItemID.EMERALD, ItemID.AIR_TALISMAN,
+            ItemID.UNCUT_RUBY, ItemID.UNCUT_EMERALD, ItemID.UNCUT_SAPPHIRE, ItemID.AMULET_OF_ACCURACY);
+
+    /** Quest items worth keeping once their quest is done: bankable for room from then on. */
+    static final Map<Integer, Quest> BANK_AFTER = Map.of(
+            ItemID.AMULET_OF_GHOSTSPEAK, Quest.THE_RESTLESS_GHOST,
+            ItemID.SILVERLIGHT, Quest.DEMON_SLAYER);
+
+    /** Quest leftovers worth nothing once their quest is done: dropped for room from then on. */
+    static final Map<Integer, Quest> DROP_AFTER = Map.of(
+            ItemID.PIRATEMESSAGE, Quest.PIRATES_TREASURE,
+            ItemID.RESEARCH_NOTES, Quest.RUNE_MYSTERIES,
+            ItemID.TRAIL_CLUE_BEGINNER, Quest.X_MARKS_THE_SPOT);
 
     /** Worthless leftovers no step uses: dropped, not banked, when a step needs room. */
     static final Set<Integer> JUNK = Set.of(ItemID.BURNT_CHICKEN, ItemID.BURNTFISH1, ItemID.JUG_EMPTY,

@@ -25,7 +25,7 @@ public class KitFetcher implements Prep {
     private String failedStepId;
 
     @Override
-    public boolean due(Step step) {
+    public boolean due(Step step, AccountState account) {
         if (bankOpenedHere) {
             return true;
         }
@@ -33,7 +33,7 @@ public class KitFetcher implements Prep {
     }
 
     @Override
-    public String make(Step step) {
+    public String make(Step step, AccountState account) {
         Optional<Map.Entry<Integer, Integer>> next = missing(step);
         if (next.isEmpty()) {
             bankOpenedHere = false;
