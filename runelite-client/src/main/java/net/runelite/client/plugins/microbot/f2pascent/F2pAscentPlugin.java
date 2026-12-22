@@ -66,7 +66,7 @@ public class F2pAscentPlugin extends Plugin {
         runner.useLamps(new LampUser(config::lampSkill));
         // Gear before the grave: worn gear makes room when a grave does not fit in one go.
         runner.prepare(new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
-                new PlaytimeReader(playtime),
+                new PlaytimeReader(playtime), new BoneBurier(),
                 new TrainingPacker(F2pRoute.STARTER_LOADOUT),
                 new RoomMaker(F2pRoute.build()), new KitFetcher());
         runner.start();

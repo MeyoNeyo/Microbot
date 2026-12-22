@@ -116,7 +116,8 @@ public final class StepExecutors {
                 new CombineExecutor(ItemID.REDDYE, ItemID.YELLOWDYE, ItemID.ORANGEDYE, 1, "Orange dye"));
         executors.put(F2pRoute.BUY_EYE_OF_NEWT,
                 new ShopBuyExecutor(F2pRoute.BETTY, "Betty", ItemID.EYE_OF_NEWT, "eye of newt"));
-        executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS));
+        // Demon Slayer comes after this training: from Prayer 20 its bones are saved up on the way.
+        executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS, F2pRoute.BONES));
         executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(30));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())

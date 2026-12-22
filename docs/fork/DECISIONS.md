@@ -440,3 +440,13 @@ the Quest Helper write that option differently (with and without a comma), so th
 words both share, and accept her other opening too. Since March 2025 the game also has a make interface for
 these dyes; it is answered when it opens. A menu without a wanted option now logs what it did show
 (`event=dialogue npc=... wanted=... shown=...`).
+
+## 2026-12-22: bones still carried after the melee training are buried (asked by the user)
+
+When the route leaves the training, `BoneBurier` buries what is left in the inventory.
+It runs before the next step instead of at the end of the training, because the plan moves on the moment the
+levels are reached and would cut the burying short.
+
+From Prayer 20 on, until Demon Slayer is done, bones are kept instead: the first training loots them (no
+feathers) until 25 are carried and banked together. `RoomMaker` banks them when a quest needs the room, and
+`DemonSlayerExecutor` takes them out once two of the three keys are held, then farms only what is short.

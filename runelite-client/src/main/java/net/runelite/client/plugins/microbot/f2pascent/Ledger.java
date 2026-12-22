@@ -89,7 +89,8 @@ public final class Ledger {
             Map.entry(F2pRoute.MAKE_BLUE_DYE, gains(Set.of(ItemID.BLUEDYE, ItemID.WOADLEAF), 2)),
             Map.entry(F2pRoute.MAKE_ORANGE_DYE, gains(Set.of(ItemID.ORANGEDYE), 0, ItemID.REDDYE, ItemID.YELLOWDYE)),
             Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), uses(ItemID.BLUEDYE, ItemID.ORANGEDYE)),
-            // Room for Traiborn's bones: what is not made here is farmed in more trips.
+            // Room for Traiborn's bones, taken out of the bank or farmed by the executor: what is not
+            // made here goes in more trips. Not in the kit: the keys need the room first.
             Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), gains(Set.of(ItemID.BONES), F2pRoute.BONES,
                     ItemID.COOKED_MEAT)),
             Map.entry(F2pRoute.BUY_EYE_OF_NEWT, gains(Set.of(ItemID.EYE_OF_NEWT), 1)),

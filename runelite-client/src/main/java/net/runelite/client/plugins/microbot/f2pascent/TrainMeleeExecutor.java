@@ -19,6 +19,7 @@ import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
@@ -36,7 +37,8 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds, beginning with the earlier drops while the last
  * chicken still falls; then the bones are buried for Prayer and
  * the fight goes on, also when more lies there. From Prayer {@value #PRAYER_TARGET} on nothing is
- * looted or buried any more. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests.
+ * buried any more: then only bones are looted, and only until {@code bonesToSave} are carried or banked for
+ * a later step (Demon Slayer). What is still carried at the end is for {@link BoneBurier}. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests.
  * Attacks, pick-ups and burials are watched, not waited out ({@link #settle}): each call reads the
  * game once ({@link PenSight}) and does the next thing in the call that sees the last one land.
  * FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land.
@@ -46,7 +48,7 @@ public class TrainMeleeExecutor extends PenExecutor {
     /** Chicken pen by the mill (the Quest Helper's Cook's Assistant egg spot). */
     static final WorldPoint CHICKEN_PEN = new WorldPoint(3177, 3296, 0);
     private static final String ANIMAL = "Chicken";
-    /** The bones are for Prayer: from this level on it is melee training only. */
+    /** The bones are for Prayer: from this level on none is buried. */
     static final int PRAYER_TARGET = 20;
     /** All that is read of the player's levels. */
     private static final List<Skill> READ = List.of(Skill.STRENGTH, Skill.ATTACK, Skill.DEFENCE, Skill.PRAYER);
@@ -77,6 +79,8 @@ public class TrainMeleeExecutor extends PenExecutor {
     private final Map<Skill, Integer> targets;
     /** Reads the game, given the place of the last kill and the animal attacked last (either may be null). */
     private final BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look;
+    /** Bones to own, carried and banked together, when the training is over; 0 when no later step needs any. */
+    private final int bonesToSave;
     private PenSight sight;
     private Rs2NpcModel target;
     /** Whether an animal was fought since the last kill, so one dying animal is one kill. */
@@ -101,17 +105,18 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     /** The same target for all three. */
     public TrainMeleeExecutor(int level) {
-        this(Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level));
+        this(Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level), 0);
     }
 
-    public TrainMeleeExecutor(Map<Skill, Integer> targets) {
-        this(targets, System::nanoTime, (lastKill, target) -> PenSight.read(ANIMAL, READ, lastKill, target));
+    public TrainMeleeExecutor(Map<Skill, Integer> targets, int bonesToSave) {
+        this(targets, bonesToSave, System::nanoTime, (lastKill, target) -> PenSight.read(ANIMAL, READ, lastKill, target));
     }
 
-    TrainMeleeExecutor(Map<Skill, Integer> targets, LongSupplier nanos,
+    TrainMeleeExecutor(Map<Skill, Integer> targets, int bonesToSave, LongSupplier nanos,
             BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look) {
         super(MAX_FAILED_ATTEMPTS, nanos);
         this.targets = Map.copyOf(targets);
+        this.bonesToSave = bonesToSave;
         this.look = look;
     }
 
@@ -150,9 +155,9 @@ public class TrainMeleeExecutor extends PenExecutor {
         }
         Skill skill = train.get();
         int level = sight.getLevels().get(skill);
-        boolean loots = sight.getLevels().get(Skill.PRAYER) < PRAYER_TARGET;
         return watchFight(name(skill) + " " + level + "/" + goal(skill, level))
-                .or(() -> loots ? lootRound().or(this::bury) : Optional.empty())
+                .or(() -> trainsPrayer() || bonesToSave > 0 ? lootRound() : Optional.empty())
+                .or(this::bury)
                 .or(() -> setStyle(skill))
                 .or(this::getReady)
                 .orElseGet(() -> attack(name(skill)));
@@ -229,8 +234,17 @@ public class TrainMeleeExecutor extends PenExecutor {
         return Optional.empty();
     }
 
+    private boolean trainsPrayer() {
+        return sight.getLevels().get(Skill.PRAYER) < PRAYER_TARGET;
+    }
+
     /** With a full inventory only what stacks on what is carried. */
-    private static int[] wanted() {
+    private int[] wanted() {
+        if (!trainsPrayer()) {
+            boolean more = !Rs2Inventory.isFull()
+                    && Rs2Inventory.count(ItemID.BONES) + Rs2Bank.count(ItemID.BONES) < bonesToSave;
+            return more ? new int[] {ItemID.BONES} : new int[0];
+        }
         return LOOT.keySet().stream().mapToInt(Integer::intValue)
                 .filter(id -> !Rs2Inventory.isFull() || id == ItemID.FEATHER && Rs2Inventory.hasItem(id)).toArray();
     }
@@ -262,8 +276,7 @@ public class TrainMeleeExecutor extends PenExecutor {
      * on that sign was ignored by the game 65 times in a run (2026-12-22).
      */
     private Optional<Result> bury() {
-        int bones = Rs2Inventory.count(ItemID.BONES);
-        if (bones == 0) {
+        if (!trainsPrayer() || Rs2Inventory.count(ItemID.BONES) == 0) {
             return Optional.empty();
         }
         int before = sight.getPrayerXp();

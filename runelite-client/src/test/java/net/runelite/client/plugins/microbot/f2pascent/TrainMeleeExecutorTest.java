@@ -36,6 +36,7 @@ import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
@@ -53,7 +54,7 @@ public class TrainMeleeExecutorTest {
     private static final String ATTACKING = "Attacking a chicken for Strength with 15 hitpoints";
     private final Step step = new Step(F2pRoute.MELEE_20, "Melee", Step.Kind.TRAIN, Requirements.bankKnown(), List.of());
     private final TrainMeleeExecutor executor = new TrainMeleeExecutor(
-            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), () -> this.nanos, this::look);
+            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), 0, () -> this.nanos, this::look);
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
     private final Rs2NpcModel animal = mock(Rs2NpcModel.class);
@@ -90,6 +91,7 @@ public class TrainMeleeExecutorTest {
     private MockedStatic<Rs2Tile> tile;
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Bank> bank;
 
     @Before
     public void setUp() {
@@ -142,6 +144,7 @@ public class TrainMeleeExecutorTest {
         tile = Mockito.mockStatic(Rs2Tile.class);
         tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(true);
         walker = Mockito.mockStatic(Rs2Walker.class);
+        bank = Mockito.mockStatic(Rs2Bank.class);
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
                 .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
@@ -150,6 +153,7 @@ public class TrainMeleeExecutorTest {
     @After
     public void tearDown() {
         global.close();
+        bank.close();
         walker.close();
         tile.close();
         tab.close();
@@ -212,7 +216,7 @@ public class TrainMeleeExecutorTest {
 
     @Test
     public void aSkillAtItsOwnTargetSitsOutTheLaterRounds() {
-        TrainMeleeExecutor beforeVampyre = new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS);
+        TrainMeleeExecutor beforeVampyre = new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS, 0);
         levels.putAll(Map.of(Skill.STRENGTH, 15, Skill.ATTACK, 15, Skill.DEFENCE, 15));
         assertEquals(Skill.STRENGTH, beforeVampyre.skillToTrain(levels).orElseThrow());
         levels.put(Skill.STRENGTH, 20);
@@ -440,6 +444,29 @@ public class TrainMeleeExecutorTest {
         assertEquals("one level lower it still loots", "Picking up the bones", tick());
     }
 
+    /** Asked by the user: Traiborn wants 25 bones later, so from Prayer 20 they are kept instead of buried. */
+    @Test
+    public void fromPrayerTwentyOnBonesAreSavedForDemonSlayerUntilThereAreEnough() {
+        TrainMeleeExecutor saver = new TrainMeleeExecutor(Map.of(Skill.STRENGTH, 20), F2pRoute.BONES,
+                () -> this.nanos, this::look);
+        style = 1;
+        levels.put(Skill.PRAYER, TrainMeleeExecutor.PRAYER_TARGET);
+        carried.put(ItemID.BONES, 4);
+        bank.when(() -> Rs2Bank.count(ItemID.BONES)).thenReturn(20);
+        drops(1, ItemID.FEATHER);
+        drops(3, ItemID.BONES);
+
+        kill(saver, TrainMeleeExecutor.KILLS_PER_ROUND);
+        for (int tick = 0; tick < 6; tick++) {
+            pass(1000);
+            saver.execute(step);
+        }
+
+        assertEquals("one more made 25", 5, (int) carried.get(ItemID.BONES));
+        assertEquals("the other bones and the feather are left", 3, ground.size());
+        assertEquals("none is buried", 0, prayerXp);
+    }
+
     @Test
     public void lootIsLeftUntilTheThirdKill() {
         drops(2, ItemID.BONES);
@@ -544,14 +571,18 @@ public class TrainMeleeExecutorTest {
 
     /** Fights and kills this many; the last one is still falling, seen in the last tick. */
     private void kill(int kills) {
+        kill(executor, kills);
+    }
+
+    private void kill(TrainMeleeExecutor trainer, int kills) {
         style = 1;
         for (int kill = 0; kill < kills; kill++) {
             corpse = null;
             fighting = true;
-            tick();
+            trainer.execute(step);
             fighting = false;
             corpse = here;
-            tick();
+            trainer.execute(step);
         }
     }
 
