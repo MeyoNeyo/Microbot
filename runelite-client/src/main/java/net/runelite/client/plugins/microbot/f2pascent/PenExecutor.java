@@ -2,11 +2,13 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.Map;
 import java.util.Optional;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
+import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
@@ -29,6 +31,8 @@ abstract class PenExecutor extends AttemptExecutor {
     /** Attacks since the last hit seen; the game may take the click and still not fight. */
     private int attacksWithoutHit;
     private int facingTicks;
+    /** Whether an animal was faced since the last kill, so one dying animal is one kill. */
+    private boolean fought;
 
     protected PenExecutor(int maxFailedAttempts) {
         super(maxFailedAttempts);
@@ -38,7 +42,8 @@ abstract class PenExecutor extends AttemptExecutor {
     /**
      * One tick of watching the fight; empty once there is none. Not Rs2Player.isInCombat(): that
      * stays true for ten seconds after the last hit, ten idle seconds per kill. The drop appears
-     * only when the dead animal is gone, so one dying beside the player is waited for.
+     * only when the dead animal is gone, so one dying beside the player is waited for, unless the
+     * executor loots later ({@link #waitsForDrop()}).
      */
     protected final Optional<Result> fight(WorldPoint pen, String animal, String purpose) {
         if (!near(pen, PEN_RADIUS)) {
@@ -53,6 +58,7 @@ abstract class PenExecutor extends AttemptExecutor {
         if (!facing || hits) {
             facingTicks = 0;
         }
+        fought |= facing;
         if (facing && ++facingTicks < MAX_FACING_TICKS) {
             // Facing it is not hitting it: only a hit is progress that clears the failures.
             String status = "Fighting a " + animal.toLowerCase() + " for " + purpose;
@@ -62,7 +68,19 @@ abstract class PenExecutor extends AttemptExecutor {
         boolean dying = Microbot.getRs2NpcCache().query().withName(animal)
                 .where(npc -> npc.isDead())
                 .nearestOnClientThread(DROP_DISTANCE) != null;
-        return dying ? Optional.of(waiting("Waiting for the " + animal.toLowerCase() + "'s drop")) : Optional.empty();
+        if (dying && fought) {
+            fought = false;
+            killed();
+        }
+        return dying && waitsForDrop() ? Optional.of(waiting("Waiting for the " + animal.toLowerCase() + "'s drop")) : Optional.empty();
+    }
+
+    /** An animal the player fought died. */
+    protected void killed() {
+    }
+
+    protected boolean waitsForDrop() {
+        return true;
     }
 
     /** One action towards fighting in the pen (walk, gate, rest); empty once ready to. */
@@ -81,13 +99,23 @@ abstract class PenExecutor extends AttemptExecutor {
         return Optional.empty();
     }
 
-    /** Takes a drop beside the player; empty when there is none. */
-    protected final Optional<Result> loot(int itemId, int radius, String name) {
-        int before = Rs2Inventory.count(itemId);
-        if (!Microbot.getRs2TileItemCache().query().withId(itemId).within(radius).interact("Take")) {
+    /** Takes the nearest of the drops (item id to name) around the player; empty when there is none. */
+    protected final Optional<Result> loot(int radius, Map<Integer, String> drops) {
+        Rs2TileItemModel drop = Microbot.getRs2TileItemCache().query()
+                .withIds(drops.keySet().stream().mapToInt(Integer::intValue).toArray())
+                .within(radius)
+                .nearestReachableOnClientThread();
+        if (drop == null) {
             return Optional.empty();
         }
-        return Optional.of(sleepUntil(() -> Rs2Inventory.count(itemId) > before, TIMEOUT_MS)
+        int itemId = drop.getId();
+        String name = drops.get(itemId);
+        // The quantity, not the slots: a stack that grows (feathers) stays one slot.
+        int before = Rs2Inventory.itemQuantity(itemId);
+        if (!drop.click("Take")) {
+            return Optional.of(failedAttempt("Could not pick up the " + name));
+        }
+        return Optional.of(sleepUntil(() -> Rs2Inventory.itemQuantity(itemId) > before, TIMEOUT_MS)
                 ? working("Picked up " + name)
                 : failedAttempt("Could not pick up the " + name));
     }

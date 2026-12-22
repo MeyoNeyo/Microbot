@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import java.util.Map;
 import java.util.Optional;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
@@ -53,6 +54,6 @@ public class FarmDropExecutor extends PenExecutor {
         if (entering.isPresent()) {
             return entering.get();
         }
-        return loot(dropId, LOOT_RADIUS, dropName).orElseGet(() -> attack(pen, animal, dropName));
+        return loot(LOOT_RADIUS, Map.of(dropId, dropName)).orElseGet(() -> attack(pen, animal, dropName));
     }
 }

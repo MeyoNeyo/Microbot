@@ -20,6 +20,7 @@ import net.runelite.client.plugins.microbot.api.npc.Rs2NpcQueryable;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
+import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -40,6 +41,7 @@ public class FarmDropExecutorTest {
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
     private final Rs2TileItemCache items = mock(Rs2TileItemCache.class);
     private final Rs2TileItemQueryable itemQuery = mock(Rs2TileItemQueryable.class, RETURNS_SELF);
+    private final Rs2TileItemModel drop = mock(Rs2TileItemModel.class);
     private int bones;
     private boolean boneOnGround;
     private boolean pickUpWorks = true;
@@ -60,10 +62,9 @@ public class FarmDropExecutorTest {
             return true;
         });
         when(items.query()).thenReturn(itemQuery);
-        when(itemQuery.interact(anyString())).thenAnswer(i -> {
-            if (!boneOnGround) {
-                return false;
-            }
+        when(drop.getId()).thenReturn(ItemID.BONES);
+        when(itemQuery.nearestReachableOnClientThread()).thenAnswer(i -> boneOnGround ? drop : null);
+        when(drop.click("Take")).thenAnswer(i -> {
             boneOnGround = false;
             if (pickUpWorks) {
                 bones++;
@@ -80,6 +81,7 @@ public class FarmDropExecutorTest {
         player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(ItemID.BONES)).thenAnswer(i -> bones);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.BONES)).thenAnswer(i -> bones);
         inventory.when(Rs2Inventory::isFull).thenAnswer(i -> full);
         tile = Mockito.mockStatic(Rs2Tile.class);
         tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(true);
@@ -111,6 +113,17 @@ public class FarmDropExecutorTest {
 
         assertEquals(StepExecutor.Result.DONE, result);
         assertEquals(2, bones);
+    }
+
+    /** Farming a drop loots after every kill, so each dying animal is waited for. */
+    @Test
+    public void aDyingAnimalIsWaitedForAfterEveryKill() {
+        when(npcQuery.nearestOnClientThread(Mockito.anyInt())).thenReturn(animal);
+
+        executor.execute(step);
+
+        assertEquals("Waiting for the chicken's drop", executor.status());
+        verify(animal, never()).click(anyString());
     }
 
     @Test

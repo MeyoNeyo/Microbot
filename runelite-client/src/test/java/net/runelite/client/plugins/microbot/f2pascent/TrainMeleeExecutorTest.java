@@ -10,7 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -24,6 +26,7 @@ import net.runelite.client.plugins.microbot.api.npc.Rs2NpcQueryable;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
+import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -40,7 +43,8 @@ import org.mockito.Mockito;
 
 public class TrainMeleeExecutorTest {
     private final Step step = new Step(F2pRoute.MELEE_20, "Melee", Step.Kind.TRAIN, Requirements.bankKnown(), List.of());
-    private final TrainMeleeExecutor executor = new TrainMeleeExecutor(20);
+    private final TrainMeleeExecutor executor = new TrainMeleeExecutor(
+            Map.of(Skill.STRENGTH, 20, Skill.ATTACK, 20, Skill.DEFENCE, 20), () -> this.nanos);
     private final Rs2NpcCache npcs = mock(Rs2NpcCache.class);
     private final Rs2NpcQueryable npcQuery = mock(Rs2NpcQueryable.class, RETURNS_SELF);
     private final Rs2NpcModel animal = mock(Rs2NpcModel.class);
@@ -51,6 +55,13 @@ public class TrainMeleeExecutorTest {
             Skill.DEFENCE, 15, Skill.HITPOINTS, 15));
     private int style;
     private boolean inCombat;
+    private long nanos;
+    private boolean full;
+    private boolean picksLand = true;
+    private final Rs2TileItemModel drop = mock(Rs2TileItemModel.class);
+    /** Item ids on the ground, nearest first, and what is carried (id to quantity). */
+    private final List<Integer> ground = new ArrayList<>();
+    private final Map<Integer, Integer> carried = new HashMap<>();
     private MockedStatic<Microbot> microbot;
     private MockedStatic<Rs2Player> player;
     private MockedStatic<Rs2Inventory> inventory;
@@ -66,7 +77,14 @@ public class TrainMeleeExecutorTest {
         when(npcQuery.nearestReachableOnClientThread()).thenReturn(animal);
         when(animal.click("Attack")).thenAnswer(i -> inCombat = true);
         when(items.query()).thenReturn(itemQuery);
-        when(itemQuery.interact(anyString())).thenReturn(false);
+        when(itemQuery.nearestReachableOnClientThread()).thenAnswer(i -> ground.isEmpty() ? null : drop);
+        when(drop.getId()).thenAnswer(i -> ground.get(0));
+        when(drop.click("Take")).thenAnswer(i -> {
+            if (picksLand) {
+                carried.merge(ground.remove(0), 1, Integer::sum);
+            }
+            return true;
+        });
         microbot = Mockito.mockStatic(Microbot.class);
         microbot.when(Microbot::getRs2NpcCache).thenReturn(npcs);
         microbot.when(Microbot::getRs2TileItemCache).thenReturn(items);
@@ -77,6 +95,15 @@ public class TrainMeleeExecutorTest {
         player.when(Rs2Player::isInteracting).thenAnswer(i -> inCombat);
         player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.COW_PEN);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
+        inventory.when(() -> Rs2Inventory.itemQuantity(anyInt()))
+                .thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
+        // Slots, as in the game: a stack is one.
+        inventory.when(() -> Rs2Inventory.count(ItemID.FEATHER)).thenAnswer(i -> carried.containsKey(ItemID.FEATHER) ? 1 : 0);
+        inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenAnswer(i -> carried.containsKey(ItemID.FEATHER));
+        inventory.when(() -> Rs2Inventory.count(ItemID.BONES)).thenAnswer(i -> carried.getOrDefault(ItemID.BONES, 0));
+        inventory.when(() -> Rs2Inventory.interact(ItemID.BONES, "Bury"))
+                .thenAnswer(i -> carried.merge(ItemID.BONES, -1, Integer::sum) >= 0);
+        inventory.when(Rs2Inventory::isFull).thenAnswer(i -> full);
         widget = Mockito.mockStatic(Rs2Widget.class);
         widget.when(() -> Rs2Widget.clickWidget(InterfaceID.CombatInterface._1)).thenAnswer(i -> {
             style = 1;
@@ -223,48 +250,130 @@ public class TrainMeleeExecutorTest {
 
     @Test
     public void feathersArePickedUpEvenWithAFullInventoryWhenSomeAreCarried() {
-        style = 1;
-        inventory.when(Rs2Inventory::isFull).thenReturn(true);
-        inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenReturn(true);
-        int[] feathers = {3};
-        inventory.when(() -> Rs2Inventory.count(ItemID.FEATHER)).thenAnswer(i -> feathers[0]);
-        when(itemQuery.interact(anyString())).thenAnswer(i -> {
-            feathers[0] += 2;
-            return true;
-        });
+        carried.put(ItemID.FEATHER, 3);
+        full = true;
+        ground.add(ItemID.FEATHER);
 
-        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        executor.execute(step);
 
         assertEquals("Picked up feathers", executor.status());
-        Mockito.verify(animal, never()).click(anyString());
+        assertEquals(4, (int) carried.get(ItemID.FEATHER));
     }
 
     @Test
     public void aPickUpThatGainsNothingIsAFailedAttemptNotSuccess() {
-        style = 1;
-        inventory.when(Rs2Inventory::isFull).thenReturn(true);
-        inventory.when(() -> Rs2Inventory.hasItem(ItemID.FEATHER)).thenReturn(true);
-        when(itemQuery.interact(anyString())).thenReturn(true);
+        ground.add(ItemID.FEATHER);
+        picksLand = false;
 
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
         executor.execute(step);
 
         assertEquals("Could not pick up the feathers (1/" + TrainMeleeExecutor.MAX_FAILED_ATTEMPTS + ")",
                 executor.status());
     }
 
-    /** The drop lies there only once the dead animal is gone; attacking the next one first leaves it behind. */
+    /** Run 2026-12-22: a stack stays one slot, so every pick after the first waited three seconds and "failed". */
     @Test
-    public void anAnimalDyingBesideThePlayerIsWaitedForBeforeTheNext() {
-        style = 1;
-        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(mock(Rs2NpcModel.class));
+    public void aGrowingStackOfFeathersIsAPickUpThatLanded() {
+        ground.addAll(List.of(ItemID.FEATHER, ItemID.FEATHER));
 
-        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        executor.execute(step);
+        executor.execute(step);
+
+        assertEquals("Picked up feathers", executor.status());
+        assertEquals(2, (int) carried.get(ItemID.FEATHER));
+    }
+
+    @Test
+    public void lootIsLeftUntilTheThirdKill() {
+        ground.addAll(List.of(ItemID.BONES, ItemID.BONES));
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND - 1);
+        executor.execute(step);
+
+        assertEquals("Attacking a cow for Strength", executor.status());
+        assertEquals(2, ground.size());
+    }
+
+    /** Other players leave their drops: the round ends anyway, the bones are buried and the fight goes on. */
+    @Test
+    public void aFieldFullOfDropsDoesNotKeepTheTrainingFromFighting() {
+        ground.addAll(java.util.Collections.nCopies(50, ItemID.BONES));
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        int actions = 0;
+        while (!inCombat && actions < 100) {
+            executor.execute(step);
+            actions++;
+        }
+
+        assertEquals(50 - TrainMeleeExecutor.MAX_PICKS, ground.size());
+        assertEquals("all bones buried", 0, carried.getOrDefault(ItemID.BONES, 0).intValue());
+        assertEquals(TrainMeleeExecutor.MAX_PICKS * 2 + 1, actions);
+    }
+
+    @Test
+    public void aSlowLootRoundEndsOnTime() {
+        ground.addAll(java.util.Collections.nCopies(50, ItemID.FEATHER));
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        executor.execute(step);
+        nanos += java.util.concurrent.TimeUnit.SECONDS.toNanos(TrainMeleeExecutor.ROUND_SECONDS);
+        executor.execute(step);
+
+        assertEquals("Attacking a cow for Strength", executor.status());
+        assertEquals(49, ground.size());
+    }
+
+    /** The drop lies there only once the dead animal is gone: the last kill of a round is waited for. */
+    @Test
+    public void onlyTheLastKillOfARoundIsWaitedFor() {
+        style = 1;
+        for (int kill = 1; kill < TrainMeleeExecutor.KILLS_PER_ROUND; kill++) {
+            fightUntilItDies();
+            assertEquals("Attacking a cow for Strength", executor.status());
+        }
+        fightUntilItDies();
         assertEquals("Waiting for the cow's drop", executor.status());
-        Mockito.verify(animal, never()).click(anyString());
 
         when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
         executor.execute(step);
-        Mockito.verify(animal).click("Attack");
+        assertEquals("Attacking a cow for Strength", executor.status());
+    }
+
+    /** One dying animal seen for several ticks is one kill. */
+    @Test
+    public void aDyingAnimalCountsOnce() {
+        ground.add(ItemID.BONES);
+        style = 1;
+        when(animal.click("Attack")).thenReturn(false);
+        fightUntilItDies();
+        for (int tick = 0; tick < 5; tick++) {
+            executor.execute(step);
+        }
+
+        assertEquals(1, ground.size());
+    }
+
+    /** One tick facing the animal, one with it dead beside the player. */
+    private void fightUntilItDies() {
+        inCombat = true;
+        executor.execute(step);
+        inCombat = false;
+        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(mock(Rs2NpcModel.class));
+        executor.execute(step);
+    }
+
+    /** Kills this many; the last one is gone, so its drop lies there. */
+    private void kill(int kills) {
+        style = 1;
+        for (int kill = 0; kill < kills; kill++) {
+            fightUntilItDies();
+        }
+        inCombat = false;
+        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
     }
 
     /** After a quest talk the player still faces that NPC; that is no fight to wait out. */

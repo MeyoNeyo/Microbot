@@ -5,6 +5,8 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
@@ -23,8 +25,10 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * and so on, a round never past a skill's own target. One game action per call: the combat style
  * is set for the skill of the moment, and
  * the nearest free animal is attacked: chickens while that skill is below {@value #CHICKENS_UNTIL}
- * (3 hitpoints, quick and safe kills), cows after that. Bones beside the player are picked up and
- * buried for Prayer, feathers are picked up (one stacked slot). Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests
+ * (3 hitpoints, quick and safe kills), cows after that. After every {@value #KILLS_PER_ROUND} kills
+ * comes one short loot round: bones and feathers around the player, whoever left them there, at most
+ * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds; then the bones are buried for Prayer and
+ * the fight goes on, also when more lies there. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests
  * (a cow hits at most 1). FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land.
  */
 public class TrainMeleeExecutor extends PenExecutor {
@@ -35,9 +39,14 @@ public class TrainMeleeExecutor extends PenExecutor {
     static final WorldPoint CHICKEN_PEN = new WorldPoint(3177, 3296, 0);
     /** Below this level of the trained skill the animals are chickens, from it on cows. */
     static final int CHICKENS_UNTIL = 10;
-    private static final int LOOT_RADIUS = 3;
-    /** Picked up beside the player: bones to bury, feathers (stackable) to keep. */
-    static final List<Integer> LOOT = List.of(ItemID.BONES, ItemID.FEATHER);
+    /** Kills before a loot round: the first drop still lies there after the last kill. */
+    static final int KILLS_PER_ROUND = 3;
+    /** Bones and feathers of each kill; drops others left must not keep the training waiting. */
+    static final int MAX_PICKS = 2 * KILLS_PER_ROUND;
+    static final int ROUND_SECONDS = 10;
+    private static final int LOOT_RADIUS = 5;
+    /** Picked up around the player: bones to bury, feathers (stackable) to keep. */
+    static final Map<Integer, String> LOOT = Map.of(ItemID.BONES, "bones", ItemID.FEATHER, "feathers");
     /** Levels per round; within a round the skills come in {@link #SKILLS} order. */
     static final int ROUND = 5;
     static final List<Skill> SKILLS = List.of(Skill.STRENGTH, Skill.ATTACK, Skill.DEFENCE);
@@ -47,6 +56,11 @@ public class TrainMeleeExecutor extends PenExecutor {
             1, InterfaceID.CombatInterface._1, 3, InterfaceID.CombatInterface._3);
 
     private final Map<Skill, Integer> targets;
+    private final LongSupplier nanos;
+    private int kills;
+    private boolean looting;
+    private int picks;
+    private long lootingSince;
 
     /** The same target for all three. */
     public TrainMeleeExecutor(int level) {
@@ -54,8 +68,48 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     public TrainMeleeExecutor(Map<Skill, Integer> targets) {
+        this(targets, System::nanoTime);
+    }
+
+    TrainMeleeExecutor(Map<Skill, Integer> targets, LongSupplier nanos) {
         super(MAX_FAILED_ATTEMPTS);
         this.targets = Map.copyOf(targets);
+        this.nanos = nanos;
+    }
+
+    @Override
+    protected void killed() {
+        kills++;
+    }
+
+    /** Only the last kill of a round: the earlier drops are looted together with it. */
+    @Override
+    protected boolean waitsForDrop() {
+        return kills >= KILLS_PER_ROUND;
+    }
+
+    /** One pick of the loot round; empty when no round is due or this one is over. */
+    private Optional<Result> lootRound() {
+        if (!looting) {
+            if (kills < KILLS_PER_ROUND) {
+                return Optional.empty();
+            }
+            looting = true;
+            picks = 0;
+            lootingSince = nanos.getAsLong();
+        }
+        if (picks < MAX_PICKS && nanos.getAsLong() - lootingSince < TimeUnit.SECONDS.toNanos(ROUND_SECONDS)) {
+            Map<Integer, String> takes = !Rs2Inventory.isFull() ? LOOT
+                    : Rs2Inventory.hasItem(ItemID.FEATHER) ? Map.of(ItemID.FEATHER, LOOT.get(ItemID.FEATHER)) : Map.of();
+            Optional<Result> looted = takes.isEmpty() ? Optional.empty() : loot(LOOT_RADIUS, takes);
+            if (looted.isPresent()) {
+                picks++;
+                return looted;
+            }
+        }
+        looting = false;
+        kills = 0;
+        return Optional.empty();
     }
 
     /** The skill to train now: the first below the current round's level; empty when all reached their target. */
@@ -100,6 +154,10 @@ public class TrainMeleeExecutor extends PenExecutor {
         if (fight.isPresent()) {
             return fight.get();
         }
+        Optional<Result> looted = lootRound();
+        if (looted.isPresent()) {
+            return looted.get();
+        }
         int bones = Rs2Inventory.count(ItemID.BONES);
         if (bones > 0) {
             if (!Rs2Inventory.interact(ItemID.BONES, "Bury")
@@ -121,14 +179,6 @@ public class TrainMeleeExecutor extends PenExecutor {
         Optional<Result> entering = enter(pen, animal);
         if (entering.isPresent()) {
             return entering.get();
-        }
-        for (int loot : LOOT) {
-            if (!Rs2Inventory.isFull() || (loot == ItemID.FEATHER && Rs2Inventory.hasItem(ItemID.FEATHER))) {
-                Optional<Result> looted = loot(loot, LOOT_RADIUS, loot == ItemID.BONES ? "bones" : "feathers");
-                if (looted.isPresent()) {
-                    return looted.get();
-                }
-            }
         }
         return attack(pen, animal, name(skill));
     }

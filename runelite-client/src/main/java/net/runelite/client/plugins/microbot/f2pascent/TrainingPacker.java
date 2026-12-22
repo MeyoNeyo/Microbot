@@ -113,7 +113,7 @@ final class TrainingPacker implements Prep {
 
     private boolean staysCarried(Rs2ItemModel item, AccountState account) {
         int id = item.getId();
-        return id == ItemID.COINS || TrainMeleeExecutor.LOOT.contains(id) || isGearForEmptySlot(id)
+        return id == ItemID.COINS || TrainMeleeExecutor.LOOT.containsKey(id) || isGearForEmptySlot(id)
                 || !item.isTradeable() && account.getQuests().containsValue(QuestState.IN_PROGRESS);
     }
 

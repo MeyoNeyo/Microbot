@@ -362,3 +362,12 @@ Quest Helper does not take them out again. Settled once per step, so loot never 
 
 The next animal is picked in one client-thread visit. Off that thread, the name of every NPC around
 and the place of every animal were separate visits, each waiting for a frame.
+
+## 2026-12-22: melee loots in short rounds (agreed with the user)
+
+Drops other players leave made the trainer pick up item after item (34 s between two attacks in the
+real run). Now it kills 3 animals in a row, then has one loot round: bones and feathers within 5
+tiles, anyone's, at most 6 picks or 10 seconds. After it the bones are buried and it fights again,
+whatever still lies there. Only the last kill of a round is waited for. A pick is checked by the
+item's quantity: feathers stay one slot, so the slot count called every later pick a failure and cost
+3 seconds each time. Farming a drop (`FarmDropExecutor`) still loots after every kill.
