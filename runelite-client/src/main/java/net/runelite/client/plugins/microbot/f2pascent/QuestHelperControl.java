@@ -40,7 +40,7 @@ interface QuestHelperControl {
 
     /**
      * When the helper is walking up to the NPC its active step talks to and that NPC can already be
-     * reached and seen, ends the walk and clicks "Talk-to"; true when it did.
+     * reached and seen, ends the walk and clicks "Talk-to"; true when it ended the walk.
      */
     boolean talkToStepNpc();
 

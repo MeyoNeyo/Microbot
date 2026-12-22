@@ -28,7 +28,7 @@ public class F2pAscentRunner extends Script {
 
     public enum State {
         IDLE,
-        /** Has a step to run but waits: for the plan, or for {@code Script.run()}'s readiness. */
+        /** Has a step to run but waits: for the plan, the step's requirements, or {@code Script.run()}'s readiness. */
         WAITING,
         WORKING,
         WAITING_FOR_EXECUTOR,

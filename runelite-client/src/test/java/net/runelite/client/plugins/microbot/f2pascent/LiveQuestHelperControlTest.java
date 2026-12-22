@@ -103,6 +103,7 @@ public class LiveQuestHelperControlTest {
         verify(config, never()).setConfiguration(eq("questhelper"), eq("TurnOn"), anyString());
     }
 
+    private boolean clickLands = true;
     private static final WorldPoint HERE = new WorldPoint(3208, 3220, 0);
 
     /** The Cook six tiles away, reachable and in sight, the helper walking to him; each argument breaks one of that. */
@@ -124,7 +125,7 @@ public class LiveQuestHelperControlTest {
                 MockedConstruction<Rs2NpcModel> npcs = Mockito.mockConstruction(Rs2NpcModel.class, (npc, context) -> {
                     when(npc.getWorldLocation()).thenReturn(cook);
                     when(npc.hasLineOfSight()).thenReturn(inSight);
-                    when(npc.click("Talk-to")).thenReturn(true);
+                    when(npc.click("Talk-to")).thenReturn(clickLands);
                 })) {
             player.when(Rs2Player::getWorldLocation).thenReturn(HERE);
             player.when(Rs2Player::isInteracting).thenReturn(busy);
@@ -138,6 +139,14 @@ public class LiveQuestHelperControlTest {
         assertTrue(talks("Talk to the Cook.", HERE.dy(-6), true, true, false));
 
         walker.verify(() -> Rs2Walker.clearWalkingRoute(anyString()));
+    }
+
+    /** Else the next tick would end the helper's new walk again, and so on for ever. */
+    @Test
+    public void anEndedWalkIsReportedEvenWhenTheClickDidNotLand() {
+        clickLands = false;
+
+        assertTrue(talks("Talk to the Cook.", HERE.dy(-6), true, true, false));
     }
 
     @Test

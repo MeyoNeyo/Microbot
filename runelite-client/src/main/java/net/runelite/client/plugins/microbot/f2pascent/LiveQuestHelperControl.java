@@ -149,7 +149,9 @@ final class LiveQuestHelperControl implements QuestHelperControl {
             return false;
         }
         Rs2Walker.clearWalkingRoute("f2pascent: quest NPC in sight");
-        return npc.get().click(TALK);
+        // Also true when the click misses: the walk was ended, so the caller must leave the helper be.
+        npc.get().click(TALK);
+        return true;
     }
 
     /**

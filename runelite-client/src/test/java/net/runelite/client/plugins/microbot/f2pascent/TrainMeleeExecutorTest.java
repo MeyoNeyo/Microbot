@@ -277,4 +277,43 @@ public class TrainMeleeExecutorTest {
 
         assertEquals("Walking to the cow pen", executor.status());
     }
+
+    /** The click is taken and the target set, but no hit ever falls ("I can't reach that"). */
+    @Test
+    public void attacksThatNeverHitEndTheStepAsFailed() {
+        style = 1;
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 500 && result == StepExecutor.Result.WORKING; tick++) {
+            inCombat = false; // the target set by the last click is dropped again
+            result = executor.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+    }
+
+    @Test
+    public void facingAnAnimalForeverWithoutAHitEndsTheStepAsFailed() {
+        style = 1;
+        inCombat = true;
+
+        assertEquals(StepExecutor.Result.FAILED, runUntilOver());
+    }
+
+    @Test
+    public void aLongFightWithHitsIsNoFailure() {
+        style = 1;
+        inCombat = true;
+        player.when(Rs2Player::isInCombat).thenReturn(true);
+
+        assertEquals(StepExecutor.Result.WORKING, runUntilOver());
+    }
+
+    private StepExecutor.Result runUntilOver() {
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 2000 && result == StepExecutor.Result.WORKING; tick++) {
+            result = executor.execute(step);
+        }
+        return result;
+    }
 }

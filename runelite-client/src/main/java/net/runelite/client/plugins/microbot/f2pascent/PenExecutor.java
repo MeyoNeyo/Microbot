@@ -21,8 +21,17 @@ abstract class PenExecutor extends AttemptExecutor {
     private static final int ARRIVE_DISTANCE = 4;
     private static final int THROUGH_GATE_DISTANCE = 2;
 
+    /** Longer than the walk to an animal across the pen: facing one this long without a hit is no fight. */
+    private static final int MAX_FACING_TICKS = Ticks.in(12_000);
+
+    private final int maxAttacksWithoutHit;
+    /** Attacks since the last hit seen; the game may take the click and still not fight. */
+    private int attacksWithoutHit;
+    private int facingTicks;
+
     protected PenExecutor(int maxFailedAttempts) {
         super(maxFailedAttempts);
+        this.maxAttacksWithoutHit = maxFailedAttempts;
     }
 
     /**
@@ -35,9 +44,20 @@ abstract class PenExecutor extends AttemptExecutor {
             // Facing someone elsewhere (a quest NPC just talked to) is no fight.
             return Optional.empty();
         }
-        if (Rs2Player.isInteracting()) {
-            return Optional.of(working("Fighting a " + animal.toLowerCase() + " for " + purpose));
+        boolean facing = Rs2Player.isInteracting();
+        boolean hits = Rs2Player.isInCombat();
+        if (hits) {
+            attacksWithoutHit = 0;
         }
+        if (!facing || hits) {
+            facingTicks = 0;
+        }
+        if (facing && ++facingTicks < MAX_FACING_TICKS) {
+            // Facing it is not hitting it: only a hit is progress that clears the failures.
+            String status = "Fighting a " + animal.toLowerCase() + " for " + purpose;
+            return Optional.of(hits ? working(status) : waiting(status));
+        }
+        facingTicks = 0;
         boolean dying = Microbot.getRs2NpcCache().query().withName(animal)
                 .where(npc -> npc.isDead())
                 .nearestOnClientThread(DROP_DISTANCE) != null;
@@ -79,6 +99,9 @@ abstract class PenExecutor extends AttemptExecutor {
                 || !sleepUntil(Rs2Player::isInteracting, TIMEOUT_MS)) {
             return failedAttempt("Could not attack a " + animal.toLowerCase());
         }
-        return working("Attacking a " + animal.toLowerCase() + " for " + purpose);
+        if (++attacksWithoutHit > maxAttacksWithoutHit) {
+            return failed("Attacked a " + animal.toLowerCase() + " " + maxAttacksWithoutHit + " times without a hit");
+        }
+        return waiting("Attacking a " + animal.toLowerCase() + " for " + purpose);
     }
 }
