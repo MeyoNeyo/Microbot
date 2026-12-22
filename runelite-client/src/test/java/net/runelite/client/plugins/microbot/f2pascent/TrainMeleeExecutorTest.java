@@ -93,7 +93,7 @@ public class TrainMeleeExecutorTest {
         player.when(() -> Rs2Player.getRealSkillLevel(any(Skill.class))).thenAnswer(i -> levels.get(i.<Skill>getArgument(0)));
         player.when(() -> Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS)).thenAnswer(i -> levels.get(Skill.HITPOINTS));
         player.when(Rs2Player::isInteracting).thenAnswer(i -> inCombat);
-        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.COW_PEN);
+        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.itemQuantity(anyInt()))
                 .thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
@@ -111,7 +111,7 @@ public class TrainMeleeExecutorTest {
         });
         tab = Mockito.mockStatic(Rs2Tab.class);
         tile = Mockito.mockStatic(Rs2Tile.class);
-        tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.COW_PEN)).thenReturn(true);
+        tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(true);
         walker = Mockito.mockStatic(Rs2Walker.class);
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
@@ -154,7 +154,7 @@ public class TrainMeleeExecutorTest {
     }
 
     @Test
-    public void setsTheStyleFirstThenAttacksACow() {
+    public void setsTheStyleFirstThenAttacksAChicken() {
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
         assertEquals(1, style);
         Mockito.verify(animal, never()).click(anyString());
@@ -164,7 +164,7 @@ public class TrainMeleeExecutorTest {
     }
 
     @Test
-    public void buriesBonesBeforeTheNextCow() {
+    public void buriesBonesBeforeTheNextChicken() {
         carryBones(1);
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
@@ -193,7 +193,7 @@ public class TrainMeleeExecutorTest {
         return bones;
     }
 
-    /** Rs2Player.isInCombat stays true for ten seconds after the last hit; the next cow need not wait for that. */
+    /** Rs2Player.isInCombat stays true for ten seconds after the last hit; the next chicken need not wait for that. */
     @Test
     public void theNextAnimalIsAttackedAsSoonAsTheLastOneIsGone() {
         style = 1;
@@ -223,32 +223,22 @@ public class TrainMeleeExecutorTest {
         Mockito.verify(animal, never()).click(anyString());
         levels.put(Skill.HITPOINTS, 6);
         executor.execute(step);
-        assertEquals("Attacking a cow for Strength with 6 hitpoints", executor.status());
+        assertEquals("Attacking a chicken for Strength with 6 hitpoints", executor.status());
     }
 
+    /** Cows cost so many hitpoints that a quarter of the time went to resting (run 2026-12-22). */
     @Test
-    public void lowLevelsFightChickensAndHigherOnesCows() {
+    public void everyLevelIsTrainedOnChickens() {
         style = 1;
-        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN);
-        tile.when(() -> Rs2Tile.isTileReachable(TrainMeleeExecutor.CHICKEN_PEN)).thenReturn(true);
-        levels.put(Skill.STRENGTH, 5);
+        for (int level : new int[] {5, 10, 19}) {
+            levels.putAll(Map.of(Skill.STRENGTH, level, Skill.ATTACK, 20, Skill.DEFENCE, 20));
+            inCombat = false;
+            executor.execute(step);
+            assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
+        }
 
-        executor.execute(step);
-
-        Mockito.verify(animal).click("Attack");
         Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Chicken");
         Mockito.verify(npcQuery, never()).withName("Cow");
-    }
-
-    @Test
-    public void fromLevelTenTheTrainedSkillFightsCows() {
-        style = 1;
-
-        executor.execute(step);
-
-        Mockito.verify(animal).click("Attack");
-        Mockito.verify(npcQuery, Mockito.atLeastOnce()).withName("Cow");
-        Mockito.verify(npcQuery, never()).withName("Chicken");
     }
 
     @Test
@@ -296,7 +286,7 @@ public class TrainMeleeExecutorTest {
         kill(TrainMeleeExecutor.KILLS_PER_ROUND - 1);
         executor.execute(step);
 
-        assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
+        assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
         assertEquals(2, ground.size());
     }
 
@@ -326,7 +316,7 @@ public class TrainMeleeExecutorTest {
         nanos += java.util.concurrent.TimeUnit.SECONDS.toNanos(TrainMeleeExecutor.ROUND_SECONDS);
         executor.execute(step);
 
-        assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
+        assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
         assertEquals(49, ground.size());
     }
 
@@ -336,14 +326,14 @@ public class TrainMeleeExecutorTest {
         style = 1;
         for (int kill = 1; kill < TrainMeleeExecutor.KILLS_PER_ROUND; kill++) {
             fightUntilItDies();
-            assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
+            assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
         }
         fightUntilItDies();
-        assertEquals("Waiting for the cow's drop", executor.status());
+        assertEquals("Waiting for the chicken's drop", executor.status());
 
         when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
         executor.execute(step);
-        assertEquals("Attacking a cow for Strength with 15 hitpoints", executor.status());
+        assertEquals("Attacking a chicken for Strength with 15 hitpoints", executor.status());
     }
 
     /** One dying animal seen for several ticks is one kill. */
@@ -387,12 +377,12 @@ public class TrainMeleeExecutorTest {
     public void facingSomeoneAwayFromThePenDoesNotHoldUpTheWalk() {
         style = 1;
         player.when(Rs2Player::isInteracting).thenReturn(true);
-        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.COW_PEN.dy(40));
+        player.when(Rs2Player::getWorldLocation).thenReturn(TrainMeleeExecutor.CHICKEN_PEN.dy(40));
         walker.when(() -> Rs2Walker.walkStep(any(), anyInt())).thenReturn(WalkerState.MOVING);
 
         executor.execute(step);
 
-        assertEquals("Walking to the cow pen", executor.status());
+        assertEquals("Walking to the chicken pen", executor.status());
     }
 
     /** The click is taken and the target set, but no hit ever falls ("I can't reach that"). */

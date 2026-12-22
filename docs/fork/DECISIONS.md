@@ -382,3 +382,9 @@ is known only while the client runs: after a restart the grave is not looked for
 
 A new fight starts from 6 hitpoints instead of 4, since a fight once begun is not broken off. The
 "Attacking" log line says how many hitpoints the player has, so a run shows what cows cost.
+
+## 2026-12-22: melee trains on chickens only (decided by the user)
+
+On cows the player rested for 23% of a 30-minute run and the rest of it stayed at 6 to 7 hitpoints.
+Both melee steps now stay at the chickens at every level. Cows are killed only for what a step
+needs: raw beef in `train-cooking` and `cook-food`, after the training. No route step needs cowhide.

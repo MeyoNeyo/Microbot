@@ -121,7 +121,7 @@ never gets in a step, on a trip that passes the source anyway:
 | `cook-food` | as `train-cooking` | 12 cooked meat for The Corsair Curse |
 | `buy-beads`, `buy-knights-sword-items`, `buy-sandwich-items` | Grand Exchange, need the trade unlock | Imp Catcher; 2 iron bars and a redberry pie; bread and a knife |
 
-`melee-20` and `melee-30` train on the Lumbridge cows (lowest of Attack, Strength, Defence first;
+`melee-20` and `melee-30` train on the Lumbridge chickens (in rounds of five levels, Strength first;
 bones are buried). Mudfoot's Big Adventure has no Quest Helper, so it sits last before Dragon
 Slayer I. Before a step acts, `KitFetcher` takes its kit (`Ledger.KITS`) out of the bank, because
 the Quest Helper does not; before that `RoomMaker` makes inventory room. The two melee steps start

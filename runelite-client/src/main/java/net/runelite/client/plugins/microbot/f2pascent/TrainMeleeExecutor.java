@@ -24,21 +24,18 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * first because it raises the max hit: Strength to 5, Attack to 5, Defence to 5, then each to 10,
  * and so on, a round never past a skill's own target. One game action per call: the combat style
  * is set for the skill of the moment, and
- * the nearest free animal is attacked: chickens while that skill is below {@value #CHICKENS_UNTIL}
- * (3 hitpoints, quick and safe kills), cows after that. After every {@value #KILLS_PER_ROUND} kills
+ * the nearest free chicken is attacked, at every level: 3 hitpoints and hardly a hit back, so no
+ * time goes to resting (cows cost a quarter of it, run 2026-12-22). After every {@value #KILLS_PER_ROUND} kills
  * comes one short loot round: bones and feathers around the player, whoever left them there, at most
  * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds; then the bones are buried for Prayer and
- * the fight goes on, also when more lies there. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests
- * (a cow hits at most 1). FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land.
+ * the fight goes on, also when more lies there. Below {@value #REST_BELOW_HITPOINTS} hitpoints the player rests.
+ * FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land.
  */
 public class TrainMeleeExecutor extends PenExecutor {
     static final int MAX_FAILED_ATTEMPTS = 8;
-    /** Lumbridge cow pen, east of the river (the Quest Helper's Lumbridge diary spot). */
-    static final WorldPoint COW_PEN = new WorldPoint(3257, 3267, 0);
     /** Chicken pen by the mill (the Quest Helper's Cook's Assistant egg spot). */
     static final WorldPoint CHICKEN_PEN = new WorldPoint(3177, 3296, 0);
-    /** Below this level of the trained skill the animals are chickens, from it on cows. */
-    static final int CHICKENS_UNTIL = 10;
+    private static final String ANIMAL = "Chicken";
     /** Kills before a loot round: the first drop still lies there after the last kill. */
     static final int KILLS_PER_ROUND = 3;
     /** Bones and feathers of each kill; drops others left must not keep the training waiting. */
@@ -147,10 +144,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         }
         Skill skill = train.get();
         int level = levels.get(skill);
-        boolean chickens = level < CHICKENS_UNTIL;
-        WorldPoint pen = chickens ? CHICKEN_PEN : COW_PEN;
-        String animal = chickens ? "Chicken" : "Cow";
-        Optional<Result> fight = fight(pen, animal, name(skill) + " " + level + "/" + goal(skill, level));
+        Optional<Result> fight = fight(CHICKEN_PEN, ANIMAL, name(skill) + " " + level + "/" + goal(skill, level));
         if (fight.isPresent()) {
             return fight.get();
         }
@@ -176,11 +170,11 @@ public class TrainMeleeExecutor extends PenExecutor {
             Rs2Tab.switchToInventoryTab();
             return working("Combat style set for " + name(skill));
         }
-        Optional<Result> entering = enter(pen, animal);
+        Optional<Result> entering = enter(CHICKEN_PEN, ANIMAL);
         if (entering.isPresent()) {
             return entering.get();
         }
-        return attack(pen, animal, name(skill));
+        return attack(CHICKEN_PEN, ANIMAL, name(skill));
     }
 
     private static String name(Skill skill) {

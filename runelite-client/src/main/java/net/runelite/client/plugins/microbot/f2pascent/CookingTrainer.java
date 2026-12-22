@@ -24,6 +24,8 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  */
 public class CookingTrainer extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 4;
+    /** Lumbridge cow pen, east of the river (the Quest Helper's Lumbridge diary spot). */
+    static final WorldPoint COW_PEN = new WorldPoint(3257, 3267, 0);
     /** The Lumbridge Castle kitchen range (the Quest Helper's Lumbridge diary bread step). */
     static final WorldPoint LUMBRIDGE_RANGE = new WorldPoint(3212, 3216, 0);
     private static final int NEAR = 3;
@@ -41,7 +43,7 @@ public class CookingTrainer extends AttemptExecutor {
     private final int burnt;
 
     public CookingTrainer(int level, int stock, int burnt) {
-        this(new FarmDropExecutor(TrainMeleeExecutor.COW_PEN, "Cow", ItemID.RAW_BEEF, Integer.MAX_VALUE, "raw beef"),
+        this(new FarmDropExecutor(COW_PEN, "Cow", ItemID.RAW_BEEF, Integer.MAX_VALUE, "raw beef"),
                 level, stock, burnt);
     }
 
@@ -62,7 +64,7 @@ public class CookingTrainer extends AttemptExecutor {
         if (cooking >= level && cooked >= stock && burned >= burnt) {
             return done("Cooking " + cooking + ", " + cooked + " cooked meat, " + burned + " burnt");
         }
-        boolean amongCows = near(TrainMeleeExecutor.COW_PEN, PenExecutor.PEN_RADIUS);
+        boolean amongCows = near(COW_PEN, PenExecutor.PEN_RADIUS);
         // Among the cows the character animates from fighting, not cooking.
         if (!amongCows && Rs2Player.isAnimating()) {
             if (raw > 0 && sleepUntil(() -> Rs2Inventory.count(ItemID.RAW_BEEF) < raw, COOK_TIMEOUT_MS)) {
