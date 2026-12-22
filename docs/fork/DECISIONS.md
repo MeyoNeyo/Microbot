@@ -432,3 +432,11 @@ clicks in a row happened, and eight would have ended the step.
 The melee training picks up bones and feathers and buries the bones only until Prayer is 20. After that it
 only fights, until the melee levels of the step are reached. No route step uses the feathers, and Demon
 Slayer farms its own bones. The world stays a random one: the user does not want it chosen by ping.
+
+## 2026-12-22: Aggie's dialogue is matched on its fixed words
+
+The route stopped at `make-yellow-dye`: none of the wanted options matched Aggie's first menu. The wiki and
+the Quest Helper write that option differently (with and without a comma), so the dye steps now match only the
+words both share, and accept her other opening too. Since March 2025 the game also has a make interface for
+these dyes; it is answered when it opens. A menu without a wanted option now logs what it did show
+(`event=dialogue npc=... wanted=... shown=...`).

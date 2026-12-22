@@ -5,22 +5,28 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 /**
  * Gets an item from an NPC through dialogue rather than a shop (a beer from the Blue Moon Inn
  * bartender, dyes from Aggie), one game action per call: walk there, talk, then pick the first
- * dialogue option that names one of {@code options} or click to continue. Done once the inventory
+ * dialogue option that names one of {@code options} or click to continue. A make interface that opens
+ * during the talk (Aggie's dyes have one) is answered with {@code itemName}. Done once the inventory
  * holds {@code quantity}. A talk that ends without the item, or a menu without a wanted option, is
  * a failed attempt; {@value #MAX_FAILED_ATTEMPTS} in a row end the step as FAILED (out of coins or
  * ingredients, say). Ingredients the NPC takes per item (two onions per yellow dye) are taken out of
  * the nearest bank first when not carried, for all the items still to get, so the route needs no
  * bank step whose done-check would undo itself as the ingredients are used up.
  */
+@Slf4j
 public class TalkBuyExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int ARRIVE_DISTANCE = 4;
@@ -29,6 +35,7 @@ public class TalkBuyExecutor extends AttemptExecutor {
     private static final int DIALOGUE_TIMEOUT_MS = 4000;
     /** Two game ticks: a dialogue page follows on the click within that. */
     private static final int PAGE_TIMEOUT_MS = 1200;
+    private static final int PRODUCT_TIMEOUT_MS = 3000;
 
     private final WorldPoint spot;
     private final String npcName;
@@ -69,9 +76,14 @@ public class TalkBuyExecutor extends AttemptExecutor {
             countAtTalk = -1;
             return done("Have " + have + " " + itemName);
         }
+        if (Rs2Widget.isProductionWidgetOpen()) {
+            return make(have);
+        }
         if (Rs2Dialogue.isInDialogue()) {
             if (Rs2Dialogue.hasSelectAnOption()) {
                 if (!Rs2Dialogue.clickOption(options)) {
+                    log.info(F2paLog.format("dialogue", "npc", npcName, "wanted", String.join(" | ", options),
+                            "shown", shownOptions()));
                     return failedAttempt("No option to get a " + itemName + " from " + npcName);
                 }
                 // Until the answer is taken, the menu still shows: do not answer it twice.
@@ -85,7 +97,8 @@ public class TalkBuyExecutor extends AttemptExecutor {
             return talking(have);
         }
         if (countAtTalk >= 0 && have <= countAtTalk && sleepUntil(
-                () -> Rs2Dialogue.isInDialogue() || Rs2Inventory.count(itemId) > countAtTalk, PAGE_TIMEOUT_MS)) {
+                () -> Rs2Dialogue.isInDialogue() || Rs2Widget.isProductionWidgetOpen()
+                        || Rs2Inventory.count(itemId) > countAtTalk, PAGE_TIMEOUT_MS)) {
             // Between two pages no dialogue shows for a moment: the talk was not over yet.
             return waiting("Talking to " + npcName);
         }
@@ -117,6 +130,23 @@ public class TalkBuyExecutor extends AttemptExecutor {
         }
         countAtTalk = have;
         return waiting("Talking to " + npcName);
+    }
+
+    private Result make(int have) {
+        if (quantity - have == 1) {
+            // The menu remembers "All", which would use up ingredients meant for another step.
+            Rs2Widget.enableQuantityOption("1");
+        }
+        if (!Rs2Widget.handleProcessingInterface(itemName)
+                || !sleepUntil(() -> Rs2Inventory.count(itemId) > have, PRODUCT_TIMEOUT_MS)) {
+            return failedAttempt("Chose but got no " + itemName + " from " + npcName);
+        }
+        countAtTalk = -1;
+        return working("Got a " + itemName + " from " + npcName);
+    }
+
+    private static String shownOptions() {
+        return Rs2Dialogue.getDialogueOptions().stream().map(Widget::getText).collect(Collectors.joining(" | "));
     }
 
     private Result fetchIngredient(int id, int wanted) {

@@ -9,8 +9,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
@@ -24,6 +27,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.walker.WalkerState;
+import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -52,6 +56,8 @@ public class TalkBuyExecutorTest {
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Rs2Bank> bank;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Widget> widget;
+    private boolean makeOpen;
 
     @Before
     public void setUp() {
@@ -105,6 +111,8 @@ public class TalkBuyExecutorTest {
             bankOnions -= amount;
             return true;
         });
+        widget = Mockito.mockStatic(Rs2Widget.class);
+        widget.when(Rs2Widget::isProductionWidgetOpen).thenAnswer(i -> makeOpen);
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
                 .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
@@ -117,6 +125,7 @@ public class TalkBuyExecutorTest {
     @After
     public void tearDown() {
         global.close();
+        widget.close();
         bank.close();
         walker.close();
         player.close();
@@ -192,6 +201,107 @@ public class TalkBuyExecutorTest {
                 Map.of(ItemID.ONION, 2));
 
         assertEquals(StepExecutor.Result.FAILED, run(aggie, 3));
+    }
+
+    /** Matches as {@link Rs2Dialogue#clickOption(String...)} does: the first option holding a wanted text. */
+    private void aggieAnswers(String colour, String opening, Runnable colourChosen) {
+        String[][] pages = {
+            {"Cool, do you turn people into frogs?", opening, "You mad old witch, you can't help me."},
+            {"What do you need to make red dye?", "What do you need to make yellow dye?",
+                "What do you need to make blue dye?"},
+            {"I can do without dye at that price.", "Okay, make me some " + colour + " dye please."}};
+        String[] right = {opening, "What do you need to make " + colour + " dye?",
+            "Okay, make me some " + colour + " dye please."};
+        AtomicInteger page = new AtomicInteger();
+        dialogue.when(() -> Rs2Dialogue.clickOption(any(String[].class))).thenAnswer(i -> {
+            Optional<String> hit = Arrays.stream(pages[page.get()]).filter(shown -> Arrays.stream(i.getArguments())
+                    .anyMatch(wanted -> shown.toLowerCase().contains(((String) wanted).toLowerCase()))).findFirst();
+            if (hit.isEmpty()) {
+                return false;
+            }
+            assertEquals(right[page.get()], hit.get());
+            if (page.get() == 1 && colourChosen != null) {
+                page.set(0);
+                inDialogue = false;
+                colourChosen.run();
+            } else if (page.incrementAndGet() == pages.length) {
+                page.set(0);
+                menu = false;
+                beers++;
+                onions -= 2;
+            }
+            return true;
+        });
+    }
+
+    private StepExecutor aggie(String stepId) {
+        player.when(Rs2Player::getWorldLocation).thenReturn(F2pRoute.AGGIE);
+        return StepExecutors.create().get(stepId);
+    }
+
+    private StepExecutor.Result runDye(StepExecutor executor) {
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 50 && result == StepExecutor.Result.WORKING; tick++) {
+            result = executor.execute(step);
+        }
+        return result;
+    }
+
+    /** Run 2026-12-22: no option of Aggie's first menu matched and the route ended there. */
+    @Test
+    public void aggieMakesTheYellowDyesHoweverTheOpeningOptionIsWritten() {
+        for (String opening : List.of("Can you make dyes for me, please?", "Can you make dyes for me please?",
+                "What could you make for me?")) {
+            beers = 0;
+            onions = 4;
+            aggieAnswers("yellow", opening, null);
+
+            assertEquals(opening, StepExecutor.Result.DONE, runDye(aggie(F2pRoute.MAKE_YELLOW_DYE)));
+
+            assertEquals(2, beers);
+        }
+    }
+
+    @Test
+    public void redAndBlueDyeFollowTheirOwnColour() {
+        inventory.when(() -> Rs2Inventory.count(ItemID.REDBERRIES)).thenReturn(3);
+        inventory.when(() -> Rs2Inventory.count(ItemID.WOADLEAF)).thenReturn(2);
+        inventory.when(() -> Rs2Inventory.count(ItemID.REDDYE)).thenAnswer(i -> beers);
+        inventory.when(() -> Rs2Inventory.count(ItemID.BLUEDYE)).thenAnswer(i -> beers);
+
+        aggieAnswers("red", "Can you make dyes for me, please?", null);
+        assertEquals(StepExecutor.Result.DONE, runDye(aggie(F2pRoute.MAKE_RED_DYE)));
+
+        beers = 0;
+        aggieAnswers("blue", "Can you make dyes for me, please?", null);
+        assertEquals(StepExecutor.Result.DONE, runDye(aggie(F2pRoute.MAKE_BLUE_DYE)));
+    }
+
+    @Test
+    public void aMakeInterfaceDuringTheTalkIsAnsweredWithTheDye() {
+        onions = 4;
+        aggieAnswers("yellow", "Can you make dyes for me, please?", () -> makeOpen = true);
+        widget.when(() -> Rs2Widget.handleProcessingInterface("yellow dye")).thenAnswer(i -> {
+            makeOpen = false;
+            beers++;
+            onions -= 2;
+            return true;
+        });
+
+        assertEquals(StepExecutor.Result.DONE, runDye(aggie(F2pRoute.MAKE_YELLOW_DYE)));
+
+        assertEquals(2, beers);
+        // Only for the last one: with two to go, "All" is what is wanted.
+        widget.verify(() -> Rs2Widget.enableQuantityOption("1"));
+    }
+
+    @Test
+    public void aMakeInterfaceThatGivesNothingEndsTheStepAsFailed() {
+        onions = 4;
+        inDialogue = false;
+        makeOpen = true;
+
+        assertEquals(StepExecutor.Result.FAILED, runDye(aggie(F2pRoute.MAKE_YELLOW_DYE)));
     }
 
     /** Between two pages no dialogue shows for a moment; a talk is over only when none follows. */

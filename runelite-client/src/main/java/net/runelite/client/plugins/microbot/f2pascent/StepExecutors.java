@@ -23,6 +23,17 @@ public final class StepExecutors {
     }
 
     /**
+     * The words that stay the same however the option is punctuated: sources differ on "Can you make
+     * dyes for me(,) please?". Either opening leads to the question about the colour.
+     */
+    private static TalkBuyExecutor aggieDye(String colour, int dyeId, int quantity, Map<Integer, Integer> perDye) {
+        return new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
+                List.of("make dyes for me", "What could you make for me", "need to make " + colour + " dye",
+                        "make me some " + colour + " dye"),
+                dyeId, quantity, colour + " dye", perDye);
+    }
+
+    /**
      * New executors each time, so a restarted runner starts with clean attempt counts. Every quest
      * step and quest part whose quest has a built-in Quest Helper runs through it.
      */
@@ -62,14 +73,8 @@ public final class StepExecutors {
                 ObjectID.FAI_VARROCK_POSH_SINK, "sink", ItemID.BUCKET_EMPTY, ItemID.BUCKET_WATER, 2, "bucket of water"));
         executors.put(F2pRoute.MAKE_SOFT_CLAY,
                 new CombineExecutor(ItemID.BUCKET_WATER, ItemID.CLAY, ItemID.SOFTCLAY, 1, "Soft clay"));
-        executors.put(F2pRoute.MAKE_YELLOW_DYE, new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
-                List.of("Can you make dyes for me please?", "What do you need to make yellow dye?",
-                        "Okay, make me some yellow dye please."),
-                ItemID.YELLOWDYE, 2, "yellow dye", Map.of(ItemID.ONION, 2)));
-        executors.put(F2pRoute.MAKE_RED_DYE, new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
-                List.of("Can you make dyes for me please?", "What do you need to make red dye?",
-                        "Okay, make me some red dye please."),
-                ItemID.REDDYE, 1, "red dye", Map.of(ItemID.REDBERRIES, 3)));
+        executors.put(F2pRoute.MAKE_YELLOW_DYE, aggieDye("yellow", ItemID.YELLOWDYE, 2, Map.of(ItemID.ONION, 2)));
+        executors.put(F2pRoute.MAKE_RED_DYE, aggieDye("red", ItemID.REDDYE, 1, Map.of(ItemID.REDBERRIES, 3)));
         executors.put(F2pRoute.BUY_ROPE, new ShopBuyExecutor(F2pRoute.NED, "Ned", ItemID.ROPE, "rope"));
         executors.put(F2pRoute.BUY_BEADS, new GrandExchangeBuyExecutor(List.of(
                 new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, BEAD_MAX_PRICE),
@@ -106,10 +111,7 @@ public final class StepExecutors {
                 GatherExecutor.Source.object("Cabbage", "Pick"), ItemID.CABBAGE, 1, "cabbage"));
         executors.put(F2pRoute.WEAR_BKF_DISGUISE,
                 new WearExecutor(List.of(ItemID.BRONZE_MED_HELM, ItemID.IRON_CHAINBODY), "the black knights' disguise"));
-        executors.put(F2pRoute.MAKE_BLUE_DYE, new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
-                List.of("Can you make dyes for me please?", "What do you need to make blue dye?",
-                        "Okay, make me some blue dye please."),
-                ItemID.BLUEDYE, 1, "blue dye", Map.of(ItemID.WOADLEAF, 2)));
+        executors.put(F2pRoute.MAKE_BLUE_DYE, aggieDye("blue", ItemID.BLUEDYE, 1, Map.of(ItemID.WOADLEAF, 2)));
         executors.put(F2pRoute.MAKE_ORANGE_DYE,
                 new CombineExecutor(ItemID.REDDYE, ItemID.YELLOWDYE, ItemID.ORANGEDYE, 1, "Orange dye"));
         executors.put(F2pRoute.BUY_EYE_OF_NEWT,
