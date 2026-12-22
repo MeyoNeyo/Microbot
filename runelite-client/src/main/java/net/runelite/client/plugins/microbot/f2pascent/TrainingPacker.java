@@ -20,8 +20,8 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
  * <p>
  * Coins and the training's own loot stay carried, and so do untradeable items while any quest is in
  * progress: the Quest Helper does not take those out of the bank again. Settled once per step, so
- * loot never sends the training back to the bank. After {@value #MAX_FAILED_ATTEMPTS} actions in a
- * row that do not land it gives up for that step, and the training goes on as it is.
+ * loot never sends the training back to the bank. After {@value #MAX_FAILED_ATTEMPTS} deposits in a
+ * row that do not land it goes on to the gear; after as many other misses the training goes on as it is.
  */
 @Slf4j
 final class TrainingPacker implements Prep {
@@ -31,6 +31,8 @@ final class TrainingPacker implements Prep {
 
     private final Loadout gear;
     private final Set<String> settled = new HashSet<>();
+    /** Steps whose deposit was given up; their gear is still taken out. */
+    private final Set<String> depositGivenUp = new HashSet<>();
     private boolean bankOpenedHere;
     private int failedAttempts;
     private boolean missed;
@@ -47,7 +49,7 @@ final class TrainingPacker implements Prep {
         if (!STEPS.contains(step.getId()) || settled.contains(step.getId())) {
             return false;
         }
-        boolean due = hasItemsToBank(account) || gearInBank().isPresent();
+        boolean due = depositDue(step, account) || gearInBank().isPresent();
         if (!due) {
             settled.add(step.getId());
         }
@@ -62,7 +64,7 @@ final class TrainingPacker implements Prep {
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
-        boolean toBank = STEPS.contains(step.getId()) && hasItemsToBank(account);
+        boolean toBank = STEPS.contains(step.getId()) && depositDue(step, account);
         Optional<Integer> toWear = STEPS.contains(step.getId()) ? gearInBank() : Optional.empty();
         if (!toBank && toWear.isEmpty()) {
             closeBank();
@@ -80,6 +82,12 @@ final class TrainingPacker implements Prep {
         if (toBank) {
             if (!Rs2Bank.depositAllExcept((Rs2ItemModel item) -> staysCarried(item, account))
                     || !sleepUntil(() -> !hasItemsToBank(account), BANK_TIMEOUT_MS)) {
+                if (failedAttempts + 1 >= MAX_FAILED_ATTEMPTS) {
+                    failedAttempts = 0;
+                    missed = true;
+                    depositGivenUp.add(step.getId());
+                    return "Could not bank what the training does not use: it stays carried";
+                }
                 return failed(step, "Could not bank what the training does not use");
             }
             log.info(F2paLog.format("pack", "step", step.getId(), "free", Rs2Inventory.emptySlotCount()));
@@ -93,6 +101,10 @@ final class TrainingPacker implements Prep {
         log.info(F2paLog.format("pack", "step", step.getId(), "gear", id));
         failedAttempts = 0;
         return "Took gear " + id + " out of the bank";
+    }
+
+    private boolean depositDue(Step step, AccountState account) {
+        return !depositGivenUp.contains(step.getId()) && hasItemsToBank(account);
     }
 
     private boolean hasItemsToBank(AccountState account) {

@@ -25,7 +25,7 @@ const GUARDRAILS = [
   "UnsafeUsageGuardTest",
   "WalkerArchitectureGuardTest",
 ];
-const MAX_RELATED_TESTS = 40;
+const MAX_RELATED_TESTS = 60;
 
 const root = repoRoot();
 process.chdir(root);
@@ -157,17 +157,20 @@ function walk(dir, out = []) {
 }
 const testFiles = existsSync(TEST_SRC) ? walk(TEST_SRC) : [];
 const testName = (f) => basename(f, ".java");
-const related = new Set(javaChanged.filter((f) => f.startsWith(TEST_SRC) && /Tests?$/.test(testName(f))).map(testName));
+// Tests changed here or named after a changed class come first, so the cap never drops those.
+const direct = new Set(javaChanged.filter((f) => f.startsWith(TEST_SRC) && /Tests?$/.test(testName(f))).map(testName));
+const related = new Set();
 for (const f of mainChanged.filter((f) => f.startsWith(MAIN_SRC))) {
   const cls = testName(f);
   const word = new RegExp(`\\b${cls}\\b`);
   for (const t of testFiles) {
     const name = testName(t);
     if (!/Tests?$/.test(name)) continue;
-    if (name.startsWith(cls) || word.test(readFileSync(t, "utf8"))) related.add(name);
+    if (name.startsWith(cls)) direct.add(name);
+    else if (word.test(readFileSync(t, "utf8"))) related.add(name);
   }
 }
-const relatedList = [...related].sort();
+const relatedList = [...new Set([...[...direct].sort(), ...[...related].sort()])];
 if (relatedList.length > MAX_RELATED_TESTS) {
   console.log(`note related tests capped at ${MAX_RELATED_TESTS} of ${relatedList.length}; run verify-full.mjs for all`);
 }

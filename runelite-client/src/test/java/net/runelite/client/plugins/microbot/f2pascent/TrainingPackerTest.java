@@ -44,6 +44,7 @@ public class TrainingPackerTest {
     private AccountState account = AccountState.builder().build();
     private boolean bankOpen;
     private boolean bankReachable = true;
+    private boolean depositWorks = true;
     private int bankVisits;
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Rs2Equipment> equipment;
@@ -90,7 +91,7 @@ public class TrainingPackerTest {
         bank.when(() -> Rs2Bank.depositAllExcept(Mockito.<Predicate<Rs2ItemModel>>any())).thenAnswer(i -> {
             Predicate<Rs2ItemModel> keep = i.getArgument(0);
             for (int id : List.copyOf(carried)) {
-                if (!keep.test(item(id))) {
+                if (depositWorks && !keep.test(item(id))) {
                     carried.remove(id);
                     banked.add(id);
                 }
@@ -149,6 +150,18 @@ public class TrainingPackerTest {
 
         assertEquals(EnumSet.of(EquipmentInventorySlot.WEAPON, EquipmentInventorySlot.SHIELD), worn);
         assertEquals(Set.of(), carried);
+        assertFalse(bankOpen);
+    }
+
+    @Test
+    public void aDepositThatFailsStillGetsTheSwordOutOfTheBank() {
+        depositWorks = false;
+        banked.add(ItemID.BRONZE_SWORD);
+        carried.add(ItemID.SPADE);
+
+        prepare(melee);
+
+        assertTrue(worn.contains(EquipmentInventorySlot.WEAPON));
         assertFalse(bankOpen);
     }
 
