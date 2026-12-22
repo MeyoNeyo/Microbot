@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import java.time.Instant;
 import java.util.List;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -24,9 +25,11 @@ public class GraveCollectorTest {
     private boolean inDeathsOffice;
     private int wilderness;
     private MockedStatic<Rs2Death> death;
+    private MockedStatic<Rs2Inventory> inventory;
 
     @Before
     public void setUp() {
+        inventory = Mockito.mockStatic(Rs2Inventory.class);
         death = Mockito.mockStatic(Rs2Death.class);
         death.when(Rs2Death::getLastDeathTime).thenAnswer(i -> died);
         death.when(Rs2Death::hasGrave).thenAnswer(i -> grave);
@@ -43,6 +46,7 @@ public class GraveCollectorTest {
     @After
     public void tearDown() {
         death.close();
+        inventory.close();
     }
 
     private void die(int second) {
@@ -117,6 +121,47 @@ public class GraveCollectorTest {
         inDeathsOffice = false;
         assertTrue(collector.due(step, account));
         assertEquals("Emptied the grave", collector.make(step, account));
+    }
+
+    @Test
+    public void aStayInDeathsDomainThatNeverEndsIsGivenUp() {
+        die(1);
+        inDeathsOffice = true;
+
+        for (int tick = 0; tick < GraveCollector.MAX_DOMAIN_TICKS; tick++) {
+            assertTrue(collector.due(step, account));
+            collector.make(step, account);
+        }
+
+        assertFalse(collector.due(step, account));
+    }
+
+    /** The varbit is briefly zero during the second death; that is no emptied grave. */
+    @Test
+    public void aSecondDeathDuringTheWalkIsNotForgotten() {
+        die(1);
+        assertTrue(collector.due(step, account));
+        death.when(() -> Rs2Death.recoverItems(anyInt())).thenAnswer(i -> {
+            die(2);
+            grave = false;
+            return false;
+        });
+
+        assertEquals("Died again on the way to the grave", collector.make(step, account));
+
+        death.verify(Rs2Death::clearDeathState, Mockito.never());
+        grave = true;
+        assertFalse(collector.due(step, account));
+    }
+
+    @Test
+    public void aFullInventoryIsNamedAsTheReason() {
+        inventory.when(Rs2Inventory::isFull).thenReturn(true);
+        collectable = false;
+        die(1);
+        collector.due(step, account);
+
+        assertEquals("Could not empty the grave, inventory full (1/3)", collector.make(step, account));
     }
 
     @Test

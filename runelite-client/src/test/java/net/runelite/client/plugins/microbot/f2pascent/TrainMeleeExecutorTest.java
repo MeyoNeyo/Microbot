@@ -356,6 +356,9 @@ public class TrainMeleeExecutorTest {
         for (int tick = 0; tick < 5; tick++) {
             executor.execute(step);
         }
+        // Counted per tick this would be a full round by now, looted once the corpse is gone.
+        when(npcQuery.nearestOnClientThread(anyInt())).thenReturn(null);
+        executor.execute(step);
 
         assertEquals(1, ground.size());
     }

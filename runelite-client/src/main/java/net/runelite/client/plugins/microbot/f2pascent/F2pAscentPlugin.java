@@ -61,7 +61,9 @@ public class F2pAscentPlugin extends Plugin {
     private void startRunner() {
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
-        runner.prepare(new GraveCollector(), new GearKeeper(F2pRoute.STARTER_LOADOUT), new TrainingPacker(F2pRoute.STARTER_LOADOUT),
+        // Gear before the grave: worn gear makes room when a grave does not fit in one go.
+        runner.prepare(new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
+                new TrainingPacker(F2pRoute.STARTER_LOADOUT),
                 new RoomMaker(F2pRoute.build()), new KitFetcher());
         runner.start();
     }
