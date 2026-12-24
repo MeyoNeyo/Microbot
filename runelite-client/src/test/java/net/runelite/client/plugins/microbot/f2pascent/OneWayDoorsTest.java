@@ -60,6 +60,6 @@ public class OneWayDoorsTest {
     /** Before any prep that may walk to a bank or a grave from inside the manor. */
     @Test
     public void theWalkerIsToldBeforeAnythingWalks() {
-        assertEquals(OneWayDoors.class, Arrays.stream(F2pAscentPlugin.preps(null)).findFirst().orElseThrow().getClass());
+        assertEquals(OneWayDoors.class, Arrays.stream(F2pAscentPlugin.preps(null, null)).findFirst().orElseThrow().getClass());
     }
 }

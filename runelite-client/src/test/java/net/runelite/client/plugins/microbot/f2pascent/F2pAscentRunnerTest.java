@@ -163,6 +163,7 @@ public class F2pAscentRunnerTest {
         private boolean due;
         private boolean interrupts;
         private boolean beforeRequirements;
+        private boolean afterFailure;
         private int makes;
 
         @Override
@@ -185,6 +186,11 @@ public class F2pAscentRunnerTest {
         @Override
         public boolean beforeRequirements() {
             return beforeRequirements;
+        }
+
+        @Override
+        public boolean afterFailure() {
+            return afterFailure;
         }
     }
 
@@ -284,6 +290,28 @@ public class F2pAscentRunnerTest {
         runner.act(Optional.empty(), ready);
 
         assertEquals(0, ready.calls);
+    }
+
+    /** What the player dropped would otherwise lie there until it is gone, with the runner standing by. */
+    @Test
+    public void afterAFailedStepAGraveIsStillCollectedAndTheStepStaysFailed() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.FAILED);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom room = new FakeRoom();
+        FakeRoom grave = new FakeRoom();
+        grave.afterFailure = true;
+        runner.prepare(room, grave);
+        runner.act(snapshot(false));
+        room.due = true;
+        grave.due = true;
+
+        runner.act(snapshot(false));
+        runner.act(snapshot(false));
+
+        assertEquals(1, grave.makes);
+        assertEquals("only what must still happen", 0, room.makes);
+        assertEquals(1, bank.calls);
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.FAILED, "fixed FAILED"), runner.getStatus());
     }
 
     @Test

@@ -21,6 +21,11 @@ public interface Prep {
         return false;
     }
 
+    /** Whether it also goes on after a step failed for good and the runner stopped with the route. */
+    default boolean afterFailure() {
+        return false;
+    }
+
     /** Whether the last action did not land; the runner then waits a moment before the next. */
     default boolean missed() {
         return false;

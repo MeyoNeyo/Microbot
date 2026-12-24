@@ -18,7 +18,7 @@ import net.runelite.client.plugins.microbot.Script;
  * so it is a {@link Script}: it runs behind {@code Script.run()}'s readiness checks and announces
  * its start. Every tick it takes the reader's latest plan and hands the current step to the
  * executor registered for it; a step without one is shown, not run. After a FAILED step it stops
- * acting until it is restarted.
+ * with the route until it is restarted, and only does what a prep must still do ({@link Prep#afterFailure()}).
  */
 @Slf4j
 @Singleton
@@ -149,6 +149,7 @@ public class F2pAscentRunner extends Script {
     void act(Optional<F2pAscentScript.Snapshot> snapshot, BooleanSupplier ready) {
         quick = false;
         if (status.getState() == State.FAILED) {
+            actWhileStopped(snapshot, ready);
             return;
         }
         if (snapshot.isEmpty()) {
@@ -168,6 +169,7 @@ public class F2pAscentRunner extends Script {
         StepExecutor executor = executors.get(step.getId());
         if (executor == null) {
             setStatus(new Status(State.WAITING_FOR_EXECUTOR, ""), step);
+            actWhileStopped(snapshot, ready);
             return;
         }
         // Only before the step starts: a step under way may use its required items up.
@@ -231,6 +233,31 @@ public class F2pAscentRunner extends Script {
         if (executor.ownsScriptStatus()) {
             Microbot.status = step.getTitle() + ": " + executor.status();
         }
+    }
+
+    /** The status keeps saying why the route stopped. */
+    private void actWhileStopped(Optional<F2pAscentScript.Snapshot> snapshot, BooleanSupplier ready) {
+        if (missTicks > 0) {
+            missTicks--;
+            return;
+        }
+        Optional<Step> step = snapshot.flatMap(read -> read.getPlan().getCurrent()).map(Plan.Current::getStep);
+        if (step.isEmpty()) {
+            return;
+        }
+        AccountState account = snapshot.get().getAccount();
+        Optional<Prep> first = preps.stream()
+                .filter(prep -> prep.afterFailure() && prep.due(step.get(), account)).findFirst();
+        if (first.isEmpty() || !ready.getAsBoolean()) {
+            return;
+        }
+        Food eats = food;
+        if (eats != null && eats.due()) {
+            Microbot.status = eats.eat();
+            return;
+        }
+        Microbot.status = first.get().make(step.get(), account);
+        missTicks = first.get().missed() ? MISS_TICKS : 0;
     }
 
     /** Stops the executor of the step that ran last, once; a no-op when none ran. */

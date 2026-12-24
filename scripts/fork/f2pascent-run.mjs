@@ -10,12 +10,13 @@
 //               executor result, and each failure with the log lines around it
 // Stops the client (the whole process tree) after N minutes (default 5), or at once on a runner
 // FAILED event, a step without an executor (where the coded route ends), an [F2PA] error or a
-// fatal exception.
+// fatal exception. After a death the stop waits (at most 10 minutes) until F2P Ascent has picked up
+// what was dropped; only a fatal exception, Ctrl+C or a client that exits by itself does not wait.
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSummary, isProblemLine, parseArgs, parseEvent, refusal, runDirName, stopReason } from "./f2pa-events.mjs";
+import { buildSummary, createStopGate, GRAVE_WAIT_MS, isProblemLine, parseArgs, parseEvent, refusal, runDirName } from "./f2pa-events.mjs";
 import { gradleCommand, repoRoot } from "./lib.mjs";
 
 const EXIT_WAIT_MS = 20_000;
@@ -56,6 +57,8 @@ function main() {
 
   let stoppedBecause = null;
   let timer = null;
+  let graveTimer = null;
+  const gate = createStopGate();
   let finished = false;
   const stop = (reason) => {
     if (stoppedBecause) return;
@@ -68,6 +71,7 @@ function main() {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
+    clearTimeout(graveTimer);
     const summary = buildSummary({ startedAt, endedAt: new Date(), stoppedBecause: `${stoppedBecause ?? "client exited"} (${exit})`, lines });
     writeFileSync(join(dir, "summary.md"), summary);
     clientLog.end();
@@ -76,14 +80,24 @@ function main() {
     process.exit(0);
   };
 
+  /** Stops now, or holds the stop while a grave is still to be emptied. */
+  const settle = (reason) => {
+    if (reason) return stop(reason);
+    if (!gate.held() || graveTimer || stoppedBecause) return;
+    console.log(`\nwaiting for the grave before stopping: ${gate.held()}`);
+    graveTimer = setTimeout(
+      () => stop(`${gate.held()} (grave not settled after ${GRAVE_WAIT_MS / 60_000} min)`),
+      GRAVE_WAIT_MS,
+    );
+  };
+
   const onLine = (line) => {
     lines.push(line);
     clientLog.write(line + "\n");
     const event = parseEvent(line);
     if (event || isProblemLine(line)) eventsLog.write(line + "\n");
     if (event) console.log(line.slice(line.indexOf("[F2PA]")));
-    const reason = stopReason(line);
-    if (reason) stop(reason);
+    settle(gate.onLine(line));
   };
   let buf = "";
   const feed = (chunk) => {
@@ -100,7 +114,7 @@ function main() {
     finish(`exit code ${code}`);
   });
 
-  timer = setTimeout(() => stop(`time limit of ${minutes} min reached`), minutes * 60_000);
+  timer = setTimeout(() => settle(gate.request(`time limit of ${minutes} min reached`)), minutes * 60_000);
   process.on("SIGINT", () => stop("interrupted (Ctrl+C)"));
 }
 

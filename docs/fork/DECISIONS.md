@@ -472,3 +472,17 @@ for a blocked tile with a small budget that does not reach it from far away. Eig
 the Al Kharid furnace, the spinning wheel, the mill, the range and the sink) and moved one tile. `RouteSpotsTest`
 now checks that each spot is standable and that a route from the Draynor bank reaches it. A walk that is
 refused every other tick now ends the step: only a step made resets the failure count.
+
+## 2026-12-24: the client closes only after a death's items are picked up (asked by the user)
+
+`DeathLog` keeps the last death per account in the settings, so `GraveCollector` also finds the grave after a
+client restart (this replaces the limit noted on 2026-12-22). It now also works after a failed step and while a
+step waits for its requirements. The test harness holds its stop from `event=death` until the grave is
+`emptied`, `left` or `none`, at most 10 minutes; a fatal error does not wait. Picked up counts as safe: the
+items are not banked first. A grave in the Wilderness, or one the player died on again, is still left.
+
+## 2026-12-24: a source the player is still working on is not clicked again
+
+At Mining 3 a tin rock often takes longer than the 6 second wait. Each new click started the swing over and
+counted as a failed attempt, so the training failed after five. `GatherExecutor` now waits on while the
+player animates and the source is still there, at most 90 seconds per source.

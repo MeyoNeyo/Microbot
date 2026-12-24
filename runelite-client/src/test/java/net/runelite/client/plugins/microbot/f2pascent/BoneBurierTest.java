@@ -118,7 +118,7 @@ public class BoneBurierTest {
 
     @Test
     public void itsTurnComesBeforeAnythingWalksToABank() {
-        List<Class<?>> order = Arrays.stream(F2pAscentPlugin.preps(null)).map(Object::getClass)
+        List<Class<?>> order = Arrays.stream(F2pAscentPlugin.preps(null, null)).map(Object::getClass)
                 .collect(Collectors.toList());
 
         assertTrue(order.contains(BoneBurier.class));

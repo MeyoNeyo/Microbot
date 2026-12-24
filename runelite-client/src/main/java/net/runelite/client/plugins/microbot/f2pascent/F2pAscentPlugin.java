@@ -1,8 +1,12 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import com.google.inject.Provides;
+import java.time.Instant;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.Player;
+import net.runelite.api.events.ActorDeath;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -38,6 +42,12 @@ public class F2pAscentPlugin extends Plugin {
     private Playtime playtime;
 
     @Inject
+    private Client client;
+
+    @Inject
+    private DeathLog deaths;
+
+    @Inject
     private AutoLoginSetup autoLoginSetup;
 
     @Provides
@@ -64,7 +74,7 @@ public class F2pAscentPlugin extends Plugin {
     private void startRunner() {
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
-        runner.prepare(preps(playtime));
+        runner.prepare(preps(playtime, deaths));
         runner.start();
     }
 
@@ -73,8 +83,8 @@ public class F2pAscentPlugin extends Plugin {
      * the grave: worn gear makes room when a grave does not fit in one go. Bones are buried before
      * anything walks off to a bank.
      */
-    static Prep[] preps(Playtime playtime) {
-        return new Prep[] {new OneWayDoors(), new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
+    static Prep[] preps(Playtime playtime, DeathLog deaths) {
+        return new Prep[] {new OneWayDoors(), new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(deaths),
             new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.STARTER_LOADOUT),
             new RoomMaker(F2pRoute.build()), new KitFetcher()};
     }
@@ -85,6 +95,15 @@ public class F2pAscentPlugin extends Plugin {
         script.stop();
         overlayManager.remove(overlay);
         log.info(F2paLog.format("stop"));
+    }
+
+    /** Also in a dry run: the grave is still there when F2P Ascent acts again. */
+    @Subscribe
+    public void onActorDeath(ActorDeath event) {
+        Player local = client.getLocalPlayer();
+        if (local != null && event.getActor() == local) {
+            deaths.record(local.getWorldLocation(), Instant.now());
+        }
     }
 
     @Subscribe

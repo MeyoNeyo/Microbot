@@ -1,7 +1,7 @@
 // node --test scripts/fork/f2pa-events.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSummary, isProblemLine, parseArgs, parseEvent, refusal, runDirName, stopReason } from "./f2pa-events.mjs";
+import { buildSummary, createStopGate, isProblemLine, parseArgs, parseEvent, refusal, runDirName, stopReason } from "./f2pa-events.mjs";
 
 const at = (time, rest) => `2026-12-15 ${time} CET [f2p-ascent-reader] INFO  n.r.c.p.m.f.F2pAscentScript - ${rest}`;
 
@@ -68,6 +68,47 @@ test("stops where the coded route ends: the first step without an executor", () 
     stopReason(at("10:00:02", '[F2PA] event=runner state=WAITING_FOR_EXECUTOR from=WORKING step=melee-20 detail=""')),
     "route reached melee-20, which has no executor yet",
   );
+});
+
+const death = at("10:00:01", '[F2PA] event=death at="WorldPoint(x=1, y=2, plane=0)"');
+const grave = (result) => at("10:01:00", `[F2PA] event=grave result=${result} step=melee-20`);
+const failed = at("10:00:02", "[F2PA] event=runner state=FAILED from=WORKING step=melee-20 detail=Stuck");
+
+test("without a death a stop is not held", () => {
+  const gate = createStopGate();
+  assert.equal(gate.request("time limit"), "time limit");
+  assert.equal(gate.onLine(failed), "runner FAILED at step melee-20: Stuck");
+  assert.equal(gate.held(), null);
+});
+
+test("after a death the client stays until the grave is dealt with", () => {
+  for (const result of ["emptied", "left", "none"]) {
+    const gate = createStopGate();
+    assert.equal(gate.onLine(death), null);
+    assert.equal(gate.held(), null);
+    assert.equal(gate.onLine(failed), null);
+    assert.equal(gate.request("time limit"), null);
+    assert.equal(gate.held(), "runner FAILED at step melee-20: Stuck");
+    assert.equal(gate.onLine(grave("pending")), null);
+    assert.equal(gate.onLine(grave(result)), `runner FAILED at step melee-20: Stuck (grave first: ${result})`);
+  }
+});
+
+test("a grave from before a restart holds the stop too, and a settled one no longer does", () => {
+  const gate = createStopGate();
+  gate.onLine(grave("pending"));
+  assert.equal(gate.request("time limit"), null);
+
+  const settled = createStopGate();
+  settled.onLine(death);
+  assert.equal(settled.onLine(grave("emptied")), null);
+  assert.equal(settled.request("time limit"), "time limit");
+});
+
+test("a fatal line does not wait for a grave", () => {
+  const gate = createStopGate();
+  gate.onLine(death);
+  assert.match(gate.onLine('Exception in thread "main" java.lang.RuntimeException'), /^fatal: /);
 });
 
 test("summary has the last plan, every transition and result, and failures with context", () => {

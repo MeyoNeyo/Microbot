@@ -7,8 +7,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -18,24 +21,28 @@ import org.mockito.Mockito;
 public class GraveCollectorTest {
     private final Step step = new Step(F2pRoute.MELEE_20, "Melee", Step.Kind.TRAIN, Requirements.bankKnown(), List.of());
     private final AccountState account = AccountState.builder().build();
-    private final GraveCollector collector = new GraveCollector();
-    private Instant died;
+    private static final WorldPoint SPOT = new WorldPoint(3230, 3300, 0);
+    private final DeathLog deaths = Mockito.mock(DeathLog.class);
+    private final GraveCollector collector = new GraveCollector(deaths);
+    private DeathLog.Death died;
+    private WorldPoint knownToMicrobot = SPOT;
     private boolean grave;
     private boolean collectable = true;
     private boolean inDeathsOffice;
-    private int wilderness;
     private MockedStatic<Rs2Death> death;
     private MockedStatic<Rs2Inventory> inventory;
+    private MockedStatic<Rs2Walker> walker;
 
     @Before
     public void setUp() {
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         death = Mockito.mockStatic(Rs2Death.class);
-        death.when(Rs2Death::getLastDeathTime).thenAnswer(i -> died);
+        walker = Mockito.mockStatic(Rs2Walker.class);
+        Mockito.when(deaths.last()).thenAnswer(i -> Optional.ofNullable(died));
+        Mockito.doAnswer(i -> died = null).when(deaths).forget(Mockito.any());
+        death.when(Rs2Death::getLastDeathLocation).thenAnswer(i -> knownToMicrobot);
         death.when(Rs2Death::hasGrave).thenAnswer(i -> grave);
         death.when(Rs2Death::isInDeathsOffice).thenAnswer(i -> inDeathsOffice);
-        death.when(Rs2Death::getDeathWildernessLevel).thenAnswer(i -> wilderness);
-        death.when(Rs2Death::clearDeathState).thenAnswer(i -> died = null);
         // As the real one: with no fee it answers false even though the grave was emptied.
         death.when(() -> Rs2Death.recoverItems(anyInt())).thenAnswer(i -> {
             grave = !collectable;
@@ -47,11 +54,16 @@ public class GraveCollectorTest {
     public void tearDown() {
         death.close();
         inventory.close();
+        walker.close();
+    }
+
+    private void dieAt(WorldPoint spot, int second) {
+        died = new DeathLog.Death(spot, Instant.ofEpochSecond(second));
+        grave = true;
     }
 
     private void die(int second) {
-        died = Instant.ofEpochSecond(second);
-        grave = true;
+        dieAt(SPOT, second);
     }
 
     @Test
@@ -149,7 +161,7 @@ public class GraveCollectorTest {
 
         assertEquals("Died again on the way to the grave", collector.make(step, account));
 
-        death.verify(Rs2Death::clearDeathState, Mockito.never());
+        Mockito.verify(deaths, Mockito.never()).forget(Mockito.any());
         grave = true;
         assertFalse(collector.due(step, account));
     }
@@ -166,9 +178,51 @@ public class GraveCollectorTest {
 
     @Test
     public void aWildernessGraveIsLeft() {
-        die(1);
-        wilderness = 20;
+        dieAt(new WorldPoint(3100, 3680, 0), 1);
 
         assertFalse(collector.due(step, account));
+    }
+
+    /** Microbot forgets where the player died when the client restarts; the grave is still there. */
+    @Test
+    public void afterARestartItWalksToTheRememberedSpotItself() {
+        die(1);
+        knownToMicrobot = null;
+        walker.when(() -> Rs2Walker.walkTo(Mockito.eq(SPOT), anyInt())).thenReturn(false, true);
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Could not empty the grave (1/3)", collector.make(step, account));
+        death.verify(() -> Rs2Death.recoverItems(anyInt()), Mockito.never());
+
+        assertEquals("Emptied the grave", collector.make(step, account));
+        assertFalse(collector.due(step, account));
+    }
+
+    /** The grave shows only once the player is back alive, so its absence says nothing at first. */
+    @Test
+    public void aDeathWithoutAGraveIsForgottenAfterAWhile() {
+        die(1);
+        grave = false;
+
+        for (int tick = 1; tick < GraveCollector.NO_GRAVE_TICKS; tick++) {
+            assertFalse(collector.due(step, account));
+        }
+        Mockito.verify(deaths, Mockito.never()).forget(Mockito.any());
+
+        assertFalse(collector.due(step, account));
+        Mockito.verify(deaths).forget(Mockito.any());
+    }
+
+    @Test
+    public void aGraveThatShowsLateIsStillCollected() {
+        die(1);
+        grave = false;
+        for (int tick = 1; tick < GraveCollector.NO_GRAVE_TICKS; tick++) {
+            collector.due(step, account);
+        }
+
+        grave = true;
+
+        assertTrue(collector.due(step, account));
     }
 }

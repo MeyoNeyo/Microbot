@@ -49,6 +49,13 @@ export function parseEvent(line) {
 /** WARN/ERROR lines and exceptions go to events.log next to the [F2PA] lines. */
 export const isProblemLine = (line) => /\] (WARN|ERROR) |Exception/.test(line);
 
+/** A client that never came up or is out of memory: nothing in game can still be saved. */
+function fatalReason(line) {
+  if (/OutOfMemoryError|Exception in thread "main"/.test(line)) return `fatal: ${line.trim()}`;
+  if (/Unable to start plugin (F2pAscentPlugin|AutoLoginPlugin)/.test(line)) return `plugin did not start: ${line.trim()}`;
+  return null;
+}
+
 /** Why the run must stop at this line, or null to keep going. */
 export function stopReason(line) {
   const e = parseEvent(line);
@@ -59,9 +66,43 @@ export function stopReason(line) {
     return `route reached ${e.fields.step}, which has no executor yet`;
   }
   if (e?.event === "error") return `F2PA error in ${e.fields.where}: ${e.fields.reason}`;
-  if (/OutOfMemoryError|Exception in thread "main"/.test(line)) return `fatal: ${line.trim()}`;
-  if (/Unable to start plugin (F2pAscentPlugin|AutoLoginPlugin)/.test(line)) return `plugin did not start: ${line.trim()}`;
-  return null;
+  return fatalReason(line);
+}
+
+/** How long a stop waits for the grave: the walk back and three tries take less. */
+export const GRAVE_WAIT_MS = 10 * 60_000;
+const GRAVE_SETTLED = ["emptied", "left", "none"];
+
+/**
+ * Decides when the client may really be closed. After a death (event=death, or a grave found pending
+ * after a restart) what was dropped is picked up first: a stop asked for meanwhile is held until
+ * GraveCollector logs how the grave ended. Both functions return the reason to stop now, or null.
+ */
+export function createStopGate() {
+  let gravePending = false;
+  let held = null;
+  const request = (reason) => {
+    if (!gravePending) return reason;
+    held ??= reason;
+    return null;
+  };
+  return {
+    request,
+    onLine(line) {
+      const e = parseEvent(line);
+      if (e?.event === "death") gravePending = true;
+      if (e?.event === "grave") {
+        gravePending = !GRAVE_SETTLED.includes(e.fields.result);
+        if (!gravePending && held) return `${held} (grave first: ${e.fields.result})`;
+      }
+      const fatal = fatalReason(line);
+      if (fatal) return fatal;
+      const reason = stopReason(line);
+      return reason && request(reason);
+    },
+    /** The stop that waits for the grave, or null. */
+    held: () => held,
+  };
 }
 
 const cell = (v) => String(v ?? "-").replace(/\|/g, "\\|");
@@ -116,6 +157,15 @@ export function buildSummary({ startedAt, endedAt, stoppedBecause, lines }) {
     "## Executor results",
     "",
     ...table(["time", "step", "result", "status"], of("executor").map((e) => [e.time, e.fields.step, e.fields.result, e.fields.status])),
+    "",
+    "## Deaths and graves",
+    "",
+    ...table(
+      ["time", "event", "at", "result", "reason"],
+      events
+        .filter((e) => ["death", "grave"].includes(e.event))
+        .map((e) => [e.time, e.event, e.fields.at, e.fields.result, e.fields.reason]),
+    ),
     "",
     "## Start, login and AutoLogin",
     "",
