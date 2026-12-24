@@ -3,14 +3,17 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ObjectID1;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.Global;
@@ -31,8 +34,9 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
  *
  * <p>A grave that runs out after fifteen minutes, or is still there at the next death, goes to Death, who
  * keeps the items for good. They are fetched from him before the next step: the coins may be among them.
- * That is free for what the route carries, by the same rule per item. While a grave that was left still
- * stands, the route misses what is in it (its timer stops while the player idles), so melee is trained.
+ * That is free for what the route carries, by the same rule per item. A grave that was left he can empty at
+ * once, on request. If that fails, melee is trained until it runs out: the route misses what is in it, and
+ * its timer stops while the player idles.
  *
  * <p>Every death logs {@code event=grave} with result {@code emptied}, {@code left} or {@code none}; a
  * test run closes the client only after it (scripts/fork/f2pa-events.mjs).
@@ -42,6 +46,8 @@ final class GraveCollector implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
     /** Longer than dying and respawning takes; the grave shows only after that. */
     static final int NO_GRAVE_TICKS = Ticks.in(15_000);
+    /** For a grave that stood and was left: only a new death hides it for a moment, and that one is on record. */
+    private static final int RAN_OUT_TICKS = Ticks.in(3_000);
     /** How long a grave stands at least. */
     static final Duration GRAVE_LASTS = Duration.ofMinutes(15);
     /** The Black Knights' Fortress inside: guards at the door, and secret doors and ladders the walker does not know. */
@@ -56,6 +62,7 @@ final class GraveCollector implements Prep {
     /** Walking up to Death and his talk; the runner leaves the domain when this visit ends. */
     private static final int TALK_MS = 20_000;
     private static final int ITEMS_SHOW_MS = 2_000;
+    private static final Pattern PRICE = Pattern.compile("[1-9][\\d,]*(<[^>]*>|\\s)*(coins|gp)");
     private static final Set<String> TRAINING = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30);
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
@@ -68,6 +75,7 @@ final class GraveCollector implements Prep {
     private final StepExecutor meanwhile;
     private boolean meanwhileOver;
     private boolean waits;
+    private boolean looks;
     /** The death being dealt with; null when there is none. */
     private DeathLog.Death death;
     private boolean graveSeen;
@@ -111,14 +119,25 @@ final class GraveCollector implements Prep {
             if (Rs2Dialogue.hasContinue()) {
                 Rs2Dialogue.clickContinue();
             } else if (Rs2Dialogue.hasSelectAnOption()) {
-                Rs2Dialogue.getDialogueOptions().forEach(option -> said.add(option.getText()));
-                Rs2Dialogue.clickOption("have you got anything for me");
+                List<String> options = Rs2Dialogue.getDialogueOptions().stream().map(Widget::getText).collect(Collectors.toList());
+                answer(options, String.join(" ", said)).ifPresent(Rs2Dialogue::clickOption);
+                said.addAll(options);
             }
         }, TALK_MS, 600);
-        if (!open) {
-            log.warn(F2paLog.format("office", "open", false, "said", String.join(" | ", said)));
-        }
+        log.info(F2paLog.format("office", "open", open, "said", String.join(" | ", said)));
         return open;
+    }
+
+    /** What to pick in Death's menus: the grave's items, else what he keeps; yes, unless he names a price. */
+    static Optional<String> answer(List<String> options, String said) {
+        for (String wanted : List.of("collect the items from that gravestone", "have you got anything for me")) {
+            Optional<String> found = options.stream().filter(option -> option.contains(wanted)).findFirst();
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return PRICE.matcher(said).find() ? Optional.empty()
+                : options.stream().filter(option -> option.startsWith("Yes")).findFirst();
     }
 
     @Override
@@ -126,19 +145,22 @@ final class GraveCollector implements Prep {
         Optional<DeathLog.Death> last = deaths.last();
         fromDeath = false;
         waits = false;
+        looks = false;
         if (last.isEmpty()) {
             death = null;
         } else if (graveDue(last.get(), step)) {
             return true;
         }
         if (death != null && !Rs2Death.hasGrave()) {
-            // Only just died: it is not known yet what became of the grave.
-            return false;
+            // It is not known yet what became of the grave. One that was left is worth a short wait: the
+            // step would walk off without what is in it.
+            looks = graveSeen && graveLeft;
+            return looks;
         }
         if (inTheFortress()) {
             return false;
         }
-        if (officeLeft || !deaths.keptByDeath()) {
+        if (officeLeft || !deaths.keptByDeath() && death == null) {
             waits = death != null && !meanwhileOver && !TRAINING.contains(step.getId());
             return waits;
         }
@@ -165,7 +187,7 @@ final class GraveCollector implements Prep {
             noGraveTicks = 0;
             return !graveLeft;
         }
-        if (noGraveTicks < NO_GRAVE_TICKS) {
+        if (noGraveTicks < (graveSeen && graveLeft ? RAN_OUT_TICKS : NO_GRAVE_TICKS)) {
             noGraveTicks++;
             return false;
         }
@@ -214,6 +236,9 @@ final class GraveCollector implements Prep {
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
+        if (looks) {
+            return "Seeing what became of the grave";
+        }
         if (waits) {
             meanwhileOver = meanwhile.execute(step) != StepExecutor.Result.WORKING;
             missed = meanwhile.missed();
@@ -268,13 +293,19 @@ final class GraveCollector implements Prep {
                     .map(item -> item.getQuantity() + " " + item.getName()).collect(Collectors.joining(", "))));
         }
         Rs2Death.closeInterfaces();
-        if (empty) {
+        boolean graveStands = death != null && Rs2Death.hasGrave();
+        if (taken && death != null && !graveStands) {
+            Rs2Death.clearDeathState();
+            deaths.forget(death);
+            death = null;
+        }
+        if (empty && !graveStands) {
             deaths.fetchedFromDeath();
             officeSeen = false;
             log.info(F2paLog.format("grave", "result", "none", "step", step.getId(), "from", "Death"));
             return "Death keeps nothing";
         }
-        if (taken) {
+        if (taken && !graveStands) {
             deaths.fetchedFromDeath();
             officeSeen = false;
             log.info(F2paLog.format("grave", "result", "emptied", "step", step.getId(), "from", "Death", "items", items));

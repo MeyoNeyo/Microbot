@@ -552,3 +552,7 @@ the fortress, walks to the meeting room's door itself, and also leads out once t
 While a grave that was left still stands, `GraveCollector` trains melee towards 30, which the route needs anyway:
 the steps that come up miss the very items in it, and its timer stops while the player idles. Death opened no
 window on three visits in run 14, probably because he had nothing left; what he says is now logged.
+
+Run 15 logged Death's menu while a grave stands: "Can I collect the items from that gravestone now?". The OSRS Wiki
+says he then collects them at once, free below 100,000 coins an item. A grave that was left is therefore asked for
+right away; training until it runs out is what remains if that fails. The plugin says no "yes" to a price.

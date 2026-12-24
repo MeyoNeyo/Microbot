@@ -110,7 +110,7 @@ public class GraveCollectorTest {
             assertTrue(collector.missed());
         }
 
-        assertFalse(collector.due(step, account));
+        goesToDeathInstead();
     }
 
     @Test
@@ -122,8 +122,7 @@ public class GraveCollectorTest {
 
         die(2);
 
-        assertFalse(collector.due(step, account));
-        assertFalse(collector.due(step, account));
+        goesToDeathInstead();
     }
 
     @Test
@@ -152,7 +151,7 @@ public class GraveCollectorTest {
 
         Mockito.verify(deaths, Mockito.never()).forget(Mockito.any());
         grave = true;
-        assertFalse(collector.due(step, account));
+        goesToDeathInstead();
     }
 
     @Test
@@ -169,7 +168,7 @@ public class GraveCollectorTest {
     public void aWildernessGraveIsLeft() {
         dieAt(new WorldPoint(3100, 3680, 0), 1);
 
-        assertFalse(collector.due(step, account));
+        goesToDeathInstead();
     }
 
     /** Microbot forgets where the player died when the client restarts; the grave is still there. */
@@ -219,7 +218,7 @@ public class GraveCollectorTest {
     @Test
     public void aGraveInTheFortressIsLeftAndFetchedFromDeathOnceItRanOut() {
         dieAt(new WorldPoint(3022, 3510, 1), 1);
-        assertFalse(collector.due(step, account));
+        goesToDeathInstead();
         deathHandsThemOver();
 
         grave = false;
@@ -258,7 +257,7 @@ public class GraveCollectorTest {
     @Test
     public void anotherDeathElsewhereIsCollectedWhenTheFirstGraveWasNotGoneTo() {
         dieAt(new WorldPoint(3022, 3510, 1), 1);
-        assertFalse(collector.due(step, account));
+        goesToDeathInstead();
 
         die(2);
 
@@ -359,6 +358,11 @@ public class GraveCollectorTest {
     public void itTrainsWhileAGraveThatWasLeftRunsOut() {
         Step helmet = new Step(F2pRoute.BUY_MED_HELM, "Helmet", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
         dieAt(new WorldPoint(3022, 3517, 0), 1);
+        for (int visit = 0; visit < GraveCollector.MAX_FAILED_ATTEMPTS; visit++) {
+            assertTrue(collector.due(helmet, account));
+            collector.make(helmet, account);
+        }
+        Mockito.verify(training, Mockito.never()).execute(Mockito.any());
 
         assertTrue(collector.due(helmet, account));
         collector.make(helmet, account);
@@ -366,7 +370,12 @@ public class GraveCollectorTest {
         assertFalse("a running quest is not stopped for it", collector.interruptsStep());
 
         grave = false;
-        assertFalse("then the items are with Death", collector.due(helmet, account));
+        // Run of 2026-12-24: in this gap the player walked off to Falador for what lay in the grave.
+        do {
+            assertTrue(collector.due(helmet, account));
+        } while (collector.make(helmet, account).startsWith("Seeing"));
+        assertTrue("then the items are with Death", keptByDeath);
+        Mockito.verify(training).execute(helmet);
     }
 
     @Test
@@ -374,10 +383,48 @@ public class GraveCollectorTest {
         Step helmet = new Step(F2pRoute.BUY_MED_HELM, "Helmet", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
         Mockito.when(training.execute(Mockito.any())).thenReturn(StepExecutor.Result.DONE);
         dieAt(new WorldPoint(3022, 3517, 0), 1);
+        for (int visit = 0; visit < GraveCollector.MAX_FAILED_ATTEMPTS; visit++) {
+            assertTrue(collector.due(helmet, account));
+            collector.make(helmet, account);
+        }
         assertTrue(collector.due(helmet, account));
         collector.make(helmet, account);
 
         assertFalse(collector.due(helmet, account));
+    }
+
+    /** Run of 2026-12-24: Death offers to empty a grave that still stands. */
+    @Test
+    public void deathEmptiesAGraveThatWasLeftAtOnce() {
+        dieAt(new WorldPoint(3022, 3517, 0), 1);
+        deathHandsThemOver();
+        death.when(Rs2Death::reclaimAll).thenAnswer(i -> {
+            grave = false;
+            return true;
+        });
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Took the dropped items back from Death", collector.make(step, account));
+
+        assertFalse(collector.due(step, account));
+        Mockito.verify(deaths).forget(Mockito.any());
+    }
+
+    /** The menus of the run of 2026-12-24 and the one Microbot's own guide lists. */
+    @Test
+    public void inDeathsMenusItAsksForTheItemsAndNeverAgreesToAPrice() {
+        String grave = "Can I collect the items from that gravestone now?";
+        String kept = "Yes, have you got anything for me?";
+        assertEquals(Optional.of(grave), GraveCollector.answer(List.of(grave, "No, I want to talk about something else."), ""));
+        assertEquals(Optional.of(kept), GraveCollector.answer(List.of("How does that work?", kept, "More options..."), ""));
+        assertEquals(Optional.of("Yes."), GraveCollector.answer(List.of("Yes.", "No."), "That will be free, 0 coins."));
+        assertEquals(Optional.empty(), GraveCollector.answer(List.of("Yes.", "No."), "It costs <col=ff0000>1,500</col> coins."));
+    }
+
+    /** The grave itself is not gone to any more. */
+    private void goesToDeathInstead() {
+        assertTrue(collector.due(step, account));
+        assertTrue(collector.make(step, account).startsWith("Could not get the items back from Death"));
     }
 
     private void deathHandsThemOver() {
