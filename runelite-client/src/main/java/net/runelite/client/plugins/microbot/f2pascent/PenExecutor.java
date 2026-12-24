@@ -3,10 +3,13 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Skill;
 import net.runelite.api.TileItem;
 import net.runelite.api.coords.WorldPoint;
@@ -19,6 +22,7 @@ import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
 /** Killing animals in a pen, shared by the melee trainer and the drop farmer. */
+@Slf4j
 abstract class PenExecutor extends AttemptExecutor {
     static final int PEN_RADIUS = 12;
     /** A cow hits at most 1, but a fight once begun is not broken off: enter it with hitpoints to spare. */
@@ -36,6 +40,9 @@ abstract class PenExecutor extends AttemptExecutor {
     /** Attacks since the last hit seen; the game may take the click and still not fight. */
     private int attacksWithoutHit;
     private int facingTicks;
+    private static final long NOT_WAITING = Long.MIN_VALUE;
+    /** Since when there has been no animal to attack. */
+    private long noneSince = NOT_WAITING;
     /** Behind the chatbox or a side panel; tried again after the next attack, from another spot. */
     private final Set<TileItem> covered = new HashSet<>();
 
@@ -133,8 +140,53 @@ abstract class PenExecutor extends AttemptExecutor {
         return "Could not get past the gate of the " + animal.toLowerCase() + " pen";
     }
 
-    /** The nearest animal in the pen that can be reached and nobody fights; null when there is none. */
-    protected static Rs2NpcModel freeAnimal(WorldPoint pen, String animal) {
+    /** How long to wait for one when all are dead or taken; 0 where there are always more. */
+    protected int respawnPatienceSeconds() {
+        return 0;
+    }
+
+    protected final boolean isNoneFree() {
+        return noneSince != NOT_WAITING;
+    }
+
+    /** No animal to attack: waits for one in the middle of them, a failed attempt once that takes too long. */
+    protected final Result noneFree(WorldPoint pen, String animal) {
+        String name = animal.toLowerCase();
+        if (noneSince == NOT_WAITING) {
+            noneSince = now();
+            List<Rs2NpcModel> all = Microbot.getRs2NpcCache().query().withName(animal).toListOnClientThread();
+            log.info(F2paLog.format("nonefree", "animal", name, "seen", all.size(),
+                    "dead", all.stream().filter(Rs2NpcModel::isDead).count(),
+                    "taken", all.stream().filter(Rs2NpcModel::isInteracting).count(),
+                    "at", Rs2Player.getWorldLocation()));
+        }
+        if (now() - noneSince >= TimeUnit.SECONDS.toNanos(respawnPatienceSeconds())) {
+            return failedAttempt("Could not attack a " + name);
+        }
+        return walkTo(pen, ARRIVE_DISTANCE, ARRIVE_DISTANCE, "the middle of the " + name + " pen")
+                .orElseGet(() -> waiting("Waiting for a free " + name));
+    }
+
+    /**
+     * The animal that fights the player, for with it no other can be fought; else the nearest in the pen that can be
+     * reached and nobody fights; null when there is none.
+     */
+    protected final Rs2NpcModel freeAnimal(WorldPoint pen, String animal) {
+        Rs2NpcModel found = nearestToFight(pen, animal);
+        if (found != null) {
+            noneSince = NOT_WAITING;
+        }
+        return found;
+    }
+
+    private static Rs2NpcModel nearestToFight(WorldPoint pen, String animal) {
+        Rs2NpcModel attacker = Microbot.getRs2NpcCache().query().withName(animal)
+                .where(npc -> !npc.isDead() && npc.isInteractingWithPlayer())
+                .within(pen, PEN_RADIUS)
+                .nearestReachableOnClientThread();
+        if (attacker != null) {
+            return attacker;
+        }
         // Picked in one client-thread visit: off it, the name of every NPC around and the place of
         // every animal each wait for a frame, which adds up to seconds between two kills.
         return Microbot.getRs2NpcCache().query().withName(animal)
@@ -170,7 +222,10 @@ abstract class PenExecutor extends AttemptExecutor {
     protected final Result attack(WorldPoint pen, String animal, String purpose) {
         covered.clear();
         Rs2NpcModel target = freeAnimal(pen, animal);
-        if (target == null || !target.click("Attack")
+        if (target == null) {
+            return noneFree(pen, animal);
+        }
+        if (!target.click("Attack")
                 || !sleepUntil(Rs2Player::isInteracting, TIMEOUT_MS)) {
             return failedAttempt("Could not attack a " + animal.toLowerCase());
         }

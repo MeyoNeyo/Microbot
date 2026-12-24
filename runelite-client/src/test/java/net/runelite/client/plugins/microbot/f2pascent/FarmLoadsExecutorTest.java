@@ -7,10 +7,18 @@ import static org.mockito.ArgumentMatchers.anyInt;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.npc.Rs2NpcCache;
+import net.runelite.client.plugins.microbot.api.npc.Rs2NpcQueryable;
+import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
+import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -70,6 +78,34 @@ public class FarmLoadsExecutorTest {
         assertEquals(0, executor.restBelow());
         assertEquals(0, TrainMeleeExecutor.GIANT_FROGS.getRestBelow());
         assertEquals(PenExecutor.REST_BELOW_HITPOINTS, TrainMeleeExecutor.CHICKENS.getRestBelow());
+    }
+
+    @Test
+    public void allFrogsTakenIsWaitedForNotFailed() {
+        carried = 3;
+        Rs2NpcCache npcs = Mockito.mock(Rs2NpcCache.class);
+        Rs2NpcQueryable query = Mockito.mock(Rs2NpcQueryable.class, Mockito.RETURNS_SELF);
+        Mockito.when(npcs.query()).thenReturn(query);
+        Mockito.doReturn(null).when(query).nearestReachableOnClientThread();
+        Mockito.doReturn(null).when(query).nearestOnClientThread(anyInt());
+        Mockito.doReturn(List.of()).when(query).toListOnClientThread();
+        Rs2TileItemCache items = Mockito.mock(Rs2TileItemCache.class);
+        Rs2TileItemQueryable drops = Mockito.mock(Rs2TileItemQueryable.class, Mockito.RETURNS_SELF);
+        Mockito.when(items.query()).thenReturn(drops);
+        Mockito.doReturn(null).when(drops).nearestReachableOnClientThread();
+        try (MockedStatic<Microbot> microbot = Mockito.mockStatic(Microbot.class);
+             MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+             MockedStatic<Rs2Tile> tile = Mockito.mockStatic(Rs2Tile.class)) {
+            microbot.when(Microbot::getRs2NpcCache).thenReturn(npcs);
+            microbot.when(Microbot::getRs2TileItemCache).thenReturn(items);
+            player.when(Rs2Player::getWorldLocation).thenReturn(F2pRoute.GIANT_FROGS);
+            tile.when(() -> Rs2Tile.isTileReachable(any(WorldPoint.class))).thenReturn(true);
+
+            for (int tick = 0; tick < 2 * FarmDropExecutor.MAX_FAILED_ATTEMPTS; tick++) {
+                assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+            }
+            assertEquals("Waiting for a free giant frog", executor.status());
+        }
     }
 
     @Test

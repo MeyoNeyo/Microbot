@@ -42,6 +42,11 @@ public class FarmLoadsExecutor extends FarmDropExecutor {
         return 0;
     }
 
+    @Override
+    protected int respawnPatienceSeconds() {
+        return TrainMeleeExecutor.GIANT_FROGS.getRespawnPatienceSeconds();
+    }
+
     private Result store(int carried) {
         if (!Rs2Bank.isOpen()) {
             return Rs2Bank.walkToBankAndUseBank() && Rs2Bank.isOpen()

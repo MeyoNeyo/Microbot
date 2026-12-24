@@ -93,16 +93,17 @@ public class TrainMeleeExecutor extends PenExecutor {
         int prayerTarget;
         /** Rests below this; 0 fights on until death, which costs nothing with all else in the bank. */
         int restBelow;
+        int respawnPatienceSeconds;
     }
 
     static final Place CHICKENS = new Place(CHICKEN_PEN, ANIMAL, ItemID.BONES, LOOT, KILLS_PER_ROUND, LOOT_RADIUS,
-            PRAYER_TARGET, REST_BELOW_HITPOINTS);
+            PRAYER_TARGET, REST_BELOW_HITPOINTS, 0);
     /**
      * Seven times a chicken's hitpoints, so a hard hit is not wasted, and big bones every time (the user's choice).
-     * They stand far apart: two are killed, then both drops are taken (the user's wish). Dragon Slayer I asks for Prayer 31.
+     * Eight of them, back 30 seconds after they fall. They stand far apart: two are killed, then both drops are taken (the user's wish). Dragon Slayer I asks for Prayer 31.
      */
     static final Place GIANT_FROGS = new Place(F2pRoute.GIANT_FROGS, "Giant frog", ItemID.BIG_BONES,
-            Map.of(ItemID.BIG_BONES, "big bones"), 2, PEN_RADIUS, 31, 0);
+            Map.of(ItemID.BIG_BONES, "big bones"), 2, PEN_RADIUS, 31, 0, 90);
 
     private final Place place;
     private final Map<Skill, Integer> targets;
@@ -357,7 +358,10 @@ public class TrainMeleeExecutor extends PenExecutor {
         if (target == null) {
             // Only now does the gate matter: a chicken that can be reached proves the way is open.
             if (Rs2Tile.isTileReachable(place.getPen())) {
-                return failedAttempt("Could not attack a " + name());
+                if (kills > 0) {
+                    kills = place.getKillsPerRound(); // time to pick up what lies there
+                }
+                return slowly(noneFree(place.getPen(), place.getAnimal()));
             }
             return throughGate(place.getPen()) ? slowly(working("Went through the gate of the " + name() + " pen"))
                     : failedAttempt(noWayIn(place.getAnimal()));
@@ -387,6 +391,11 @@ public class TrainMeleeExecutor extends PenExecutor {
         target = null;
         fought = false;
         attacked = false;
+    }
+
+    @Override
+    protected int respawnPatienceSeconds() {
+        return place.getRespawnPatienceSeconds();
     }
 
     private String name() {

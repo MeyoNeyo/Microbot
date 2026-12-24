@@ -87,7 +87,11 @@ public class FarmDropExecutor extends PenExecutor {
             kills = 0;
             begun = true;
         }
-        return attack(pen, animal, dropName);
+        Result attack = attack(pen, animal, dropName);
+        if (kills > 0 && isNoneFree()) {
+            kills = killsPerRound; // time to pick up what lies there
+        }
+        return attack;
     }
 
     @Override
