@@ -292,6 +292,39 @@ public class F2pAscentRunnerTest {
         assertEquals(0, ready.calls);
     }
 
+    /** Run of 2026-12-24: a shield put on as Death began to talk broke that off, and the player stayed there. */
+    @Test
+    public void inDeathsDomainNothingIsDoneButLeaving() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom gear = new FakeRoom();
+        gear.due = true;
+        runner.prepare(gear);
+        boolean[] inside = {true};
+        runner.leaveDomainWith(new DomainExit() {
+            @Override
+            public boolean inside() {
+                return inside[0];
+            }
+
+            @Override
+            public String leave() {
+                return "Talking to Death";
+            }
+        });
+        CountingReady ready = new CountingReady();
+
+        runner.act(snapshot(false), ready);
+
+        assertEquals(0, gear.makes);
+        assertEquals(0, bank.calls);
+        assertEquals("Microbot's own DeathEvent runs inside the readiness check", 1, ready.calls);
+        assertEquals(new F2pAscentRunner.Status(F2pAscentRunner.State.WORKING, "Talking to Death"), runner.getStatus());
+        inside[0] = false;
+        runner.act(snapshot(false), ready);
+        assertEquals(1, gear.makes);
+    }
+
     /** What the player dropped would otherwise lie there until it is gone, with the runner standing by. */
     @Test
     public void afterAFailedStepAGraveIsStillCollectedAndTheStepStaysFailed() {

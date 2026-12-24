@@ -490,5 +490,18 @@ player animates and the source is still there, at most 90 seconds per source.
 ## 2026-12-24: "Start the ... quest?" is answered for every quest
 
 Doric's helper does not know the game's own yes/no question, so it paused there and the run ended.
-`QuestHelperExecutor` answers it for every quest through `Rs2Dialogue.acceptQuestStartDialogue()`. An unknown
-menu is now logged with its question too, and a walk logs its position and run energy every 20 seconds.
+`QuestAnswers.accept` answers it for every quest. Microbot's own `acceptQuestStartDialogue()` did not recognise
+Doric's question in run 8 (the listed "Yes." did), so its test is wider here. Every menu is now logged with its question, and a walk logs its position and run energy every 20 seconds.
+
+## 2026-12-24: what a grave lost is fetched from Death, and nothing else happens in Death's Domain
+
+The player died in the Black Knights' Fortress (run 8), behind secret doors the walker does not know. Such a
+grave is left at once; when it has run out, `GraveCollector` fetches the items from Death's Office between two
+steps. That is free per item under 100,000 coins, like the grave; the route carries nothing above that. The
+death stays in the settings until the items are back, so a later run still fetches them.
+
+In Death's Domain the gear prep put a shield on, which most likely broke off the talk with Death; Microbot's
+`DeathEvent` does not start it again and blocked every script. The runner now only leaves the domain there, and
+`LiveDomainExit` restarts the talk. The cause of the death: the Quest Helper counts as arrived within 3 tiles
+of an object, walls or not, and stood still for a minute among the knights without food. The wall rescue now
+looks 4 tiles far, and the quest's kit has cooked meat.

@@ -72,6 +72,7 @@ public class F2pAscentPlugin extends Plugin {
 
     /** With new helpers each time, so what they gave up on is tried again after a restart. */
     private void startRunner() {
+        runner.leaveDomainWith(new LiveDomainExit());
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
         runner.prepare(preps(playtime, deaths));

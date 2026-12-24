@@ -72,6 +72,9 @@ public class F2pAscentRunner extends Script {
     /** What gets a step ready before it acts (room, kit), in order; none until the plugin hands them over. */
     private volatile List<Prep> preps = List.of();
 
+    /** Out of Death's Domain; none until the plugin hands it over. */
+    private volatile DomainExit domainExit;
+
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
         this(reader, StepExecutors::create);
@@ -86,6 +89,11 @@ public class F2pAscentRunner extends Script {
     /** Gets each step ready before it acts, the first prep that is due taking the tick. */
     void prepare(Prep... preps) {
         this.preps = List.of(preps);
+    }
+
+    /** Leaves Death's Domain before anything else is done, also after a failed step. */
+    void leaveDomainWith(DomainExit domainExit) {
+        this.domainExit = domainExit;
     }
 
     /** Eats when health runs low, before anything else, even in the middle of a quest's fight. */
@@ -148,6 +156,17 @@ public class F2pAscentRunner extends Script {
      */
     void act(Optional<F2pAscentScript.Snapshot> snapshot, BooleanSupplier ready) {
         quick = false;
+        DomainExit exit = domainExit;
+        if (exit != null && snapshot.isPresent() && exit.inside()) {
+            stopActive();
+            // Lets Microbot's own DeathEvent have its turn: it answers Death's questions.
+            ready.getAsBoolean();
+            String leaving = exit.leave();
+            if (status.getState() != State.FAILED) {
+                setStatus(new Status(State.WORKING, leaving), null);
+            }
+            return;
+        }
         if (status.getState() == State.FAILED) {
             actWhileStopped(snapshot, ready);
             return;

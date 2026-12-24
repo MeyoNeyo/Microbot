@@ -1,44 +1,62 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.coords.WorldArea;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Pvp;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
 /**
- * After a death, empties the grave before the route goes on: coins and loot lie there for about
- * fifteen minutes. Goes before the step, also in the middle of a quest, after a failed step and after a
- * restart of the client. Only what is free to take back (items under 100,000 coins each) is taken. The
- * grave is left after {@value #MAX_FAILED_ATTEMPTS} failed tries, in the Wilderness, or when the player
- * died again on the way to it: what killed them twice would do so a third time.
+ * After a death, gets back what was dropped. First from the grave, before the route goes on: also in the
+ * middle of a quest, after a failed step and after a restart of the client. Only what is free to take back
+ * (items under 100,000 coins each) is taken. The grave is left after {@value #MAX_FAILED_ATTEMPTS} failed
+ * tries, in the Wilderness, where the walker cannot come ({@link #FORTRESS}), or when the player died
+ * again on the way to it: what killed them twice would do so a third time.
  *
- * <p>Every death ends in one {@code event=grave} line with result {@code emptied}, {@code left} or
- * {@code none}; a test run closes the client only after it (scripts/fork/f2pa-events.mjs).
+ * <p>A grave that was left runs out after fifteen minutes, and then Death keeps the items for good. They
+ * are fetched there between steps; that is free for what the route carries, by the same rule per item.
+ *
+ * <p>Every death logs {@code event=grave} with result {@code emptied}, {@code left} or {@code none}; a
+ * test run closes the client only after it (scripts/fork/f2pa-events.mjs).
  */
 @Slf4j
 final class GraveCollector implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
-    /** Far longer than the talk with Death takes. */
-    static final int MAX_DOMAIN_TICKS = Ticks.in(300_000);
     /** Longer than dying and respawning takes; the grave shows only after that. */
     static final int NO_GRAVE_TICKS = Ticks.in(15_000);
+    /** How long a grave stands at least. */
+    static final Duration GRAVE_LASTS = Duration.ofMinutes(15);
+    /** The Black Knights' Fortress inside: guards at the door, and secret doors and ladders the walker does not know. */
+    static final WorldArea FORTRESS = new WorldArea(3007, 3504, 26, 16, 0);
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
     private static final int AT_THE_SPOT = 2;
 
     private final DeathLog deaths;
-    /** The death whose grave is being collected; null when there is none. */
+    private final Clock clock;
+    /** The death being dealt with; null when there is none. */
     private DeathLog.Death death;
-    private boolean givenUp;
+    private boolean graveSeen;
+    private boolean graveLeft;
+    private boolean officeLeft;
+    /** Decided in {@link #due}: the grave's varbit is briefly zero while the player dies. */
+    private boolean fromDeath;
     private int failedAttempts;
-    private int domainTicks;
     private int noGraveTicks;
     private boolean missed;
 
     GraveCollector(DeathLog deaths) {
+        this(deaths, Clock.systemUTC());
+    }
+
+    GraveCollector(DeathLog deaths, Clock clock) {
         this.deaths = deaths;
+        this.clock = clock;
     }
 
     @Override
@@ -49,41 +67,58 @@ final class GraveCollector implements Prep {
             return false;
         }
         if (death == null) {
-            death = last.get();
-            givenUp = false;
-            failedAttempts = 0;
-            domainTicks = 0;
-            noGraveTicks = 0;
-            log.info(F2paLog.format("grave", "result", "pending", "step", step.getId(), "at", death.getSpot()));
-            if (Rs2Pvp.getWildernessLevelFrom(death.getSpot()) > 0) {
-                giveUp("in the Wilderness");
-            }
+            start(last.get(), step);
         } else if (!death.equals(last.get())) {
             death = last.get();
             noGraveTicks = 0;
-            giveUp("died again before it was emptied");
+            leaveGrave("died again before it was emptied");
         }
-        if (!Rs2Death.hasGrave() && !Rs2Death.isInDeathsOffice()) {
-            if (++noGraveTicks >= NO_GRAVE_TICKS) {
-                // Nothing was dropped, or the grave ran out and Death keeps the items.
-                settle(givenUp ? null : "none", step);
-            }
+        if (Rs2Death.hasGrave()) {
+            graveSeen = true;
+            fromDeath = false;
+            noGraveTicks = 0;
+            return !graveLeft;
+        }
+        if (noGraveTicks < NO_GRAVE_TICKS) {
+            noGraveTicks++;
             return false;
         }
+        if (!graveSeen && Duration.between(death.getTime(), clock.instant()).compareTo(GRAVE_LASTS) < 0) {
+            // A grave would still stand: this death dropped nothing.
+            settle("none", step);
+            return false;
+        }
+        fromDeath = true;
+        return !officeLeft;
+    }
+
+    private void start(DeathLog.Death last, Step step) {
+        death = last;
+        graveSeen = false;
+        graveLeft = false;
+        officeLeft = false;
+        failedAttempts = 0;
         noGraveTicks = 0;
-        return !givenUp;
+        WorldPoint spot = death.getSpot();
+        log.info(F2paLog.format("grave", "result", "pending", "step", step.getId(), "at", spot));
+        if (Rs2Pvp.getWildernessLevelFrom(spot) > 0) {
+            leaveGrave("in the Wilderness");
+        } else if (inFortress(spot)) {
+            leaveGrave("inside the Black Knights' Fortress");
+        }
+    }
+
+    private static boolean inFortress(WorldPoint spot) {
+        return FORTRESS.contains(new WorldPoint(spot.getX(), spot.getY(), FORTRESS.getPlane()));
     }
 
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
-        if (Rs2Death.isInDeathsOffice()) {
-            // The first death of an account starts here; Microbot's DeathEvent talks the player out.
-            if (++domainTicks >= MAX_DOMAIN_TICKS) {
-                giveUp("still in Death's Domain");
-            }
-            return "Waiting to leave Death's Domain";
-        }
+        return fromDeath ? fetchFromDeath(step) : emptyGrave(step);
+    }
+
+    private String emptyGrave(Step step) {
         // Microbot forgets the spot when the client restarts, and then cannot walk there itself.
         boolean there = Rs2Death.getLastDeathLocation() != null || Rs2Walker.walkTo(death.getSpot(), AT_THE_SPOT);
         boolean handled = there && Rs2Death.recoverItems(FREE_ITEMS_ONLY);
@@ -93,30 +128,50 @@ final class GraveCollector implements Prep {
         }
         // An emptied grave is gone; recoverItems can still call that a failure when nothing had a fee.
         if (handled || there && !Rs2Death.hasGrave()) {
-            Rs2Death.clearDeathState();
             settle("emptied", step);
             return "Emptied the grave";
         }
-        missed = true;
-        failedAttempts++;
-        String reason = "Could not empty the grave" + (Rs2Inventory.isFull() ? ", inventory full" : "") + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
+        String reason = failed("Could not empty the grave");
         if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
-            giveUp(reason);
+            failedAttempts = 0;
+            leaveGrave(reason);
         }
         return reason;
     }
 
-    /** Done with this death; {@code result} is null when its outcome was logged before. */
-    private void settle(String result, Step step) {
-        deaths.forget(death);
-        death = null;
-        if (result != null) {
-            log.info(F2paLog.format("grave", "result", result, "step", step.getId()));
+    private String fetchFromDeath(Step step) {
+        boolean taken = Rs2Death.walkToDeathsOffice() && Rs2Death.enterDeathsOffice()
+                && Rs2Death.openDeathsOffice() && Rs2Death.reclaimAll();
+        Rs2Death.closeInterfaces();
+        if (taken) {
+            settle("emptied", step);
+            return "Took the dropped items back from Death";
         }
+        String reason = failed("Could not get the items back from Death");
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+            // Kept in the log of deaths: Death keeps the items, and the next start of the client tries again.
+            officeLeft = true;
+            log.warn(F2paLog.format("grave", "result", "left", "reason", reason));
+        }
+        return reason;
     }
 
-    private void giveUp(String reason) {
-        givenUp = true;
+    private String failed(String what) {
+        missed = true;
+        failedAttempts++;
+        return what + (Rs2Inventory.isFull() ? ", inventory full" : "") + " (" + failedAttempts + "/" + MAX_FAILED_ATTEMPTS + ")";
+    }
+
+    private void settle(String result, Step step) {
+        Rs2Death.clearDeathState();
+        deaths.forget(death);
+        death = null;
+        log.info(F2paLog.format("grave", "result", result, "step", step.getId()));
+    }
+
+    /** What is in it goes to Death when it runs out. */
+    private void leaveGrave(String reason) {
+        graveLeft = true;
         log.warn(F2paLog.format("grave", "result", "left", "reason", reason));
     }
 
@@ -125,12 +180,13 @@ final class GraveCollector implements Prep {
         return missed;
     }
 
+    /** A grave runs out; Death's items can wait until the step is not busy. */
     @Override
     public boolean interruptsStep() {
-        return true;
+        return Rs2Death.hasGrave();
     }
 
-    /** The step may be waiting for the very items that lie in the grave. */
+    /** The step may be waiting for the very items that were dropped. */
     @Override
     public boolean beforeRequirements() {
         return true;
