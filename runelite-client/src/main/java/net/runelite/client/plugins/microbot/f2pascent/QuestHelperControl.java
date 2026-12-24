@@ -47,6 +47,12 @@ interface QuestHelperControl {
     boolean talkToStepNpc();
 
     /**
+     * When the active step is a fight in an area of its own (an instance) and the player is inside, ends
+     * the walk that got them there and attacks the step's NPC; what it did, empty when there was nothing to do.
+     */
+    Optional<String> fightInInstance();
+
+    /**
      * When the active step is to pick an item up from the ground, the player lacks it and it lies within
      * reach, clicks "Take" on it; the item's name when it was clicked.
      */

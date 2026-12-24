@@ -146,6 +146,10 @@ public class QuestHelperExecutor implements StepExecutor {
             return Result.WORKING;
         }
         pausedSince = -1;
+        Optional<String> fight = control.fightInInstance();
+        if (fight.isPresent()) {
+            log.info(F2paLog.format("fight", "quest", quest.getName(), "instance", fight.get()));
+        }
         // The helper walks up to an NPC before it looks again; talk as soon as it is in sight.
         if (clock.getAsLong() >= nextEarlyTalk && control.talkToStepNpc()) {
             nextEarlyTalk = clock.getAsLong() + EARLY_TALK_COOLDOWN_MS;

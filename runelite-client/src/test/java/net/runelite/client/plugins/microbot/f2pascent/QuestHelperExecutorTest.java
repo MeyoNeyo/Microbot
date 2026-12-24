@@ -90,6 +90,11 @@ public class QuestHelperExecutorTest {
         }
 
         @Override
+        public Optional<String> fightInInstance() {
+            return Optional.empty();
+        }
+
+        @Override
         public Optional<String> takeStepItem() {
             if (onGround != null) {
                 takes++;

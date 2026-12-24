@@ -47,6 +47,7 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     static final int WALLED_OFF_RANGE = 4;
     static final String TALK = "Talk-to";
     static final String TAKE = "Take";
+    static final String ATTACK = "Attack";
     /** How far from the step's spot its item may lie, as in the helper's own pickup. */
     private static final int ITEM_RADIUS = 10;
     static final String TURN_ON = "TurnOn";
@@ -187,6 +188,37 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         // Also true when the click misses: the walk was ended, so the caller must leave the helper be.
         npc.get().click(TALK);
         return true;
+    }
+
+    /**
+     * The helper's walk to a fight goes on once the player is inside the arena, and its next click there
+     * leads out over the edge, which leaves the fight (run of 2026-12-24T21-41-07: in and out of Delrith's
+     * stone circle for minutes).
+     */
+    @Override
+    public Optional<String> fightInInstance() {
+        QuestStep step = activeStep().orElse(null);
+        if (!(step instanceof NpcStep)
+                || step.getText().stream().noneMatch(text -> text.toLowerCase(Locale.ROOT).startsWith("kill "))) {
+            return Optional.empty();
+        }
+        boolean inside = Microbot.getClientThread().runOnClientThreadOptional(
+                () -> Microbot.getClient().getTopLevelWorldView().isInstance()).orElse(false);
+        if (!inside || Rs2Dialogue.isInDialogue()) {
+            return Optional.empty();
+        }
+        boolean walked = Rs2Walker.getCurrentTarget() != null;
+        if (walked) {
+            Rs2Walker.clearWalkingRoute("f2pascent: inside the fight's own area");
+        }
+        Optional<Rs2NpcModel> npc = Microbot.getClientThread().runOnClientThreadOptional(
+                () -> new ArrayList<>(((NpcStep) step).getNpcs()).stream().findFirst().map(Rs2NpcModel::new).orElse(null));
+        boolean attacked = npc.isPresent() && !Rs2Player.isInteracting() && npc.get().click(ATTACK);
+        if (!walked && !attacked) {
+            return Optional.empty();
+        }
+        return Optional.of((walked ? "walk ended" : "no walk") + ", "
+                + (attacked ? "attacked" : npc.isPresent() ? "npc there" : "no npc"));
     }
 
     /** The helper clicks a ground item without naming an action, which depends on a list it may fail to read. */

@@ -19,6 +19,8 @@ import net.runelite.client.plugins.microbot.questhelper.steps.ItemStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.tools.DefinedPoint;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.api.Client;
+import net.runelite.api.WorldView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -203,6 +205,45 @@ public class LiveQuestHelperControlTest {
             player.when(Rs2Player::getWorldLocation).thenReturn(spot.dx(-2));
             return look.get();
         }
+    }
+
+    private Optional<String> fights(String text, boolean instance, boolean npcThere, boolean walking) {
+        NpcStep step = mock(NpcStep.class);
+        when(step.getText()).thenReturn(List.of(text));
+        when(step.getNpcs()).thenReturn(npcThere ? new ArrayList<>(List.of(mock(NPC.class))) : new ArrayList<>());
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+        Mockito.doAnswer(i -> Optional.ofNullable(i.<Callable<?>>getArgument(0).call()))
+                .when(clientThread).runOnClientThreadOptional(Mockito.any());
+        Client client = mock(Client.class);
+        WorldView view = mock(WorldView.class);
+        when(client.getTopLevelWorldView()).thenReturn(view);
+        when(view.isInstance()).thenReturn(instance);
+        microbot.when(Microbot::getClient).thenReturn(client);
+        walker.when(Rs2Walker::getCurrentTarget).thenReturn(walking ? HERE : null);
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+                MockedStatic<Rs2Dialogue> dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+                MockedConstruction<Rs2NpcModel> npcs = Mockito.mockConstruction(Rs2NpcModel.class,
+                        (npc, context) -> when(npc.click("Attack")).thenReturn(true))) {
+            return control.fightInInstance();
+        }
+    }
+
+    /** Run 2026-12-24T21-41-07: the walk went on inside Delrith's stone circle and led out of the fight again. */
+    @Test
+    public void insideTheFightsOwnAreaTheWalkIsEndedAndTheNpcAttacked() {
+        assertEquals(Optional.of("walk ended, attacked"), fights("Kill Delrith.", true, true, true));
+
+        walker.verify(() -> Rs2Walker.clearWalkingRoute(anyString()));
+    }
+
+    @Test
+    public void theWalkToAFightIsLeftAloneOutsideAnInstanceOrForAnotherStep() {
+        assertEquals("still outside", Optional.empty(), fights("Kill Delrith.", false, true, true));
+        assertEquals("not a fight", Optional.empty(), fights("Talk to Delrith.", true, true, true));
+
+        walker.verify(() -> Rs2Walker.clearWalkingRoute(anyString()), never());
     }
 
     /** Run 2026-12-24T21-19-58, seen by the user: the bucket's room has a shut door the helper does not open. */

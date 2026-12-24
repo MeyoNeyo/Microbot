@@ -583,3 +583,9 @@ In runs 20 and 21 the Quest Helper stood for minutes near the bucket it needed: 
 the user), and the helper keeps clicking an item it can see. `walledOffEntry` now covers item steps, so the full walker
 goes through the door first; within reach, F2P Ascent takes the item with "Take", as the route's own steps do. The
 upstream file stays as it is.
+
+## 2026-12-24: the walk ends where a fight's own area begins
+
+In run 23 the player went in and out of Delrith's stone circle for minutes. The OSRS Wiki says that running to the
+edge leaves the fight, and the log shows the helper's walk clicking on after every entry. `fightInInstance` ends that
+walk once the player is in an instance on a "Kill ..." step, and attacks.
