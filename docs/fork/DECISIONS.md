@@ -543,3 +543,12 @@ The step "pick a cabbage" counted as done once Black Knights' Fortress had start
 so in run 13 the player stood at the hole without one (seen by the user). The step now ends at quest stage 3, the
 stage at which the Quest Helper sends the player back to Sir Amik. `FortressExit` leaves the storage room, whose
 secret wall and ladder the walker does not know, for any step but the quest itself.
+
+Run 14: the way out worked, but the player left at a third of full health, ate for 20 seconds among the knights and
+then died while the walker stood still in the meeting room. `FortressExit` now eats in the storage room and before
+the fortress, walks to the meeting room's door itself, and also leads out once the cabbage is used. The quest takes
+12 cooked meat instead of 6.
+
+While a grave that was left still stands, `GraveCollector` trains melee towards 30, which the route needs anyway:
+the steps that come up miss the very items in it, and its timer stops while the player idles. Death opened no
+window on three visits in run 14, probably because he had nothing left; what he says is now logged.

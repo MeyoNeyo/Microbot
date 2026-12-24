@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import net.runelite.api.Quest;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -20,16 +22,32 @@ public class FortressExitTest {
     private static final WorldPoint BEHIND_THE_WALL = new WorldPoint(3030, 3511, 1);
     private static final WorldPoint MEETING_ROOM = new WorldPoint(3022, 3517, 0);
 
+    private final Step quest = step("quest-black-knights-fortress");
     private final AccountState account = AccountState.builder().build();
     private final List<Integer> clicked = new ArrayList<>();
     private WorldPoint here = AT_THE_HOLE;
     private boolean clicksLand = true;
+    private int hungry;
     private final FortressExit exit = new FortressExit((id, at) -> {
         clicked.add(id);
         if (clicksLand) {
             here = id == ObjectID.BKSECRETDOOR ? BEHIND_THE_WALL : MEETING_ROOM;
         }
         return clicksLand;
+    }, door -> {
+        here = door;
+        return true;
+    }, new Food() {
+        @Override
+        public boolean due() {
+            return hungry > 0;
+        }
+
+        @Override
+        public String eat() {
+            hungry--;
+            return "Ate";
+        }
     });
     private MockedStatic<Rs2Player> player;
 
@@ -57,12 +75,44 @@ public class FortressExitTest {
         }
 
         assertEquals(List.of(ObjectID.BKSECRETDOOR, ObjectID.DK_MEETING_LADDERTOP), clicked);
-        assertEquals(MEETING_ROOM, here);
+        assertEquals("at the door, where the walker goes on", new WorldPoint(3020, 3515, 0), here);
+    }
+
+    /** Run of 2026-12-24: went out among the knights at a third of full health. */
+    @Test
+    public void itEatsInTheStorageRoomBeforeItLeaves() {
+        hungry = 2;
+        Step cabbage = step(F2pRoute.GATHER_CABBAGE);
+        for (int bite = 0; bite < 2; bite++) {
+            assertTrue(exit.due(cabbage, account));
+            assertEquals("Ate", exit.make(cabbage, account));
+        }
+        assertTrue(clicked.isEmpty());
+        assertTrue(exit.due(cabbage, account));
+        exit.make(cabbage, account);
+        assertEquals(List.of(ObjectID.BKSECRETDOOR), clicked);
+    }
+
+    @Test
+    public void onTheWayToTheHoleItEatsBeforeTheFortressAndNotInside() {
+        hungry = 1;
+        here = MEETING_ROOM;
+        assertFalse(exit.due(quest, account));
+
+        here = new WorldPoint(3024, 3490, 0);
+        assertTrue(exit.due(quest, account));
+        assertEquals("Ate", exit.make(quest, account));
+        assertFalse(exit.due(quest, account));
+    }
+
+    @Test
+    public void withTheCabbageInTheHoleTheQuestLeavesToo() {
+        assertTrue(exit.due(quest, AccountState.builder().questStages(Map.of(Quest.BLACK_KNIGHTS_FORTRESS, 3)).build()));
     }
 
     @Test
     public void duringTheQuestItselfThePlayerStays() {
-        assertFalse(exit.due(step("quest-black-knights-fortress"), account));
+        assertFalse(exit.due(quest, account));
     }
 
     @Test

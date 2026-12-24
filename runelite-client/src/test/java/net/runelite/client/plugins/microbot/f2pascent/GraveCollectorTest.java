@@ -30,7 +30,8 @@ public class GraveCollectorTest {
     private static final WorldPoint SPOT = new WorldPoint(3230, 3300, 0);
     private final DeathLog deaths = Mockito.mock(DeathLog.class);
     private boolean officeOpens;
-    private final GraveCollector collector = new GraveCollector(deaths, Clock.fixed(Instant.ofEpochSecond(60), ZoneOffset.UTC), () -> officeOpens);
+    private final StepExecutor training = Mockito.mock(StepExecutor.class);
+    private final GraveCollector collector = new GraveCollector(deaths, Clock.fixed(Instant.ofEpochSecond(60), ZoneOffset.UTC), () -> officeOpens, training);
     private DeathLog.Death died;
     private boolean keptByDeath;
     private WorldPoint knownToMicrobot = SPOT;
@@ -43,6 +44,7 @@ public class GraveCollectorTest {
 
     @Before
     public void setUp() {
+        Mockito.when(training.execute(Mockito.any())).thenReturn(StepExecutor.Result.WORKING);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         death = Mockito.mockStatic(Rs2Death.class);
         walker = Mockito.mockStatic(Rs2Walker.class);
@@ -234,7 +236,7 @@ public class GraveCollectorTest {
         die(1);
         grave = false;
         GraveCollector later = new GraveCollector(deaths,
-                Clock.fixed(Instant.ofEpochSecond(1).plus(GraveCollector.GRAVE_LASTS), ZoneOffset.UTC), () -> officeOpens);
+                Clock.fixed(Instant.ofEpochSecond(1).plus(GraveCollector.GRAVE_LASTS), ZoneOffset.UTC), () -> officeOpens, training);
 
         assertTrue(dueWithoutAGrave(later));
     }
@@ -350,6 +352,32 @@ public class GraveCollectorTest {
 
         player.when(Rs2Player::getWorldLocation).thenReturn(SPOT);
         assertTrue(collector.due(step, account));
+    }
+
+    /** Run of 2026-12-24: helmet and chainbody lay in the fortress; without them the route only failed. */
+    @Test
+    public void itTrainsWhileAGraveThatWasLeftRunsOut() {
+        Step helmet = new Step(F2pRoute.BUY_MED_HELM, "Helmet", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
+        dieAt(new WorldPoint(3022, 3517, 0), 1);
+
+        assertTrue(collector.due(helmet, account));
+        collector.make(helmet, account);
+        Mockito.verify(training).execute(helmet);
+        assertFalse("a running quest is not stopped for it", collector.interruptsStep());
+
+        grave = false;
+        assertFalse("then the items are with Death", collector.due(helmet, account));
+    }
+
+    @Test
+    public void whenThereIsNothingToTrainTheRouteGoesOn() {
+        Step helmet = new Step(F2pRoute.BUY_MED_HELM, "Helmet", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
+        Mockito.when(training.execute(Mockito.any())).thenReturn(StepExecutor.Result.DONE);
+        dieAt(new WorldPoint(3022, 3517, 0), 1);
+        assertTrue(collector.due(helmet, account));
+        collector.make(helmet, account);
+
+        assertFalse(collector.due(helmet, account));
     }
 
     private void deathHandsThemOver() {

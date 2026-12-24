@@ -23,6 +23,17 @@ final class FoodEater implements Food {
     static final int EAT_AT_PERCENT = 50;
     static final int MEAT_RESERVE = 1;
     private static final int TIMEOUT_MS = 2000;
+    private final int eatAtPercent;
+
+    FoodEater() {
+        this(EAT_AT_PERCENT);
+    }
+
+    /** Eats at this share of full health or below. */
+    FoodEater(int eatAtPercent) {
+        this.eatAtPercent = eatAtPercent;
+    }
+
     /** Food the route may eat, best first, with how many of each to leave uneaten. */
     static final List<Map.Entry<Integer, Integer>> FOOD = List.of(
             Map.entry(ItemID.COOKED_CHICKEN, 0),
@@ -36,7 +47,7 @@ final class FoodEater implements Food {
         }
         int max = Rs2Player.getRealSkillLevel(Skill.HITPOINTS);
         int now = Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS);
-        return max > 0 && now * 100 <= max * EAT_AT_PERCENT;
+        return max > 0 && now * 100 <= max * eatAtPercent;
     }
 
     @Override

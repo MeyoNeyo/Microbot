@@ -2,7 +2,9 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,7 @@ import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectM
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.death.DeathsOfficeLocation;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.player.Rs2Pvp;
@@ -28,7 +31,8 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
  *
  * <p>A grave that runs out after fifteen minutes, or is still there at the next death, goes to Death, who
  * keeps the items for good. They are fetched from him before the next step: the coins may be among them.
- * That is free for what the route carries, by the same rule per item.
+ * That is free for what the route carries, by the same rule per item. While a grave that was left still
+ * stands, the route misses what is in it (its timer stops while the player idles), so melee is trained.
  *
  * <p>Every death logs {@code event=grave} with result {@code emptied}, {@code left} or {@code none}; a
  * test run closes the client only after it (scripts/fork/f2pa-events.mjs).
@@ -52,13 +56,18 @@ final class GraveCollector implements Prep {
     /** Walking up to Death and his talk; the runner leaves the domain when this visit ends. */
     private static final int TALK_MS = 20_000;
     private static final int ITEMS_SHOW_MS = 2_000;
+    private static final Set<String> TRAINING = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30);
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
     private static final int AT_THE_SPOT = 5;
 
     private final DeathLog deaths;
     private final Clock clock;
-    private final BooleanSupplier enterOffice;
+    private final BooleanSupplier askDeath;
+    /** What is done while a grave that was left runs out. */
+    private final StepExecutor meanwhile;
+    private boolean meanwhileOver;
+    private boolean waits;
     /** The death being dealt with; null when there is none. */
     private DeathLog.Death death;
     private boolean graveSeen;
@@ -74,13 +83,14 @@ final class GraveCollector implements Prep {
     private boolean missed;
 
     GraveCollector(DeathLog deaths) {
-        this(deaths, Clock.systemUTC(), GraveCollector::enterOffice);
+        this(deaths, Clock.systemUTC(), () -> enterOffice() && talkToDeath(), new TrainMeleeExecutor(30));
     }
 
-    GraveCollector(DeathLog deaths, Clock clock, BooleanSupplier enterOffice) {
+    GraveCollector(DeathLog deaths, Clock clock, BooleanSupplier askDeath, StepExecutor meanwhile) {
         this.deaths = deaths;
         this.clock = clock;
-        this.enterOffice = enterOffice;
+        this.askDeath = askDeath;
+        this.meanwhile = meanwhile;
     }
 
     /** Microbot's own clicks "Enter Death's Domain"; the game calls it "Enter" (run of 2026-12-24). */
@@ -93,10 +103,29 @@ final class GraveCollector implements Prep {
         return entrance != null && entrance.click("Enter") && Global.sleepUntil(Rs2Death::isInDeathsOffice, ENTER_MS);
     }
 
+    /** As Microbot's own, with more time, and what Death says in the log: he may have nothing to give. */
+    private static boolean talkToDeath() {
+        Set<String> said = new LinkedHashSet<>();
+        boolean open = Global.sleepUntil(Rs2Death::isDeathsOfficeOpen, () -> {
+            said.add(Rs2Dialogue.getDialogueText());
+            if (Rs2Dialogue.hasContinue()) {
+                Rs2Dialogue.clickContinue();
+            } else if (Rs2Dialogue.hasSelectAnOption()) {
+                Rs2Dialogue.getDialogueOptions().forEach(option -> said.add(option.getText()));
+                Rs2Dialogue.clickOption("have you got anything for me");
+            }
+        }, TALK_MS, 600);
+        if (!open) {
+            log.warn(F2paLog.format("office", "open", false, "said", String.join(" | ", said)));
+        }
+        return open;
+    }
+
     @Override
     public boolean due(Step step, AccountState account) {
         Optional<DeathLog.Death> last = deaths.last();
         fromDeath = false;
+        waits = false;
         if (last.isEmpty()) {
             death = null;
         } else if (graveDue(last.get(), step)) {
@@ -106,8 +135,12 @@ final class GraveCollector implements Prep {
             // Only just died: it is not known yet what became of the grave.
             return false;
         }
-        if (officeLeft || !deaths.keptByDeath() || inTheFortress()) {
+        if (inTheFortress()) {
             return false;
+        }
+        if (officeLeft || !deaths.keptByDeath()) {
+            waits = death != null && !meanwhileOver && !TRAINING.contains(step.getId());
+            return waits;
         }
         if (!officeSeen) {
             officeSeen = true;
@@ -154,6 +187,7 @@ final class GraveCollector implements Prep {
         graveSeen = false;
         graveLeft = false;
         onTheWay = false;
+        meanwhileOver = false;
         officeLeft = false;
         officeSeen = false;
         failedAttempts = 0;
@@ -180,6 +214,11 @@ final class GraveCollector implements Prep {
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
+        if (waits) {
+            meanwhileOver = meanwhile.execute(step) != StepExecutor.Result.WORKING;
+            missed = meanwhile.missed();
+            return "Until the grave runs out: " + meanwhile.status();
+        }
         return fromDeath ? fetchFromDeath(step) : emptyGrave(step);
     }
 
@@ -220,7 +259,7 @@ final class GraveCollector implements Prep {
 
     private String fetchFromDeath(Step step) {
         boolean open = (Rs2Death.isInDeathsOffice() || Rs2Walker.walkTo(OFFICE, AT_THE_OFFICE))
-                && enterOffice.getAsBoolean() && Global.sleepUntil(Rs2Death::openDeathsOffice, TALK_MS);
+                && askDeath.getAsBoolean();
         boolean empty = open && !Global.sleepUntil(() -> !Rs2Death.getDeathsOfficeItems().isEmpty(), ITEMS_SHOW_MS);
         int items = empty || !open ? 0 : Rs2Death.getDeathsOfficeItems().size();
         boolean taken = open && !empty && takeAll();
@@ -277,7 +316,7 @@ final class GraveCollector implements Prep {
     /** A grave runs out; Death's items can wait until the step is not busy. */
     @Override
     public boolean interruptsStep() {
-        return Rs2Death.hasGrave();
+        return Rs2Death.hasGrave() && !graveLeft;
     }
 
     /** The step may be waiting for the very items that were dropped. */

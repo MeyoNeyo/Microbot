@@ -23,6 +23,8 @@ public final class Ledger {
     static final int LOOK_AHEAD = 6;
     /** Cooked meat taken along for Count Draynor and Delrith. */
     static final int FIGHT_FOOD = 6;
+    /** For the Black Knights' Fortress: twice past knights that hit harder than one piece heals. */
+    static final int FORTRESS_FOOD = 12;
 
     /** What a step puts in the inventory ({@code slots} of {@code products}) and what it uses. */
     @Value
@@ -139,7 +141,7 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), Map.of(ItemID.CLAY, 6, ItemID.COPPER_ORE, 4, ItemID.IRON_ORE, 2)),
             Map.entry(F2pRoute.WEAR_BKF_DISGUISE, Map.of(ItemID.BRONZE_MED_HELM, 1, ItemID.IRON_CHAINBODY, 1)),
             Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), Map.of(ItemID.CABBAGE, 1,
-                    ItemID.COOKED_MEAT, FIGHT_FOOD)),
+                    ItemID.COOKED_MEAT, FORTRESS_FOOD)),
             Map.entry(F2pRoute.MAKE_ORANGE_DYE, Map.of(ItemID.REDDYE, 1, ItemID.YELLOWDYE, 1)),
             Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), Map.of(ItemID.BLUEDYE, 1, ItemID.ORANGEDYE, 1)),
             Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), Map.of(ItemID.COOKED_MEAT, FIGHT_FOOD)),
