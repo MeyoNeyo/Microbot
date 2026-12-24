@@ -28,8 +28,7 @@ public class QuestHelperExecutorTest {
         boolean npcInSight;
         int talks;
         boolean walkSucceeds = true;
-        private boolean asksToStart;
-        private int accepted;
+        private String question = "Select an option";
         java.util.List<String> menu = java.util.List.of();
         final java.util.List<String> picked = new java.util.ArrayList<>();
         final java.util.List<WorldPoint> walks = new java.util.ArrayList<>();
@@ -94,18 +93,7 @@ public class QuestHelperExecutorTest {
 
         @Override
         public String menuQuestion() {
-            return asksToStart ? "Start the Doric's Quest quest?" : "Select an option";
-        }
-
-        @Override
-        public boolean acceptQuestStart() {
-            boolean asked = asksToStart;
-            if (asked) {
-                accepted++;
-                asksToStart = false;
-                menu = java.util.List.of();
-            }
-            return asked;
+            return question;
         }
 
         @Override
@@ -302,13 +290,24 @@ public class QuestHelperExecutorTest {
         executor.execute(step);
         control.scriptStatus = "Quest helper: paused, I don't know which dialogue option to pick here.";
         control.menu = java.util.List.of("Yes.", "No.");
-        control.asksToStart = true;
+        control.question = "Start the Cook's Assistant quest?";
 
         assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
 
-        assertEquals(1, control.accepted);
-        assertEquals("Quest Helper: accepted the quest", executor.status());
-        assertEquals(Optional.of("Yes."), QuestAnswers.pick(Quest.DORICS_QUEST, java.util.List.of("Yes.", "No.")));
+        assertEquals(java.util.List.of("Yes."), control.picked);
+    }
+
+    @Test
+    public void onlyAQuestionToStartThisQuestIsAccepted() {
+        java.util.List<String> yesNo = java.util.List.of("Yes.", "No.");
+
+        assertEquals(Optional.of("Yes."), QuestAnswers.accept(Quest.DORICS_QUEST, "Start Doric's Quest?", yesNo));
+        assertEquals(Optional.of("Yes."), QuestAnswers.accept(Quest.GOBLIN_DIPLOMACY, "Start Goblin Diplomacy?", yesNo));
+        assertEquals(Optional.of("Yes."), QuestAnswers.accept(Quest.GOBLIN_DIPLOMACY,
+                "Would you like to start the Goblin Diplomacy quest?", yesNo));
+        assertEquals(Optional.empty(), QuestAnswers.accept(Quest.GOBLIN_DIPLOMACY, "Start a fire?", yesNo));
+        assertEquals(Optional.empty(), QuestAnswers.accept(Quest.GOBLIN_DIPLOMACY, "Pay 1,000 coins?", yesNo));
+        assertEquals(Optional.empty(), QuestAnswers.accept(Quest.GOBLIN_DIPLOMACY, "", yesNo));
     }
 
     /** Sir Prysin's first key menu shows no way out, the one behind the drain does; "go" beats "ask on". */

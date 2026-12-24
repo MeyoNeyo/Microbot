@@ -113,23 +113,19 @@ public class QuestHelperExecutor implements StepExecutor {
             return walkRoundTheWall(entry.get());
         }
         List<String> menu = control.menuOptions();
-        if (!menu.isEmpty() && control.acceptQuestStart()) {
-            pausedSince = -1;
-            log.info(F2paLog.format("dialogue", "quest", quest.getName(), "picked", "start the quest"));
-            status = "Quest Helper: accepted the quest";
-            return Result.WORKING;
-        }
-        Optional<String> answer = QuestAnswers.pick(quest, menu);
+        String question = menu.isEmpty() ? "" : control.menuQuestion();
+        Optional<String> answer = QuestAnswers.accept(quest, question, menu)
+                .or(() -> QuestAnswers.pick(quest, menu));
         if (answer.isPresent() && control.pickOption(answer.get())) {
             pausedSince = -1;
-            log.info(F2paLog.format("dialogue", "quest", quest.getName(), "picked", answer.get()));
+            log.info(F2paLog.format("dialogue", "quest", quest.getName(), "asked", question, "picked", answer.get()));
             status = "Quest Helper: answered \"" + answer.get() + "\"";
             return Result.WORKING;
         }
         if (isPause(scriptStatus)) {
             if (!menu.isEmpty() && !menu.equals(loggedMenu)) {
                 loggedMenu = menu;
-                log.warn(F2paLog.format("dialogue", "quest", quest.getName(), "asked", control.menuQuestion(),
+                log.warn(F2paLog.format("dialogue", "quest", quest.getName(), "asked", question,
                         "shown", String.join(" | ", menu)));
             }
             long now = clock.getAsLong();

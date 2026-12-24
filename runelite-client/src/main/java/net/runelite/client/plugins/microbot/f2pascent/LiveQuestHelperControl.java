@@ -35,8 +35,11 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
  * of withdrawing or buying it, and its yes/no prompt never blocks an unattended run.
  */
 final class LiveQuestHelperControl implements QuestHelperControl {
-    /** Only an object this close counts: farther off, the helper's own walk is still under way. */
-    static final int WALLED_OFF_RANGE = 2;
+    /**
+     * The helper calls its walk done within 3 tiles of a tile beside the object, walls or not, and then
+     * stands still for good (run of 2026-12-24: a ladder 3 tiles off in the Black Knights' Fortress).
+     */
+    static final int WALLED_OFF_RANGE = 4;
     static final String TALK = "Talk-to";
     static final String TURN_ON = "TurnOn";
     static final String OBTAIN_MISSING_ITEMS = "obtainMissingItems";
@@ -113,7 +116,7 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     @Override
     public Optional<WorldPoint> walledOffEntry() {
         WorldPoint here = Rs2Player.getWorldLocation();
-        if (here == null) {
+        if (here == null || Rs2Player.isMoving()) {
             return Optional.empty();
         }
         Optional<TileObject> object = Microbot.getClientThread().runOnClientThreadOptional(() -> stepObjectNear(here));
@@ -143,11 +146,6 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     public String menuQuestion() {
         String question = Rs2Dialogue.getQuestion();
         return question == null ? "" : question;
-    }
-
-    @Override
-    public boolean acceptQuestStart() {
-        return Rs2Dialogue.acceptQuestStartDialogue();
     }
 
     @Override

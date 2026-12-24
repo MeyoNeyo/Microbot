@@ -1,6 +1,7 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import net.runelite.api.Quest;
@@ -38,6 +39,19 @@ final class QuestAnswers {
             Quest.DRAGON_SLAYER_I, List.of("I've heard that one of your number has got hold of part of a map"));
 
     private QuestAnswers() {
+    }
+
+    /**
+     * The yes to the game's own question to start a quest: "Start the ... quest?", or with the quest's
+     * name alone ("Start ...?"). Not every helper knows it; Doric's paused there (run of 2026-12-24).
+     */
+    static Optional<String> accept(Quest quest, String question, List<String> shown) {
+        String asked = question.toLowerCase(Locale.ROOT).trim();
+        boolean start = asked.startsWith("start ") || asked.startsWith("would you like to start ");
+        if (!start || !asked.contains("quest") && !asked.contains(quest.getName().toLowerCase(Locale.ROOT))) {
+            return Optional.empty();
+        }
+        return shown.stream().filter(option -> option.startsWith("Yes")).findFirst();
     }
 
     /** The first shown option that moves the quest on; empty when none is known. */

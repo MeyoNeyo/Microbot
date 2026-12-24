@@ -84,7 +84,7 @@ public final class Ledger {
             Map.entry(F2pRoute.BUY_CHAINBODY, gains(Set.of(ItemID.IRON_CHAINBODY), 1)),
             Map.entry(F2pRoute.GATHER_CABBAGE, gains(Set.of(ItemID.CABBAGE), 1)),
             Map.entry(F2pRoute.WEAR_BKF_DISGUISE, uses(ItemID.BRONZE_MED_HELM, ItemID.IRON_CHAINBODY)),
-            Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), uses(ItemID.CABBAGE)),
+            Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), uses(ItemID.CABBAGE, ItemID.COOKED_MEAT)),
             // Aggie takes the woad out of the bank herself (the executor withdraws it): room for both.
             Map.entry(F2pRoute.MAKE_BLUE_DYE, gains(Set.of(ItemID.BLUEDYE, ItemID.WOADLEAF), 2)),
             Map.entry(F2pRoute.MAKE_ORANGE_DYE, gains(Set.of(ItemID.ORANGEDYE), 0, ItemID.REDDYE, ItemID.YELLOWDYE)),
@@ -138,7 +138,8 @@ public final class Ledger {
             Map.entry(F2pRoute.GATHER_IRON, Map.of(ItemID.BRONZE_PICKAXE, 1)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), Map.of(ItemID.CLAY, 6, ItemID.COPPER_ORE, 4, ItemID.IRON_ORE, 2)),
             Map.entry(F2pRoute.WEAR_BKF_DISGUISE, Map.of(ItemID.BRONZE_MED_HELM, 1, ItemID.IRON_CHAINBODY, 1)),
-            Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), Map.of(ItemID.CABBAGE, 1)),
+            Map.entry(F2pRoute.questId(Quest.BLACK_KNIGHTS_FORTRESS), Map.of(ItemID.CABBAGE, 1,
+                    ItemID.COOKED_MEAT, FIGHT_FOOD)),
             Map.entry(F2pRoute.MAKE_ORANGE_DYE, Map.of(ItemID.REDDYE, 1, ItemID.YELLOWDYE, 1)),
             Map.entry(F2pRoute.questId(Quest.GOBLIN_DIPLOMACY), Map.of(ItemID.BLUEDYE, 1, ItemID.ORANGEDYE, 1)),
             Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), Map.of(ItemID.COOKED_MEAT, FIGHT_FOOD)),

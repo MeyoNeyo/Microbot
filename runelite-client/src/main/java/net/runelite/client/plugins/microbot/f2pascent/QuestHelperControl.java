@@ -51,9 +51,6 @@ interface QuestHelperControl {
     /** The question above the dialogue menu on screen; empty when none is open. */
     String menuQuestion();
 
-    /** Answers "Start the ... quest?" with yes; false when that is not what is asked. */
-    boolean acceptQuestStart();
-
     /** Picks a menu option by its text; false when it is not there or cannot be pressed. */
     boolean pickOption(String option);
 
