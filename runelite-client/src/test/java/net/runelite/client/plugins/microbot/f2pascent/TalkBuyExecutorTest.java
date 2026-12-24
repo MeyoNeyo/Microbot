@@ -171,6 +171,20 @@ public class TalkBuyExecutorTest {
         assertEquals(StepExecutor.Result.FAILED, run(executor, 50));
     }
 
+    /** Run 2026-12-24: the skill menu of a lamp rubbed in Falador used up the three tries at Aggie. */
+    @Test
+    public void aMenuOpenFarFromTheNpcIsNotTakenForTheTalk() {
+        player.when(Rs2Player::getWorldLocation).thenReturn(new WorldPoint(2960, 3338, 0));
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt())).thenReturn(WalkerState.MOVING);
+        inDialogue = true;
+        menu = true;
+
+        assertEquals(StepExecutor.Result.WORKING, run(bartender(), 10));
+
+        dialogue.verify(() -> Rs2Dialogue.clickOption(any(String[].class)), never());
+        walker.verify(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt()), Mockito.atLeastOnce());
+    }
+
     @Test
     public void walksFirstWhenFarFromTheNpc() {
         player.when(Rs2Player::getWorldLocation).thenReturn(new WorldPoint(3100, 3250, 0));

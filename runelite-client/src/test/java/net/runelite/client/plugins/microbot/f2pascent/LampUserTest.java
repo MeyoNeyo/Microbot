@@ -14,10 +14,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import net.runelite.api.Client;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
@@ -157,6 +159,63 @@ public class LampUserTest {
         assertTrue(xp.isEmpty());
         assertTrue("the lamp is still carried", inventory.stream().anyMatch(i -> i.getId() == ItemID.VEOS_LAMP));
         widget.verify(() -> Rs2Widget.clickWidget(InterfaceID.Xpreward.CONFIRM), never());
+    }
+
+    /** The first page is as seen in run 2026-12-24T20-39-54; the pages after it are assumed. */
+    private void chatLamp(String... laterPage) {
+        inventory.add(item(ItemID.BKF_LAMP, "Antique lamp"));
+        List<List<String>> pages = List.of(
+                List.of("Attack.", "Strength.", "Defence.", "Ranged.", "More options..."), List.of(laterPage));
+        int[] page = {-1};
+        rs2Inventory.when(() -> Rs2Inventory.interact(ItemID.BKF_LAMP, "Rub")).thenAnswer(i -> {
+            page[0] = 0;
+            return true;
+        });
+        dialogue.when(Rs2Dialogue::hasSelectAnOption).thenAnswer(i -> page[0] >= 0);
+        dialogue.when(Rs2Dialogue::getDialogueOptions).thenAnswer(i -> page[0] < 0 ? List.of()
+                : pages.get(page[0]).stream().map(LampUserTest::option).collect(Collectors.toList()));
+        dialogue.when(() -> Rs2Dialogue.hasDialogueOption(anyString())).thenAnswer(i -> page[0] >= 0
+                && pages.get(page[0]).stream().anyMatch(o -> o.contains(i.getArgument(0))));
+        dialogue.when(() -> Rs2Dialogue.clickOption(anyString())).thenAnswer(i -> {
+            String wanted = i.getArgument(0);
+            if (page[0] < 0 || pages.get(page[0]).stream().noneMatch(o -> o.contains(wanted))) {
+                return false;
+            }
+            if (wanted.startsWith("More")) {
+                page[0] = 1 - page[0];
+            } else {
+                page[0] = -1;
+                xp.merge(java.util.Arrays.stream(Skill.values()).filter(s -> s.getName().equals(wanted))
+                        .findFirst().orElseThrow(), 500, Integer::sum);
+                inventory.clear();
+            }
+            return true;
+        });
+    }
+
+    private static Widget option(String text) {
+        Widget widget = mock(Widget.class);
+        when(widget.getText()).thenReturn(text);
+        return widget;
+    }
+
+    @Test
+    public void aLampThatAsksInTheChatIsPagedToTheSkill() {
+        chatLamp("Magic.", "Hitpoints.", "Prayer.", "More options...");
+
+        assertEquals("Used an Antique lamp on Prayer", lamps.use());
+
+        assertEquals(java.util.Map.of(Skill.PRAYER, 500), xp);
+    }
+
+    @Test
+    public void aLampThatDoesNotOfferTheSkillIsKeptAndLeftAlone() {
+        chatLamp("Magic.", "Hitpoints.", "More options...");
+
+        lamps.use();
+
+        assertTrue(xp.isEmpty());
+        assertFalse(lamps.due());
     }
 
     @Test

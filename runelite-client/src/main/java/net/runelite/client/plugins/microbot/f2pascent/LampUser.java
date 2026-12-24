@@ -3,13 +3,16 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
@@ -20,7 +23,8 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 /**
  * Rubs XP lamps on the skill chosen in the settings (Prayer by default: the slowest free-to-play
  * skill, see docs/fork/f2p-route.md). Quest rewards are "Antique lamp", the genie's is "Lamp"; both
- * open the same skill window. A use counts only once the skill's XP is seen to rise. After
+ * open the same skill window. The lamps of the reworked combat quests ask in the chat instead: four
+ * skills a page and "More options..." (Black Knights' Fortress, run 2026-12-24). A use counts only once the skill's XP is seen to rise. After
  * {@value #MAX_FAILED_ATTEMPTS} failed uses in a row the lamps are left alone, so a changed window
  * never stalls the route.
  */
@@ -28,6 +32,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 final class LampUser implements Lamps {
     static final int MAX_FAILED_ATTEMPTS = 3;
     static final Set<String> LAMP_NAMES = Set.of("Antique lamp", "Lamp");
+    private static final String NEXT_PAGE = "More options";
     private static final int TIMEOUT_MS = 3000;
     /**
      * The skill buttons from the game's own interface ids, which follow game updates. The older
@@ -95,7 +100,11 @@ final class LampUser implements Lamps {
         int before = Microbot.getClient().getSkillExperience(target);
         boolean open = Rs2Widget.isWidgetVisible(InterfaceID.Xpreward.UNIVERSE)
                 || Rs2Inventory.interact(lamp.get().getId(), "Rub")
-                && sleepUntil(() -> Rs2Widget.isWidgetVisible(InterfaceID.Xpreward.UNIVERSE), TIMEOUT_MS);
+                && sleepUntil(() -> Rs2Widget.isWidgetVisible(InterfaceID.Xpreward.UNIVERSE)
+                        || Rs2Dialogue.hasSelectAnOption(), TIMEOUT_MS);
+        if (open && Rs2Dialogue.hasSelectAnOption()) {
+            return useInChat(name, target, before);
+        }
         // A use cannot be undone, so confirm only once the button names the chosen skill: a
         // moved layout then costs an attempt, not the lamp.
         boolean picked = open && Rs2Widget.clickWidget(button)
@@ -105,6 +114,48 @@ final class LampUser implements Lamps {
         int after = Microbot.getClient().getSkillExperience(target);
         log.info(F2paLog.format("lamp", "item", name, "skill", target.getName(), "opened", open, "picked", picked, "used", used,
                 "xpBefore", before, "xpAfter", after));
+        return outcome(used, name, target);
+    }
+
+    /** The lamp that asks in the chat: turn the pages up to the one with the skill, and pick it there. */
+    private String useInChat(String name, Skill target, int before) {
+        Set<String> seen = new HashSet<>();
+        String page = shownOptions();
+        while (!Rs2Dialogue.hasDialogueOption(target.getName())) {
+            String turned = page;
+            if (!seen.add(page) || !Rs2Dialogue.clickOption(NEXT_PAGE)
+                    || !sleepUntil(() -> Rs2Dialogue.hasSelectAnOption() && !shownOptions().equals(turned), TIMEOUT_MS)) {
+                log.info(F2paLog.format("lamp", "item", name, "skill", target.getName(), "offered", false,
+                        "pages", String.join(" || ", seen), "shown", shownOptions()));
+                failedAttempts = MAX_FAILED_ATTEMPTS;
+                missed = true;
+                return "The " + name + " does not offer " + target.getName() + ", leaving it";
+            }
+            page = shownOptions();
+        }
+        String asked = page;
+        boolean picked = Rs2Dialogue.clickOption(target.getName())
+                && sleepUntil(() -> Microbot.getClient().getSkillExperience(target) > before
+                        || !shownOptions().equals(asked), TIMEOUT_MS);
+        // Whether it asks "are you sure" has not been seen; only a menu naming a yes is answered.
+        String confirm = shownOptions();
+        boolean confirmed = picked && Rs2Dialogue.hasDialogueOption("Yes") && Rs2Dialogue.clickOption("Yes");
+        boolean used = picked
+                && sleepUntil(() -> Microbot.getClient().getSkillExperience(target) > before, TIMEOUT_MS);
+        log.info(F2paLog.format("lamp", "item", name, "skill", target.getName(), "offered", true, "shown", asked,
+                "picked", picked, "then", confirm, "confirmed", confirmed, "used", used, "xpBefore", before,
+                "xpAfter", Microbot.getClient().getSkillExperience(target)));
+        if (Rs2Dialogue.hasContinue()) {
+            Rs2Dialogue.clickContinue();
+        }
+        return outcome(used, name, target);
+    }
+
+    private static String shownOptions() {
+        return Rs2Dialogue.getDialogueOptions().stream().map(Widget::getText).collect(Collectors.joining(" | "));
+    }
+
+    private String outcome(boolean used, String name, Skill target) {
         if (used) {
             failedAttempts = 0;
             return "Used " + ("AEIOU".indexOf(name.charAt(0)) >= 0 ? "an " : "a ") + name + " on " + target.getName();

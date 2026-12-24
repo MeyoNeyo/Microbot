@@ -13,6 +13,7 @@ import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 /**
@@ -80,7 +81,8 @@ public class TalkBuyExecutor extends AttemptExecutor {
         if (countAtTalk >= 0 && Rs2Widget.isProductionWidgetOpen()) {
             return make(have);
         }
-        if (Rs2Dialogue.isInDialogue()) {
+        // A menu far from the NPC is somebody else's (a lamp's skill choice, run 2026-12-24): walking closes it.
+        if (Rs2Dialogue.isInDialogue() && (countAtTalk >= 0 || !Rs2Dialogue.hasSelectAnOption() || atNpc())) {
             if (Rs2Dialogue.hasSelectAnOption()) {
                 if (!Rs2Dialogue.clickOption(options)) {
                     log.info(F2paLog.format("dialogue", "npc", npcName, "wanted", String.join(" | ", options),
@@ -136,6 +138,11 @@ public class TalkBuyExecutor extends AttemptExecutor {
         }
         countAtTalk = have;
         return waiting("Talking to " + npcName);
+    }
+
+    private boolean atNpc() {
+        WorldPoint here = Rs2Player.getWorldLocation();
+        return here != null && here.distanceTo(spot) <= TALK_RADIUS;
     }
 
     private Result make(int have) {
