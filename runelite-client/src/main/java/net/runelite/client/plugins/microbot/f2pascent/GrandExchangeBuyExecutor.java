@@ -3,12 +3,15 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Value;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.grandexchange.models.WikiPrice;
@@ -34,6 +37,9 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
         int maxPrice;
     }
 
+    /** The exchange may hand over more than one of an item as a note, of no use until a bank changed it. */
+    private static final Map<Integer, Integer> NOTES = Map.of(ItemID.IRON_BAR, ItemID.Cert.IRON_BAR);
+
     private final List<Purchase> purchases;
     private final LongSupplier clock;
     private final Supplier<Set<Integer>> offers;
@@ -55,6 +61,13 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
     public Result execute(Step step) {
         List<Purchase> missing = purchases.stream().filter(p -> owned(p) < p.getQuantity()).collect(Collectors.toList());
         if (missing.isEmpty()) {
+            Optional<Purchase> noted = purchases.stream().filter(p -> notes(p) > 0).findFirst();
+            if (noted.isPresent()) {
+                return bankNotes(noted.get());
+            }
+            if (Rs2Bank.isOpen()) {
+                Rs2Bank.closeBank();
+            }
             offerSince = NOT_WAITING;
             return close("Bought all " + purchases.size() + " kinds of item");
         }
@@ -109,13 +122,30 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
                 : Math.min(item.getMaxPrice(), now.buyPrice + Math.max(1, now.buyPrice * PAST_PRICE_PERCENT / 100));
     }
 
+    private static int notes(Purchase item) {
+        Integer note = NOTES.get(item.getItemId());
+        return note == null ? 0 : Rs2Inventory.itemQuantity(note);
+    }
+
+    private Result bankNotes(Purchase item) {
+        if (!Rs2Bank.isOpen()) {
+            if (Rs2GrandExchange.isOpen()) {
+                Rs2GrandExchange.closeExchange();
+            }
+            return Rs2Bank.walkToBankAndUseBank() && Rs2Bank.isOpen() ? working("Bank opened for the notes")
+                    : failedAttempt("Could not reach a bank for the notes");
+        }
+        return Rs2Bank.depositAll(NOTES.get(item.getItemId())) && sleepUntil(() -> notes(item) == 0, COLLECT_TIMEOUT_MS)
+                ? working("Banked the notes for " + item.getName()) : failedAttempt("Could not bank the notes");
+    }
+
     private static int ownedOf(List<Purchase> items) {
         return items.stream().mapToInt(GrandExchangeBuyExecutor::owned).sum();
     }
 
     /** Worn counts: {@link GearKeeper} puts new gear on before the next item is bought. */
     private static int owned(Purchase item) {
-        return Rs2Inventory.count(item.getItemId()) + (Rs2Equipment.isWearing(item.getItemId()) ? 1 : 0);
+        return Rs2Inventory.count(item.getItemId()) + notes(item) + (Rs2Equipment.isWearing(item.getItemId()) ? 1 : 0);
     }
 
     @Override

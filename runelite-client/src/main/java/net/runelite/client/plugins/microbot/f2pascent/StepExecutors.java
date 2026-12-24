@@ -82,7 +82,8 @@ public final class StepExecutors {
                 new GrandExchangeBuyExecutor.Purchase(ItemID.MITHRIL_KITESHIELD, "Mithril kiteshield", 1, F2pRoute.GEAR_PRICES.get(ItemID.MITHRIL_KITESHIELD)))));
         executors.put(F2pRoute.SELL_BONES, new GrandExchangeSellExecutor(F2pRoute.FOR_SALE));
         executors.put(F2pRoute.FARM_BIG_BONES, new FarmLoadsExecutor(F2pRoute.GIANT_FROGS, "Giant frog",
-                ItemID.BIG_BONES, F2pRoute.BIG_BONES, "big bones"));
+                ItemID.BIG_BONES, F2pRoute.BIG_BONES, "big bones",
+                TrainMeleeExecutor.GIANT_FROGS.getKillsPerRound()));
         executors.put(F2pRoute.BUY_BEADS, new GrandExchangeBuyExecutor(List.of(
                 new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.RED_BEAD)),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.YELLOW_BEAD)),

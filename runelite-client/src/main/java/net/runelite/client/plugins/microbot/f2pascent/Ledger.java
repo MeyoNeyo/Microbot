@@ -75,7 +75,7 @@ public final class Ledger {
             // Cooking keeps its food and one burnt piece, with a few slots of raw beef to cook.
             // Bones of a loot round, buried after it, and one slot for the feathers.
             Map.entry(F2pRoute.MELEE_20, gains(TrainMeleeExecutor.LOOT.keySet(), TrainMeleeExecutor.MAX_PICKS + 1)),
-            Map.entry(F2pRoute.MELEE_30, gains(TrainMeleeExecutor.GIANT_FROGS.getLoot().keySet(), 2)),
+            Map.entry(F2pRoute.MELEE_30, gains(TrainMeleeExecutor.GIANT_FROGS.getLoot().keySet(), 3)),
             Map.entry(F2pRoute.TRAIN_COOKING, gains(Set.of(ItemID.COOKED_MEAT, ItemID.BURNT_MEAT, ItemID.RAW_BEEF),
                     F2pRoute.FOOD_STOCK + 1 + 4)),
             Map.entry(F2pRoute.BUY_GEAR, gains(Set.of(ItemID.MITHRIL_SCIMITAR, ItemID.AMULET_OF_POWER,

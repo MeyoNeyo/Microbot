@@ -17,6 +17,7 @@ import java.util.function.BooleanSupplier;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.grandexchange.models.WikiPrice;
@@ -49,6 +50,7 @@ public class GrandExchangeBuyExecutorTest {
     private MockedStatic<Rs2Player> player;
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Bank> bank;
 
     private final GrandExchangeBuyExecutor executor = new GrandExchangeBuyExecutor(List.of(
             new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, 1000),
@@ -70,6 +72,7 @@ public class GrandExchangeBuyExecutorTest {
             offers.clear();
             return true;
         });
+        bank = Mockito.mockStatic(Rs2Bank.class);
         equipment = Mockito.mockStatic(Rs2Equipment.class);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
@@ -85,11 +88,32 @@ public class GrandExchangeBuyExecutorTest {
     @After
     public void tearDown() {
         global.close();
+        bank.close();
         walker.close();
         player.close();
         inventory.close();
         equipment.close();
         ge.close();
+    }
+
+    /** The bars come as a note, which The Knight's Sword cannot use. */
+    @Test
+    public void notesAreBanked() {
+        carried.put(ItemID.RED_BEAD, 1);
+        carried.put(ItemID.YELLOW_BEAD, 1);
+        int[] notes = {2};
+        boolean[] bankOpen = new boolean[1];
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.Cert.IRON_BAR)).thenAnswer(i -> notes[0]);
+        bank.when(Rs2Bank::isOpen).thenAnswer(i -> bankOpen[0]);
+        bank.when(Rs2Bank::walkToBankAndUseBank).thenAnswer(i -> bankOpen[0] = true);
+        bank.when(() -> Rs2Bank.depositAll(ItemID.Cert.IRON_BAR)).thenAnswer(i -> {
+            notes[0] = 0;
+            carried.put(ItemID.IRON_BAR, 2); // stands for the bank's two: the reader counts those
+            return true;
+        });
+
+        assertEquals(StepExecutor.Result.DONE, run(10));
+        bank.verify(() -> Rs2Bank.depositAll(ItemID.Cert.IRON_BAR));
     }
 
     private StepExecutor.Result run(int maxTicks) {

@@ -20,7 +20,7 @@ import org.mockito.Mockito;
 public class FarmLoadsExecutorTest {
     private final Step step = new Step(F2pRoute.FARM_BIG_BONES, "Farm", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
     private final FarmLoadsExecutor executor = new FarmLoadsExecutor(F2pRoute.GIANT_FROGS, "Giant frog",
-            ItemID.BIG_BONES, 52, "big bones");
+            ItemID.BIG_BONES, 52, "big bones", 2);
     private int carried = 28;
     private int banked;
     private boolean bankOpen;
@@ -62,6 +62,14 @@ public class FarmLoadsExecutorTest {
 
         assertEquals(28, banked);
         assertEquals(0, carried);
+    }
+
+    /** The user's choice: at the frogs he fights until he dies. */
+    @Test
+    public void neverRests() {
+        assertEquals(0, executor.restBelow());
+        assertEquals(0, TrainMeleeExecutor.GIANT_FROGS.getRestBelow());
+        assertEquals(PenExecutor.REST_BELOW_HITPOINTS, TrainMeleeExecutor.CHICKENS.getRestBelow());
     }
 
     @Test

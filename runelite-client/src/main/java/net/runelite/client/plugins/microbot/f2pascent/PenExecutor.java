@@ -66,6 +66,13 @@ abstract class PenExecutor extends AttemptExecutor {
      * only when the dead animal is gone, so one dying beside the player is waited for.
      */
     protected final Optional<Result> fight(WorldPoint pen, String animal, String purpose) {
+        Optional<Result> facing = facing(pen, animal, purpose);
+        return facing.isPresent() || !near(pen, PEN_RADIUS) || !isDying(animal) ? facing
+                : Optional.of(waiting("Waiting for the " + animal.toLowerCase() + "'s drop"));
+    }
+
+    /** {@link #fight} without the wait for the dying animal's drop. */
+    protected final Optional<Result> facing(WorldPoint pen, String animal, String purpose) {
         if (!near(pen, PEN_RADIUS)) {
             // Facing someone elsewhere (a quest NPC just talked to) is no fight.
             return Optional.empty();
@@ -84,10 +91,19 @@ abstract class PenExecutor extends AttemptExecutor {
             return Optional.of(hits ? working(status) : waiting(status));
         }
         facingTicks = 0;
-        boolean dying = Microbot.getRs2NpcCache().query().withName(animal)
+        return Optional.empty();
+    }
+
+    /** One of these animals falls beside the player. */
+    protected static boolean isDying(String animal) {
+        return Microbot.getRs2NpcCache().query().withName(animal)
                 .where(npc -> npc.isDead())
                 .nearestOnClientThread(DROP_DISTANCE) != null;
-        return dying ? Optional.of(waiting("Waiting for the " + animal.toLowerCase() + "'s drop")) : Optional.empty();
+    }
+
+    /** 0 fights on until death: only where nothing of worth is lost and Death's office is near. */
+    protected int restBelow() {
+        return REST_BELOW_HITPOINTS;
     }
 
     /** One action towards fighting in the pen (walk, gate, rest); empty once ready to. */
@@ -99,7 +115,7 @@ abstract class PenExecutor extends AttemptExecutor {
         if (!Rs2Tile.isTileReachable(pen) && !throughGate(pen)) {
             return Optional.of(failedAttempt(noWayIn(animal)));
         }
-        if (Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS) < REST_BELOW_HITPOINTS) {
+        if (Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS) < restBelow()) {
             return Optional.of(waiting("Resting until hitpoints come back"));
         }
         return Optional.empty();

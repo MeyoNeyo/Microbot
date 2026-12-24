@@ -87,17 +87,22 @@ public class TrainMeleeExecutor extends PenExecutor {
         /** Item id to name: the bones to bury and what else to keep. */
         Map<Integer, String> loot;
         int killsPerRound;
+        /** How far from the player a drop may lie. */
+        int lootRadius;
         /** From this level on no bones are buried. */
         int prayerTarget;
+        /** Rests below this; 0 fights on until death, which costs nothing with all else in the bank. */
+        int restBelow;
     }
 
-    static final Place CHICKENS = new Place(CHICKEN_PEN, ANIMAL, ItemID.BONES, LOOT, KILLS_PER_ROUND, PRAYER_TARGET);
+    static final Place CHICKENS = new Place(CHICKEN_PEN, ANIMAL, ItemID.BONES, LOOT, KILLS_PER_ROUND, LOOT_RADIUS,
+            PRAYER_TARGET, REST_BELOW_HITPOINTS);
     /**
      * Seven times a chicken's hitpoints, so a hard hit is not wasted, and big bones every time (the user's choice).
-     * They stand far apart: each drop is taken at once. Dragon Slayer I asks for Prayer 31.
+     * They stand far apart: two are killed, then both drops are taken (the user's wish). Dragon Slayer I asks for Prayer 31.
      */
     static final Place GIANT_FROGS = new Place(F2pRoute.GIANT_FROGS, "Giant frog", ItemID.BIG_BONES,
-            Map.of(ItemID.BIG_BONES, "big bones"), 1, 31);
+            Map.of(ItemID.BIG_BONES, "big bones"), 2, PEN_RADIUS, 31, 0);
 
     private final Place place;
     private final Map<Skill, Integer> targets;
@@ -287,7 +292,7 @@ public class TrainMeleeExecutor extends PenExecutor {
     boolean isWorthTaking(Rs2TileItemModel item) {
         WorldPoint at = item.getWorldLocation();
         return at != null && !tried.contains(item.getTileItem())
-                && (near(at, LOOT_RADIUS) || lastKill != null && at.distanceTo(lastKill) <= DROP_DISTANCE);
+                && (near(at, place.getLootRadius()) || lastKill != null && at.distanceTo(lastKill) <= DROP_DISTANCE);
     }
 
     private Result take(Rs2TileItemModel drop) {
@@ -341,7 +346,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         if (walk.isPresent()) {
             return Optional.of(slowly(walk.get()));
         }
-        if (sight.getHitpoints() < REST_BELOW_HITPOINTS) {
+        if (sight.getHitpoints() < place.getRestBelow()) {
             return Optional.of(slowly(waiting("Resting until hitpoints come back")));
         }
         return Optional.empty();

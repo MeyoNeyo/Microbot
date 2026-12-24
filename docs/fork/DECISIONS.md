@@ -639,3 +639,7 @@ Later that day the user made it two inventories (52 bones, about 14,000 coins): 
 sold together 5% below the live price. What is left after the quest items is saved: at Attack 20 the mithril scimitar
 is the best there is and a frog hits 2 at most, so body armour gains next to nothing. The plan is an adamant scimitar
 at Attack 30 and a rune scimitar at 40.
+
+Run 31 took about 35 seconds and 3 to 4 hitpoints per frog. The user decided against food and rests there: he fights
+until he dies, gets everything back from Death (free for goods worth this little), puts the gear on and goes on. Every
+other place still rests below 6 hitpoints. Two frogs are killed before both drops are picked up (the user's wish).

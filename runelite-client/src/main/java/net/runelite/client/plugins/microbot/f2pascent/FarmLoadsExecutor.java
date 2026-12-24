@@ -15,8 +15,9 @@ public class FarmLoadsExecutor extends FarmDropExecutor {
     private final int total;
     private final String dropName;
 
-    public FarmLoadsExecutor(WorldPoint pen, String animal, int dropId, int total, String dropName) {
-        super(pen, animal, dropId, total, dropName);
+    public FarmLoadsExecutor(WorldPoint pen, String animal, int dropId, int total, String dropName,
+            int killsPerRound) {
+        super(pen, animal, dropId, total, dropName, killsPerRound);
         this.dropId = dropId;
         this.total = total;
         this.dropName = dropName;
@@ -33,6 +34,12 @@ public class FarmLoadsExecutor extends FarmDropExecutor {
             Rs2Bank.closeBank();
         }
         return execute(wanted);
+    }
+
+    /** The first load is banked and Death gives the rest back for free (the user's choice). */
+    @Override
+    protected int restBelow() {
+        return 0;
     }
 
     private Result store(int carried) {

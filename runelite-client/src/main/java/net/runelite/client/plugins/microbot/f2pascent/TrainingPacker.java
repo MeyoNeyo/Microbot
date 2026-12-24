@@ -46,7 +46,10 @@ final class TrainingPacker implements Prep {
         if (bankOpenedHere) {
             return true;
         }
-        if (!STEPS.contains(step.getId()) || settled.contains(step.getId())) {
+        if (!STEPS.contains(step.getId())) {
+            return false;
+        }
+        if (settled.contains(step.getId())) {
             return false;
         }
         boolean due = depositDue(step, account) || gearInBank().isPresent();

@@ -119,6 +119,29 @@ public class FarmDropExecutorTest {
         assertEquals(2, bones);
     }
 
+    /** The user's wish for the giant frogs: two kills, then both drops. */
+    @Test
+    public void withTwoKillsPerRoundTheDropsAreTakenAfterTheSecond() {
+        FarmDropExecutor rounds = new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken", ItemID.BONES, 9, "bones", 2);
+        global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt())).thenAnswer(i -> true);
+
+        rounds.execute(step);
+        when(npcQuery.nearestOnClientThread(Mockito.anyInt())).thenReturn(animal);
+        rounds.execute(step);
+        verify(animal, Mockito.times(2)).click("Attack");
+        verify(drop, never()).click("Take");
+
+        // The second one is fought, and falls.
+        player.when(Rs2Player::isInteracting).thenReturn(true);
+        rounds.execute(step);
+        player.when(Rs2Player::isInteracting).thenReturn(false);
+        rounds.execute(step);
+        assertEquals("Waiting for the chicken's drop", rounds.status());
+        when(npcQuery.nearestOnClientThread(Mockito.anyInt())).thenReturn(null);
+        rounds.execute(step);
+        verify(drop).click("Take");
+    }
+
     /** Farming a drop loots after every kill, so each dying animal is waited for. */
     @Test
     public void aDyingAnimalIsWaitedForAfterEveryKill() {
