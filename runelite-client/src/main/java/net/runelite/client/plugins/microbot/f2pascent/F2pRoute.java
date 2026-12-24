@@ -82,6 +82,8 @@ public final class F2pRoute {
     public static final String BUY_WOAD = "buy-woad";
     public static final String BUY_CHAINBODY = "buy-iron-chainbody";
     public static final String GATHER_CABBAGE = "gather-cabbage";
+    /** The quest's stage once the potion is ruined; until then a cabbage lost in a death is picked again. */
+    static final int BKF_CABBAGE_USED = 3;
     public static final String WEAR_BKF_DISGUISE = "wear-bkf-disguise";
     public static final String MAKE_BLUE_DYE = "make-blue-dye";
     public static final String MAKE_ORANGE_DYE = "make-orange-dye";
@@ -347,7 +349,8 @@ public final class F2pRoute {
                 gather(BUY_CHAINBODY, "Buy an iron chainbody", anyOf(itemOwned(ItemID.IRON_CHAINBODY, 1, "Iron chainbody"),
                         itemWorn(ItemID.IRON_CHAINBODY, "Iron chainbody"), questDone(Quest.BLACK_KNIGHTS_FORTRESS))),
                 gather(GATHER_CABBAGE, "Pick a cabbage",
-                        anyOf(itemOwned(ItemID.CABBAGE, 1, "Cabbage"), questStarted(Quest.BLACK_KNIGHTS_FORTRESS))),
+                        anyOf(itemOwned(ItemID.CABBAGE, 1, "Cabbage"),
+                                questStage(Quest.BLACK_KNIGHTS_FORTRESS, BKF_CABBAGE_USED, "cabbage in the hole"))),
                 gather(WEAR_BKF_DISGUISE, "Wear the bronze med helm and iron chainbody",
                         anyOf(allOf(itemWorn(ItemID.BRONZE_MED_HELM, "Bronze med helm"),
                                         itemWorn(ItemID.IRON_CHAINBODY, "Iron chainbody")),

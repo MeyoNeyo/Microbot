@@ -536,3 +536,10 @@ knows that answer, but the wall rescue broke the talk off every two seconds. It 
 and its three tries count per step of the helper. Inside the fortress the quest goes before what Death still keeps.
 Death's "take all" left 7 items with 18 slots free (cause unknown): it is repeated for as long as it takes some,
 and what stays is logged by name.
+
+## 2026-12-24: the cabbage is needed until it is in the hole
+
+The step "pick a cabbage" counted as done once Black Knights' Fortress had started. The cabbage went with a death,
+so in run 13 the player stood at the hole without one (seen by the user). The step now ends at quest stage 3, the
+stage at which the Quest Helper sends the player back to Sir Amik. `FortressExit` leaves the storage room, whose
+secret wall and ladder the walker does not know, for any step but the quest itself.

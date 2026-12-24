@@ -531,6 +531,19 @@ public class F2pRouteTest {
         }
     }
 
+    /** Run of 2026-12-24: the cabbage was lost in a death during the quest, and never picked again. */
+    @Test
+    public void aCabbageLostDuringTheQuestIsPickedAgainUntilItIsUsed() {
+        Step cabbage = F2pRoute.build().stream().filter(s -> s.getId().equals(F2pRoute.GATHER_CABBAGE)).findFirst().orElseThrow();
+        AccountState.AccountStateBuilder started = AccountState.builder().bankKnown(true).inventory(Map.of()).equipment(Map.of()).bank(Map.of())
+                .quests(Map.of(Quest.BLACK_KNIGHTS_FORTRESS, QuestState.IN_PROGRESS));
+
+        assertEquals(Check.MISSING, cabbage.getDone().check(
+                started.questStages(Map.of(Quest.BLACK_KNIGHTS_FORTRESS, 2)).build()).getCheck());
+        assertEquals(Check.MET, cabbage.getDone().check(
+                started.questStages(Map.of(Quest.BLACK_KNIGHTS_FORTRESS, 3)).build()).getCheck());
+    }
+
     @Test
     public void everyGrandExchangeStepWaitsForTheTradeUnlock() {
         for (String id : List.of(F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS)) {
