@@ -133,7 +133,8 @@ public class LedgerTest {
     @Test
     public void meleeTrainingHasRoomForBonesAndFeathers() {
         assertEquals(7, Ledger.slotsNeeded(F2pRoute.MELEE_20, id -> 0));
-        assertEquals(7, Ledger.slotsNeeded(F2pRoute.MELEE_30, id -> 0));
+        // At the giant frogs each big bone is buried before the next fight.
+        assertEquals(2, Ledger.slotsNeeded(F2pRoute.MELEE_30, id -> 0));
         assertFalse(Ledger.keep(route, F2pRoute.MELEE_20).contains(ItemID.UNCUT_RUBY));
     }
 }

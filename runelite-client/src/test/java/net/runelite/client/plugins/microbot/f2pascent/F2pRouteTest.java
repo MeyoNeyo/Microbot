@@ -451,13 +451,36 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void impCatcherWaitsForTheGrandExchangeAtTheEndOfBlockB() {
+    public void impCatchersBeadsArePaidWithBigBones() {
         List<String> ids = ids();
 
-        assertTrue(ids.indexOf("quest-the-corsair-curse") < ids.indexOf(F2pRoute.BUY_BEADS));
+        assertTrue(ids.indexOf(F2pRoute.FARM_BIG_BONES) < ids.indexOf(F2pRoute.SELL_BONES));
+        assertTrue(ids.indexOf(F2pRoute.SELL_BONES) < ids.indexOf(F2pRoute.BUY_BEADS));
         assertTrue(ids.indexOf(F2pRoute.BUY_BEADS) < ids.indexOf("quest-imp-catcher"));
         assertTrue(ids.indexOf("quest-imp-catcher") < ids.indexOf("ds1-readiness"));
-        assertTrue(step(F2pRoute.BUY_BEADS).getRequires().get(0) instanceof Requirements.TradeUnlocked);
+    }
+
+    @Test
+    public void theBeadsWaitForTheirCoinsAndAnOpenOfferCountsAsPaid() {
+        Requirement coins = step(F2pRoute.BUY_BEADS).getRequires().get(0);
+        AccountState.AccountStateBuilder poor = AccountState.builder().bankKnown(true).inventory(Map.of(ItemID.COINS, 1300));
+
+        assertEquals(Check.MISSING, coins.check(poor.build()).getCheck());
+        assertEquals(Check.MET, coins.check(poor.buyOffers(Set.of(ItemID.RED_BEAD)).build()).getCheck());
+        assertEquals(Check.MET, coins.check(poor.buyOffers(Set.of()).bank(Map.of(ItemID.RED_BEAD, 1, ItemID.YELLOW_BEAD, 1,
+                ItemID.BLACK_BEAD, 1)).build()).getCheck());
+    }
+
+    @Test
+    public void theBonesAreSoldOnceTheirCoinsAreCollected() {
+        Requirement sold = step(F2pRoute.SELL_BONES).getDone();
+        AccountState.AccountStateBuilder state = AccountState.builder().bankKnown(true).quests(finished())
+                .inventory(Map.of(ItemID.COINS, 6000));
+
+        assertEquals(Check.MISSING, sold.check(state.bank(Map.of(ItemID.BIG_BONES, 1)).build()).getCheck());
+        assertEquals(Check.MISSING, sold.check(state.bank(Map.of()).sellOffers(Set.of(ItemID.BIG_BONES)).build()).getCheck());
+        assertEquals(Check.MET, sold.check(state.sellOffers(Set.of()).build()).getCheck());
+        assertEquals("nothing was farmed yet", Check.MISSING, sold.check(state.inventory(Map.of()).build()).getCheck());
     }
 
     @Test
@@ -521,9 +544,10 @@ public class F2pRouteTest {
                 "quest-dorics-quest", F2pRoute.BUY_WOAD, F2pRoute.BUY_CHAINBODY, F2pRoute.GATHER_CABBAGE,
                 F2pRoute.WEAR_BKF_DISGUISE, "quest-black-knights-fortress", F2pRoute.MAKE_BLUE_DYE,
                 F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
-                F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
-                F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS, "quest-imp-catcher",
-                "quest-below-ice-mountain", "quest-the-knights-sword");
+                F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.FARM_BIG_BONES, F2pRoute.SELL_BONES, F2pRoute.BUY_BEADS, "quest-imp-catcher",
+                F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
+                F2pRoute.BUY_SANDWICH_ITEMS, "quest-below-ice-mountain", F2pRoute.BUY_KNIGHTS_SWORD_ITEMS,
+                "quest-the-knights-sword");
 
         for (int i = 1; i < trips.size(); i++) {
             assertTrue(trips.get(i - 1) + " before " + trips.get(i),
@@ -594,9 +618,9 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void everyGrandExchangeStepWaitsForTheTradeUnlock() {
+    public void buyingDoesNotWaitForTheTradeUnlock() {
         for (String id : List.of(F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS)) {
-            assertTrue(id, step(id).getRequires().get(0) instanceof Requirements.TradeUnlocked);
+            assertTrue(id, step(id).getRequires().stream().noneMatch(needs -> needs instanceof Requirements.TradeUnlocked));
         }
     }
 

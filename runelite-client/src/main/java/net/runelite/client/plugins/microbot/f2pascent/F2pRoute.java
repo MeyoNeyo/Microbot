@@ -1,5 +1,8 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.canPay;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.forSale;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.sold;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.allOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKnown;
@@ -17,7 +20,6 @@ import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questP
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questStage;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.questStarted;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.skillAtLeast;
-import static net.runelite.client.plugins.microbot.f2pascent.Requirements.tradeUnlocked;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.weightedOwned;
 
 import java.util.List;
@@ -78,6 +80,8 @@ public final class F2pRoute {
     public static final String SMELT_BRONZE_BAR = "smelt-bronze-bar";
     public static final String TRAIN_COOKING = "train-cooking";
     public static final String COOK_FOOD = "cook-food";
+    public static final String FARM_BIG_BONES = "farm-big-bones";
+    public static final String SELL_BONES = "sell-big-bones";
     public static final String BUY_GEAR = "buy-gear";
     public static final String COOK_BRUTUS_FOOD = "cook-brutus-food";
     public static final String TRAIN_MINING = "train-mining";
@@ -127,6 +131,15 @@ public final class F2pRoute {
     /** Imp Catcher's beads, bought on the Grand Exchange: imps drop them too rarely to farm. */
     static final List<Integer> BEADS = List.of(ItemID.RED_BEAD, ItemID.YELLOW_BEAD, ItemID.BLACK_BEAD,
             ItemID.WHITE_BEAD);
+    /** The most to pay for each bead: about 10% above the live prices of 2026-12-25 (1108, 1185, 936, 1098). */
+    static final Map<Integer, Integer> BEAD_PRICES = Map.of(ItemID.RED_BEAD, 1200, ItemID.YELLOW_BEAD, 1300,
+            ItemID.BLACK_BEAD, 1030, ItemID.WHITE_BEAD, 1300);
+    /** One inventory, with a few slots to spare. */
+    static final int BIG_BONES = 25;
+    /** Not among what a new account may not sell. */
+    static final Map<Integer, String> FOR_SALE = Map.of(ItemID.BIG_BONES, "Big bones");
+    /** In the middle of the giant frogs of Lumbridge Swamp: one of their spawns on the OSRS Wiki's map. */
+    static final WorldPoint GIANT_FROGS = new WorldPoint(3200, 3177, 0);
     /** Pots count in either form, so filling one with flour does not undo the purchase. */
     static final Set<Integer> POTS = Set.of(ItemID.POT_EMPTY, ItemID.POT_FLOUR);
     /** Wool counts in either form, so spinning it does not undo the shearing. */
@@ -200,11 +213,13 @@ public final class F2pRoute {
             "pot, bucket, coins");
 
     /**
-     * What is worn from {@link #BUY_GEAR} on, and the starter gear until then. Exactly three pieces: the
+     * What is worn from {@link #BUY_GEAR} on; until then the starter gear, and Silverlight once Demon
+     * Slayer gave it. Exactly three pieces: the
      * three items a death never takes.
      */
     public static final Loadout GEAR = new Loadout(
-            List.of(new Loadout.Wear(EquipmentInventorySlot.WEAPON, List.of(ItemID.MITHRIL_SCIMITAR, ItemID.BRONZE_SWORD), "sword"),
+            List.of(new Loadout.Wear(EquipmentInventorySlot.WEAPON, List.of(ItemID.MITHRIL_SCIMITAR,
+                            ItemID.SILVERLIGHT, ItemID.BRONZE_SWORD), "sword"),
                     new Loadout.Wear(EquipmentInventorySlot.SHIELD, List.of(ItemID.MITHRIL_KITESHIELD, ItemID.WOODEN_SHIELD), "shield"),
                     new Loadout.Wear(EquipmentInventorySlot.AMULET, List.of(ItemID.AMULET_OF_POWER), "amulet")),
             STARTER_LOADOUT.getCarry(), STARTER_LOADOUT.getCarryName());
@@ -406,30 +421,36 @@ public final class F2pRoute {
                         anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"), inInstance(),
                                 questStage(Quest.THE_IDES_OF_MILK, BRUTUS_BEATEN, "Brutus beaten"))),
                 quest(Quest.THE_IDES_OF_MILK),
+                // Imp Catcher's beads cost more than the route has by now, and imps drop them too rarely to
+                // farm. The giant frogs of Lumbridge Swamp (level 13, max hit 2) always drop big bones: one
+                // inventory pays for all four and trains Strength on the way (the user's idea).
+                gather(FARM_BIG_BONES, BIG_BONES + " big bones from the giant frogs",
+                        anyOf(itemOwned(ItemID.BIG_BONES, BIG_BONES, "Big bones"), forSale(ItemID.BIG_BONES), canPay(BEAD_PRICES),
+                                questDone(Quest.IMP_CATCHER))),
+                gather(SELL_BONES, "Sell the big bones on the Grand Exchange",
+                        anyOf(allOf(sold(FOR_SALE.keySet()), canPay(BEAD_PRICES)), questDone(Quest.IMP_CATCHER))),
+                new Step(BUY_BEADS, "Buy the 4 beads on the Grand Exchange", Step.Kind.GATHER,
+                        anyOf(allOf(BEADS.stream().map(id -> itemOwned(id, 1, "Bead " + id)).toArray(Requirement[]::new)),
+                                questDone(Quest.IMP_CATCHER)),
+                        List.of(canPay(BEAD_PRICES))),
+                quest(Quest.IMP_CATCHER),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
                 // Food again for Ithoi (level 34).
                 train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for The Corsair Curse",
                         anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"),
                                 questStarted(Quest.THE_CORSAIR_CURSE))),
                 quest(Quest.THE_CORSAIR_CURSE),
-                // The Grand Exchange, once trading is unlocked: Imp Catcher's beads (imps drop them
-                // too rarely to farm), The Knight's Sword's iron bars (smelting iron needs Smithing
-                // 15) and pie, Below Ice Mountain's bread and knife. Each consumer's items are a step
-                // of their own, so a finished quest never sends the route back to buy its items.
-                new Step(BUY_BEADS, "Buy the 4 beads on the Grand Exchange", Step.Kind.GATHER,
-                        anyOf(allOf(BEADS.stream().map(id -> itemOwned(id, 1, "Bead " + id)).toArray(Requirement[]::new)),
-                                questDone(Quest.IMP_CATCHER)),
-                        List.of(tradeUnlocked())),
-                new Step(BUY_KNIGHTS_SWORD_ITEMS, "Buy 2 iron bars and a redberry pie", Step.Kind.GATHER,
-                        anyOf(allOf(itemOwned(ItemID.IRON_BAR, 2, "Iron bar"), itemOwned(ItemID.REDBERRY_PIE, 1, "Redberry pie")),
-                                questStarted(Quest.THE_KNIGHTS_SWORD)),
-                        List.of(tradeUnlocked())),
-                new Step(BUY_SANDWICH_ITEMS, "Buy bread and a knife", Step.Kind.GATHER,
+                // The Grand Exchange sells to a new account as well (run of 2026-12-25). First what little
+                // coins are left can buy: Below Ice Mountain's bread and knife, whose reward is 2,000 coins, and
+                // The Knight's Sword's iron bars (smelting iron needs Smithing 15) and pie. Each quest's items
+                // are a step of their own, so a finished quest never sends the route back to buy its items.
+                gather(BUY_SANDWICH_ITEMS, "Buy bread and a knife",
                         anyOf(allOf(itemOwned(ItemID.BREAD, 1, "Bread"), itemOwned(ItemID.KNIFE, 1, "Knife")),
-                                questStarted(Quest.BELOW_ICE_MOUNTAIN)),
-                        List.of(tradeUnlocked())),
-                quest(Quest.IMP_CATCHER),
+                                questStarted(Quest.BELOW_ICE_MOUNTAIN))),
                 quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
+                gather(BUY_KNIGHTS_SWORD_ITEMS, "Buy 2 iron bars and a redberry pie",
+                        anyOf(allOf(itemOwned(ItemID.IRON_BAR, 2, "Iron bar"), itemOwned(ItemID.REDBERRY_PIE, 1, "Redberry pie")),
+                                questStarted(Quest.THE_KNIGHTS_SWORD))),
                 quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
                 // No Quest Helper exists for it: last before Dragon Slayer I, so it holds up only that.
                 quest(Quest.MUDFOOTS_BIG_ADVENTURE),

@@ -4,6 +4,8 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
@@ -21,6 +23,9 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 final class GearKeeper implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int TIMEOUT_MS = 3000;
+    /** All that is ever dropped; Silverlight goes to the bank ({@link Ledger#BANK_AFTER}). */
+    private static final Set<Integer> STARTER = F2pRoute.STARTER_LOADOUT.getWear().stream()
+            .flatMap(wear -> wear.getItemIds().stream()).collect(Collectors.toUnmodifiableSet());
 
     private final Loadout gear;
     private int failedAttempts;
@@ -95,7 +100,7 @@ final class GearKeeper implements Prep {
         return gear.getWear().stream().flatMap(wear -> {
             List<Integer> ids = wear.getItemIds();
             int worn = ids.stream().filter(Rs2Equipment::isWearing).findFirst().map(ids::indexOf).orElse(ids.size());
-            return ids.stream().skip(worn + 1L).filter(id -> Rs2Inventory.count(id) > 0);
+            return ids.stream().skip(worn + 1L).filter(id -> STARTER.contains(id) && Rs2Inventory.count(id) > 0);
         }).findFirst();
     }
 

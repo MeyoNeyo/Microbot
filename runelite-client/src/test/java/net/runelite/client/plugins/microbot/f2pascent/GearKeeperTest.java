@@ -78,7 +78,7 @@ public class GearKeeperTest {
     public void aBetterSwordReplacesTheLesserOne() {
         GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
         weaponWorn = true;
-        int[] better = {ItemID.MITHRIL_SCIMITAR};
+        int[] better = {ItemID.MITHRIL_SCIMITAR, ItemID.SILVERLIGHT};
         boolean[] scimitarWorn = new boolean[1];
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenAnswer(i -> !scimitarWorn[0]);
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenAnswer(i -> scimitarWorn[0]);
@@ -93,6 +93,21 @@ public class GearKeeperTest {
         assertTrue(scimitarWorn[0]);
         assertTrue(upgrading.due(step, account));
         assertEquals("Dropped the gear that was replaced", upgrading.make(step, account));
+        assertFalse(upgrading.due(step, account));
+    }
+
+    /** Seen by the user on 2026-12-25: Silverlight lay in the inventory while the bronze sword did the fighting. */
+    @Test
+    public void silverlightIsWornUntilThereIsBetterAndNeverDropped() {
+        GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
+        weaponWorn = true;
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenReturn(true);
+        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.MITHRIL_SCIMITAR, ItemID.SILVERLIGHT})).thenReturn(true);
+        assertTrue(upgrading.due(step, account));
+
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenReturn(false);
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenReturn(true);
+        inventory.when(() -> Rs2Inventory.count(ItemID.SILVERLIGHT)).thenReturn(1);
         assertFalse(upgrading.due(step, account));
     }
 

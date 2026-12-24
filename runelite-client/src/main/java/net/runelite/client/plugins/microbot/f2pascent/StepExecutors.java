@@ -14,7 +14,6 @@ public final class StepExecutors {
      * Offer ceilings per item, well above the going prices: the exchange charges the seller's lower
      * price, but the whole offer's coins must be carried when it is placed.
      */
-    static final int BEAD_MAX_PRICE = 1000;
     static final int IRON_BAR_MAX_PRICE = 500;
     static final int FOOD_MAX_PRICE = 300;
     static final int KNIFE_MAX_PRICE = 300;
@@ -81,11 +80,14 @@ public final class StepExecutors {
                 new GrandExchangeBuyExecutor.Purchase(ItemID.MITHRIL_SCIMITAR, "Mithril scimitar", 1, F2pRoute.GEAR_PRICES.get(ItemID.MITHRIL_SCIMITAR)),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.AMULET_OF_POWER, "Amulet of power", 1, F2pRoute.GEAR_PRICES.get(ItemID.AMULET_OF_POWER)),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.MITHRIL_KITESHIELD, "Mithril kiteshield", 1, F2pRoute.GEAR_PRICES.get(ItemID.MITHRIL_KITESHIELD)))));
+        executors.put(F2pRoute.SELL_BONES, new GrandExchangeSellExecutor(F2pRoute.FOR_SALE));
+        executors.put(F2pRoute.FARM_BIG_BONES, new FarmDropExecutor(F2pRoute.GIANT_FROGS, "Giant frog",
+                ItemID.BIG_BONES, F2pRoute.BIG_BONES, "big bones"));
         executors.put(F2pRoute.BUY_BEADS, new GrandExchangeBuyExecutor(List.of(
-                new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, BEAD_MAX_PRICE),
-                new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, BEAD_MAX_PRICE),
-                new GrandExchangeBuyExecutor.Purchase(ItemID.BLACK_BEAD, "Black bead", 1, BEAD_MAX_PRICE),
-                new GrandExchangeBuyExecutor.Purchase(ItemID.WHITE_BEAD, "White bead", 1, BEAD_MAX_PRICE))));
+                new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.RED_BEAD)),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.YELLOW_BEAD)),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.BLACK_BEAD, "Black bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.BLACK_BEAD)),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.WHITE_BEAD, "White bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.WHITE_BEAD)))));
         executors.put(F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, new GrandExchangeBuyExecutor(List.of(
                 new GrandExchangeBuyExecutor.Purchase(ItemID.IRON_BAR, "Iron bar", 2, IRON_BAR_MAX_PRICE),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.REDBERRY_PIE, "Redberry pie", 1, FOOD_MAX_PRICE))));
@@ -124,7 +126,7 @@ public final class StepExecutors {
                 new ShopBuyExecutor(F2pRoute.BETTY, "Betty", ItemID.EYE_OF_NEWT, "eye of newt"));
         // Demon Slayer comes after this training: from Prayer 20 its bones are saved up on the way.
         executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS, F2pRoute.BONES));
-        executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(30));
+        executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 30));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())
                     .ifPresent(quest -> executors.put(step.getId(), new QuestHelperExecutor(quest)));

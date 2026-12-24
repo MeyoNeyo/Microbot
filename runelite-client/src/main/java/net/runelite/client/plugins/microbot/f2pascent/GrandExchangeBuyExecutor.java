@@ -1,19 +1,17 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
-import net.runelite.client.plugins.microbot.util.grandexchange.models.WikiPrice;
-import java.util.stream.Collectors;
-import java.util.function.Supplier;
-import java.util.Set;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.Value;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.client.plugins.microbot.util.bank.enums.BankLocation;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
+import net.runelite.client.plugins.microbot.util.grandexchange.models.WikiPrice;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 
 /**
@@ -24,18 +22,8 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land, or when nothing fills
  * for {@link #OFFER_PATIENCE_MS}.
  */
-public class GrandExchangeBuyExecutor extends AttemptExecutor {
-    static final int MAX_FAILED_ATTEMPTS = 3;
-    static final WorldPoint GRAND_EXCHANGE = BankLocation.GRAND_EXCHANGE.getWorldPoint();
-    private static final int NEAR = 8;
-    private static final int ARRIVE_DISTANCE = 5;
-    private static final int OPEN_TIMEOUT_MS = 5000;
-    private static final int COLLECT_TIMEOUT_MS = 3000;
-    private static final int ABOVE_PRICE_PERCENT = 5;
-    /** A free account has three. */
-    private static final int SLOTS = 3;
+public class GrandExchangeBuyExecutor extends ExchangeExecutor {
     private static final long NOT_WAITING = -1;
-    static final long OFFER_PATIENCE_MS = 5 * 60_000;
 
     /** An item to buy: its id to count, its exact name to search for, how many, and the most to pay for one. */
     @Value
@@ -57,7 +45,7 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
     }
 
     GrandExchangeBuyExecutor(List<Purchase> purchases, LongSupplier clock, Supplier<Set<Integer>> offers) {
-        super(MAX_FAILED_ATTEMPTS);
+        super();
         this.purchases = List.copyOf(purchases);
         this.clock = clock;
         this.offers = offers;
@@ -68,21 +56,11 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
         List<Purchase> missing = purchases.stream().filter(p -> owned(p) < p.getQuantity()).collect(Collectors.toList());
         if (missing.isEmpty()) {
             offerSince = NOT_WAITING;
-            if (Rs2GrandExchange.isOpen()) {
-                Rs2GrandExchange.closeExchange();
-            }
-            return done("Bought all " + purchases.size() + " kinds of item");
+            return close("Bought all " + purchases.size() + " kinds of item");
         }
-        if (!Rs2GrandExchange.isOpen()) {
-            Optional<Result> walk = walkTo(GRAND_EXCHANGE, NEAR, ARRIVE_DISTANCE,
-                    "the Grand Exchange for a " + missing.get(0).getName());
-            if (walk.isPresent()) {
-                return walk.get();
-            }
-            if (!Rs2GrandExchange.openExchange() || !sleepUntil(Rs2GrandExchange::isOpen, OPEN_TIMEOUT_MS)) {
-                return failedAttempt("Could not open the Grand Exchange");
-            }
-            return working("Grand Exchange opened");
+        Optional<Result> opening = open("for a " + missing.get(0).getName());
+        if (opening.isPresent()) {
+            return opening.get();
         }
         // Offers from before a restart (or a human's) count: none is placed twice.
         Set<Integer> offered = offers.get();
@@ -124,11 +102,11 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
         return working("Offered " + price + " gp each for " + quantity + " " + item.getName());
     }
 
-    /** {@value #ABOVE_PRICE_PERCENT}% above what buyers pay now, so it fills soon; the most to pay when that is not known. */
+    /** {@value #PAST_PRICE_PERCENT}% above what buyers pay now, so it fills soon; the most to pay when that is not known. */
     private static int price(Purchase item) {
         WikiPrice now = Rs2GrandExchange.getRealTimePrices(item.getItemId());
         return now == null || now.buyPrice <= 0 ? item.getMaxPrice()
-                : Math.min(item.getMaxPrice(), now.buyPrice + Math.max(1, now.buyPrice * ABOVE_PRICE_PERCENT / 100));
+                : Math.min(item.getMaxPrice(), now.buyPrice + Math.max(1, now.buyPrice * PAST_PRICE_PERCENT / 100));
     }
 
     private static int ownedOf(List<Purchase> items) {

@@ -87,6 +87,7 @@ public final class AccountStateReader {
                 .bank(bankKnown ? quantities(Rs2Bank.bankItems().stream()) : Map.of())
                 .bankKnown(bankKnown)
                 .buyOffers(buyOffers())
+                .sellOffers(sellOffers())
                 .graveSeconds(grave)
                 .playtimeMinutes(playtime.minutes())
                 .tradeConfirmedManually(tradeConfirmedManually)
@@ -96,9 +97,16 @@ public final class AccountStateReader {
 
     /** Read off the client thread, as Microbot's own Rs2GrandExchange does. */
     static Set<Integer> buyOffers() {
+        return offers(GrandExchangeOfferState.BUYING, GrandExchangeOfferState.BOUGHT);
+    }
+
+    static Set<Integer> sellOffers() {
+        return offers(GrandExchangeOfferState.SELLING, GrandExchangeOfferState.SOLD);
+    }
+
+    private static Set<Integer> offers(GrandExchangeOfferState open, GrandExchangeOfferState filled) {
         return Arrays.stream(Microbot.getClient().getGrandExchangeOffers())
-                .filter(offer -> offer.getState() == GrandExchangeOfferState.BUYING
-                        || offer.getState() == GrandExchangeOfferState.BOUGHT)
+                .filter(offer -> offer.getState() == open || offer.getState() == filled)
                 .map(GrandExchangeOffer::getItemId).collect(Collectors.toUnmodifiableSet());
     }
 

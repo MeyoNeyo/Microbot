@@ -26,7 +26,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 @Slf4j
 final class TrainingPacker implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
-    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30);
+    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30, F2pRoute.FARM_BIG_BONES);
     private static final int BANK_TIMEOUT_MS = 3000;
 
     private final Loadout gear;
@@ -113,7 +113,7 @@ final class TrainingPacker implements Prep {
 
     private boolean staysCarried(Rs2ItemModel item, AccountState account) {
         int id = item.getId();
-        return TrainMeleeExecutor.LOOT.containsKey(id) || isGearForEmptySlot(id)
+        return TrainMeleeExecutor.LOOT.containsKey(id) || id == ItemID.BIG_BONES || isGearForEmptySlot(id)
                 || !item.isTradeable() && account.getQuests().containsValue(QuestState.IN_PROGRESS);
     }
 

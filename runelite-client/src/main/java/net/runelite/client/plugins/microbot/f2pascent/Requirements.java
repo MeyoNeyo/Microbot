@@ -105,6 +105,20 @@ public final class Requirements {
         return new CannotBuyYet(Map.copyOf(prices), coinsLeftOver, level);
     }
 
+    /** Coins for what is still missing of these; also MET with an offer open, whose coins are in it already. */
+    public static Requirement canPay(Map<Integer, Integer> prices) {
+        return new CanPay(Map.copyOf(prices));
+    }
+
+    public static Requirement forSale(int itemId) {
+        return new ForSale(itemId);
+    }
+
+    /** None left in inventory or bank, and none for sale any more. */
+    public static Requirement sold(Set<Integer> itemIds) {
+        return new Sold(Set.copyOf(itemIds));
+    }
+
     public static Requirement allOf(Requirement... parts) {
         return new AllOf(List.of(parts));
     }
@@ -129,11 +143,8 @@ public final class Requirements {
 
         @Override
         public Outcome check(AccountState state) {
-            int needed = coinsLeftOver + prices.entrySet().stream()
-                    .filter(item -> !state.getInventory().containsKey(item.getKey()) && !state.getBank().containsKey(item.getKey())
-                            && !state.getEquipment().containsValue(item.getKey()))
-                    .mapToInt(Map.Entry::getValue).sum();
-            int coins = state.getInventory().getOrDefault(ItemID.COINS, 0) + state.getBank().getOrDefault(ItemID.COINS, 0);
+            int needed = coinsLeftOver + priceOfMissing(prices, state);
+            int coins = coins(state);
             String detail = "Coins " + coins + "/" + needed;
             Integer attack = state.getLevels().get(Skill.ATTACK);
             Integer defence = state.getLevels().get(Skill.DEFENCE);
@@ -144,6 +155,57 @@ public final class Requirements {
                 return new Outcome(Check.MISSING, "Offer on the Grand Exchange");
             }
             return new Outcome(Check.of(attack < level || defence < level || coins < needed), detail);
+        }
+    }
+
+    private static int priceOfMissing(Map<Integer, Integer> prices, AccountState state) {
+        return prices.entrySet().stream()
+                .filter(item -> !state.getInventory().containsKey(item.getKey()) && !state.getBank().containsKey(item.getKey())
+                        && !state.getEquipment().containsValue(item.getKey()))
+                .mapToInt(Map.Entry::getValue).sum();
+    }
+
+    private static int coins(AccountState state) {
+        return state.getInventory().getOrDefault(ItemID.COINS, 0) + state.getBank().getOrDefault(ItemID.COINS, 0);
+    }
+
+    @Value
+    public static class CanPay implements Requirement {
+        Map<Integer, Integer> prices;
+
+        @Override
+        public Outcome check(AccountState state) {
+            String detail = "Coins " + coins(state) + "/" + priceOfMissing(prices, state);
+            if (!state.isBankKnown()) {
+                return new Outcome(Check.UNKNOWN, detail + " (bank not loaded yet)");
+            }
+            return new Outcome(Check.of(prices.keySet().stream().anyMatch(state.getBuyOffers()::contains)
+                    || coins(state) >= priceOfMissing(prices, state)), detail);
+        }
+    }
+
+    @Value
+    public static class ForSale implements Requirement {
+        int itemId;
+
+        @Override
+        public Outcome check(AccountState state) {
+            return new Outcome(Check.of(state.getSellOffers().contains(itemId)), "Offered for sale");
+        }
+    }
+
+    @Value
+    public static class Sold implements Requirement {
+        Set<Integer> itemIds;
+
+        @Override
+        public Outcome check(AccountState state) {
+            if (!state.isBankKnown()) {
+                return new Outcome(Check.UNKNOWN, "Items to sell (bank not loaded yet)");
+            }
+            long left = itemIds.stream().filter(id -> state.getInventory().containsKey(id) || state.getBank().containsKey(id)
+                    || state.getSellOffers().contains(id)).count();
+            return new Outcome(Check.of(left == 0), "Items to sell " + left);
         }
     }
 

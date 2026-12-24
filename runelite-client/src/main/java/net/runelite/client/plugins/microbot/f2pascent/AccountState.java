@@ -46,6 +46,9 @@ public class AccountState {
     /** Items with a buy offer on the Grand Exchange, filled or not: their coins are gone and the item is not there yet. */
     @Builder.Default
     Set<Integer> buyOffers = Set.of();
+    /** Items for sale on the Grand Exchange, sold or not: their coins are still to be collected. */
+    @Builder.Default
+    Set<Integer> sellOffers = Set.of();
     /** Seconds left of a grave that stands somewhere; empty without one. */
     @Builder.Default
     OptionalInt graveSeconds = OptionalInt.empty();

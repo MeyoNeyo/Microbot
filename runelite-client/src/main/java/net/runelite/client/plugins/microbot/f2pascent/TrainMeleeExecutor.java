@@ -4,12 +4,14 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
+import lombok.Value;
 import net.runelite.api.Skill;
 import net.runelite.api.TileItem;
 import net.runelite.api.coords.WorldPoint;
@@ -31,7 +33,7 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * first because it raises the max hit: Strength to 5, Attack to 5, Defence to 5, then each to 10,
  * and so on, a round never past a skill's own target. One game action per call: the combat style
  * is set for the skill of the moment, and
- * the nearest free chicken is attacked, at every level: 3 hitpoints and hardly a hit back, so no
+ * the nearest free animal of its {@link Place} is attacked. A chicken has 3 hitpoints and hardly hits back, so no
  * time goes to resting (cows cost a quarter of it, run 2026-12-22). After every {@value #KILLS_PER_ROUND} kills
  * comes one short loot round: bones and feathers around the player, whoever left them there, at most
  * {@value #MAX_PICKS} picks or {@value #ROUND_SECONDS} seconds, beginning with the earlier drops while the last
@@ -76,6 +78,28 @@ public class TrainMeleeExecutor extends PenExecutor {
     private static final Map<Integer, Integer> STYLE_BUTTON = Map.of(0, InterfaceID.CombatInterface._0,
             1, InterfaceID.CombatInterface._1, 3, InterfaceID.CombatInterface._3);
 
+    /** Where the training is, and what it leaves behind. */
+    @Value
+    static class Place {
+        WorldPoint pen;
+        String animal;
+        int bones;
+        /** Item id to name: the bones to bury and what else to keep. */
+        Map<Integer, String> loot;
+        int killsPerRound;
+        /** From this level on no bones are buried. */
+        int prayerTarget;
+    }
+
+    static final Place CHICKENS = new Place(CHICKEN_PEN, ANIMAL, ItemID.BONES, LOOT, KILLS_PER_ROUND, PRAYER_TARGET);
+    /**
+     * Seven times a chicken's hitpoints, so a hard hit is not wasted, and big bones every time (the user's choice).
+     * They stand far apart: each drop is taken at once. Dragon Slayer I asks for Prayer 31.
+     */
+    static final Place GIANT_FROGS = new Place(F2pRoute.GIANT_FROGS, "Giant frog", ItemID.BIG_BONES,
+            Map.of(ItemID.BIG_BONES, "big bones"), 1, 31);
+
+    private final Place place;
     private final Map<Skill, Integer> targets;
     /** Reads the game, given the place of the last kill and the animal attacked last (either may be null). */
     private final BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look;
@@ -105,7 +129,12 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     /** The same target for all three. */
     public TrainMeleeExecutor(int level) {
-        this(Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level), 0);
+        this(CHICKENS, level);
+    }
+
+    TrainMeleeExecutor(Place place, int level) {
+        this(place, Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level), 0, System::nanoTime,
+                (lastKill, target) -> PenSight.read(place.getAnimal(), READ, lastKill, target));
     }
 
     public TrainMeleeExecutor(Map<Skill, Integer> targets, int bonesToSave) {
@@ -114,7 +143,13 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     TrainMeleeExecutor(Map<Skill, Integer> targets, int bonesToSave, LongSupplier nanos,
             BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look) {
+        this(CHICKENS, targets, bonesToSave, nanos, look);
+    }
+
+    TrainMeleeExecutor(Place place, Map<Skill, Integer> targets, int bonesToSave, LongSupplier nanos,
+            BiFunction<WorldPoint, Rs2NpcModel, Optional<PenSight>> look) {
         super(MAX_FAILED_ATTEMPTS, nanos);
+        this.place = place;
         this.targets = Map.copyOf(targets);
         this.bonesToSave = bonesToSave;
         this.look = look;
@@ -165,7 +200,7 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     /** Watches the fight and counts its kill; empty once there is none. */
     private Optional<Result> watchFight(String purpose) {
-        if (!near(CHICKEN_PEN, PEN_RADIUS)) {
+        if (!near(place.getPen(), PEN_RADIUS)) {
             return Optional.empty();
         }
         // Stays true for ten seconds after the last hit, so it tells of hits, not of a fight.
@@ -181,14 +216,14 @@ public class TrainMeleeExecutor extends PenExecutor {
             if (attacked) {
                 // Counted here, not at the click: one that someone else was first to is no attack.
                 attacked = false;
-                Optional<Result> hopeless = hits ? Optional.empty() : countAttack(ANIMAL);
+                Optional<Result> hopeless = hits ? Optional.empty() : countAttack(place.getAnimal());
                 if (hopeless.isPresent()) {
                     return hopeless;
                 }
             }
         }
         if (sight.isFighting()) {
-            String status = "Fighting a chicken for " + purpose;
+            String status = "Fighting a " + name() + " for " + purpose;
             // Facing it is not hitting it: only a hit is progress that clears the failures.
             return now() - fightAliveAt >= NO_HIT_NANOS ? Optional.empty()
                     : Optional.of(hits ? working(status) : waiting(status));
@@ -209,7 +244,7 @@ public class TrainMeleeExecutor extends PenExecutor {
      * from the moment the last animal is gone: what is done before that costs no fighting time.
      */
     private Optional<Result> lootRound() {
-        if (kills < KILLS_PER_ROUND) {
+        if (kills < place.getKillsPerRound()) {
             return Optional.empty();
         }
         if (sight.isFalling() && now() - killedAt < MAX_FALL_NANOS) {
@@ -225,7 +260,7 @@ public class TrainMeleeExecutor extends PenExecutor {
                 return Optional.of(take(drop));
             }
             if (sinceFall < DROP_GRACE_NANOS) {
-                return Optional.of(bury().orElseGet(() -> waiting("Waiting for the chicken's drop")));
+                return Optional.of(bury().orElseGet(() -> waiting("Waiting for the " + name() + "'s drop")));
             }
         }
         kills = 0;
@@ -235,17 +270,17 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     private boolean trainsPrayer() {
-        return sight.getLevels().get(Skill.PRAYER) < PRAYER_TARGET;
+        return sight.getLevels().get(Skill.PRAYER) < place.getPrayerTarget();
     }
 
     /** With a full inventory only what stacks on what is carried. */
     private int[] wanted() {
         if (!trainsPrayer()) {
             boolean more = !Rs2Inventory.isFull()
-                    && Rs2Inventory.count(ItemID.BONES) + Rs2Bank.count(ItemID.BONES) < bonesToSave;
-            return more ? new int[] {ItemID.BONES} : new int[0];
+                    && Rs2Inventory.count(place.getBones()) + Rs2Bank.count(place.getBones()) < bonesToSave;
+            return more ? new int[] {place.getBones()} : new int[0];
         }
-        return LOOT.keySet().stream().mapToInt(Integer::intValue)
+        return place.getLoot().keySet().stream().mapToInt(Integer::intValue)
                 .filter(id -> !Rs2Inventory.isFull() || id == ItemID.FEATHER && Rs2Inventory.hasItem(id)).toArray();
     }
 
@@ -257,7 +292,7 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     private Result take(Rs2TileItemModel drop) {
         int id = drop.getId();
-        String name = LOOT.get(id);
+        String name = place.getLoot().get(id);
         TileItem item = drop.getTileItem();
         tried.add(item);
         // The quantity, not the slots: a stack that grows (feathers) stays one slot.
@@ -276,12 +311,12 @@ public class TrainMeleeExecutor extends PenExecutor {
      * on that sign was ignored by the game 65 times in a run (2026-12-22).
      */
     private Optional<Result> bury() {
-        if (!trainsPrayer() || Rs2Inventory.count(ItemID.BONES) == 0) {
+        if (!trainsPrayer() || Rs2Inventory.count(place.getBones()) == 0) {
             return Optional.empty();
         }
         int before = sight.getPrayerXp();
         return Optional.of(begin("Burying the bones", "bury the bones",
-                () -> Rs2Inventory.interact(ItemID.BONES, "Bury"),
+                () -> Rs2Inventory.interact(place.getBones(), "Bury"),
                 () -> sight.getPrayerXp() > before, () -> false, TIMEOUT_MS));
     }
 
@@ -302,7 +337,7 @@ public class TrainMeleeExecutor extends PenExecutor {
 
     /** Walks to the pen and rests; empty once ready to fight. */
     private Optional<Result> getReady() {
-        Optional<Result> walk = walkToPen(CHICKEN_PEN, ANIMAL);
+        Optional<Result> walk = walkToPen(place.getPen(), place.getAnimal());
         if (walk.isPresent()) {
             return Optional.of(slowly(walk.get()));
         }
@@ -313,21 +348,21 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     private Result attack(String purpose) {
-        target = freeAnimal(CHICKEN_PEN, ANIMAL);
+        target = freeAnimal(place.getPen(), place.getAnimal());
         if (target == null) {
             // Only now does the gate matter: a chicken that can be reached proves the way is open.
-            if (Rs2Tile.isTileReachable(CHICKEN_PEN)) {
-                return failedAttempt("Could not attack a chicken");
+            if (Rs2Tile.isTileReachable(place.getPen())) {
+                return failedAttempt("Could not attack a " + name());
             }
-            return throughGate(CHICKEN_PEN) ? slowly(working("Went through the gate of the chicken pen"))
-                    : failedAttempt(noWayIn(ANIMAL));
+            return throughGate(place.getPen()) ? slowly(working("Went through the gate of the " + name() + " pen"))
+                    : failedAttempt(noWayIn(place.getAnimal()));
         }
         attacked = true;
         Rs2NpcModel animal = target;
         fightAliveAt = now();
         // The hitpoints each fight starts with show in the log what the last one cost.
-        return begin("Attacking a chicken for " + purpose + " with " + sight.getHitpoints() + " hitpoints",
-                "attack a chicken", () -> animal.click("Attack"), () -> sight.isFighting() || sight.isTargetKilled(),
+        return begin("Attacking a " + name() + " for " + purpose + " with " + sight.getHitpoints() + " hitpoints",
+                "attack a " + name(), () -> animal.click("Attack"), () -> sight.isFighting() || sight.isTargetKilled(),
                 () -> sight.isTargetLost(), TIMEOUT_MS);
     }
 
@@ -347,6 +382,10 @@ public class TrainMeleeExecutor extends PenExecutor {
         target = null;
         fought = false;
         attacked = false;
+    }
+
+    private String name() {
+        return place.getAnimal().toLowerCase(Locale.ROOT);
     }
 
     private static String name(Skill skill) {

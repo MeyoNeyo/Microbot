@@ -625,3 +625,12 @@ Run 29 placed the first offer, so buying does work on a restricted account, and 
 and the step counted as not affordable. An open buy offer now keeps the step going. All offers are placed at once, 5%
 above the live price and never above the ceiling, then collected (the user's wishes), and the replaced starter gear is
 dropped.
+
+## 2026-12-25: no trade gate for buying, and coins for the beads
+
+Run 30 bought all three pieces on the restricted account within seconds, so no purchase waits for the trade unlock any
+more. The gear left about 700 coins and the four beads cost about 4,300. The user's plan pays for them: 25 big bones
+from the giant frogs of Lumbridge Swamp (about 270 coins each), sold on the exchange. The training packs first, so a
+death there costs nothing. Below Ice Mountain and The Knight's Sword follow later for a few hundred coins.
+Silverlight is worn between Demon Slayer and the scimitar (the user's observation); it is banked, never dropped.
+`melee-30` trains at the giant frogs too, and buries what is not needed for sale, up to Prayer 31 for Dragon Slayer I.
