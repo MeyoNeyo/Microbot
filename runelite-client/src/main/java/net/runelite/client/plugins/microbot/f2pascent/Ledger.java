@@ -117,7 +117,7 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), uses(ItemID.GARLIC, ItemID.BEER, ItemID.HAMMER,
                     ItemID.COOKED_MEAT)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), uses(ItemID.CLAY, ItemID.COPPER_ORE, ItemID.IRON_ORE)),
-            Map.entry(F2pRoute.FARM_BIG_BONES, gains(F2pRoute.FOR_SALE.keySet(), F2pRoute.BIG_BONES)),
+            Map.entry(F2pRoute.FARM_BIG_BONES, gains(F2pRoute.FOR_SALE.keySet(), F2pRoute.BIG_BONES_LOAD)),
             Map.entry(F2pRoute.SELL_BONES, uses(ItemID.BIG_BONES)),
             Map.entry(F2pRoute.BUY_BEADS, gains(Set.copyOf(F2pRoute.BEADS), 4)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), uses(F2pRoute.BEADS.stream().mapToInt(i -> i).toArray())));
@@ -141,7 +141,6 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.ERNEST_THE_CHICKEN), Map.of(ItemID.SPADE, 1)),
             Map.entry(F2pRoute.questId(Quest.VAMPYRE_SLAYER), Map.of(ItemID.GARLIC, 1, ItemID.BEER, 1, ItemID.HAMMER, 1,
                     ItemID.COOKED_MEAT, FIGHT_FOOD)),
-            Map.entry(F2pRoute.SELL_BONES, Map.of(ItemID.BIG_BONES, F2pRoute.BIG_BONES)),
             Map.entry(F2pRoute.TRAIN_MINING, Map.of(ItemID.BRONZE_PICKAXE, 1)),
             Map.entry(F2pRoute.GATHER_IRON, Map.of(ItemID.BRONZE_PICKAXE, 1)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), Map.of(ItemID.CLAY, 6, ItemID.COPPER_ORE, 4, ItemID.IRON_ORE, 2)),

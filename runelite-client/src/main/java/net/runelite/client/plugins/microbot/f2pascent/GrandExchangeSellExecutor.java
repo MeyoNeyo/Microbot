@@ -8,12 +8,13 @@ import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.grandexchange.models.WikiPrice;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 
 /**
- * Sells what is carried of a list of items on the Grand Exchange: an offer for each a little below the live
+ * Sells what is carried of a list of items on the Grand Exchange, then what the bank holds of them: an offer for each a little below the live
  * price, as many at once as there are slots, then the coins are collected. An item without a live price is
  * not sold. FAILED after {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land, or when nothing
  * sells for {@link #OFFER_PATIENCE_MS}.
@@ -43,6 +44,15 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
     public Result execute(Step step) {
         Set<Integer> offered = offers.get();
         Optional<Integer> next = items.keySet().stream().sorted().filter(id -> Rs2Inventory.count(id) > 0).findFirst();
+        if (next.isEmpty()) {
+            Optional<Integer> banked = items.keySet().stream().sorted().filter(id -> Rs2Bank.count(id) > 0).findFirst();
+            if (banked.isPresent()) {
+                return takeOut(banked.get());
+            }
+        }
+        if (Rs2Bank.isOpen()) {
+            Rs2Bank.closeBank();
+        }
         if (next.isEmpty() && offered.isEmpty()) {
             offerSince = NOT_WAITING;
             return close("Sold everything there was to sell");
@@ -72,6 +82,22 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
                 : waiting("Waiting for buyers (" + waited / 1000 + " s)");
     }
 
+    /** As many as fit; the rest once these are offered. */
+    private Result takeOut(int id) {
+        String name = items.get(id);
+        if (!Rs2Bank.isOpen()) {
+            if (Rs2GrandExchange.isOpen()) {
+                Rs2GrandExchange.closeExchange();
+            }
+            return Rs2Bank.walkToBankAndUseBank() && Rs2Bank.isOpen() ? working("Bank opened for the " + name)
+                    : failedAttempt("Could not reach a bank for the " + name);
+        }
+        Rs2Bank.withdrawAll(id);
+        return sleepUntil(() -> Rs2Inventory.count(id) > 0, COLLECT_TIMEOUT_MS)
+                ? working("Took " + Rs2Inventory.count(id) + " " + name + " out of the bank")
+                : failedAttempt("Could not take the " + name + " out of the bank");
+    }
+
     private Result offer(int id) {
         String name = items.get(id);
         WikiPrice now = Rs2GrandExchange.getRealTimePrices(id);
@@ -82,7 +108,7 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
         int quantity = Rs2Inventory.count(id);
         // Seen in its slot before anything else, as when buying.
         if (!Rs2GrandExchange.sellItem(name, quantity, price)
-                || !sleepUntil(() -> offers.get().contains(id), COLLECT_TIMEOUT_MS)) {
+                || !sleepUntil(() -> offers.get().contains(id) && Rs2Inventory.count(id) == 0, COLLECT_TIMEOUT_MS)) {
             return failedAttempt("Could not offer the " + name + " for sale");
         }
         offerSince = clock.getAsLong();

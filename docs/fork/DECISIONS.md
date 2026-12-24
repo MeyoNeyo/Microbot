@@ -634,3 +634,8 @@ from the giant frogs of Lumbridge Swamp (about 270 coins each), sold on the exch
 death there costs nothing. Below Ice Mountain and The Knight's Sword follow later for a few hundred coins.
 Silverlight is worn between Demon Slayer and the scimitar (the user's observation); it is banked, never dropped.
 `melee-30` trains at the giant frogs too, and buries what is not needed for sale, up to Prayer 31 for Dragon Slayer I.
+
+Later that day the user made it two inventories (52 bones, about 14,000 coins): the first goes to the bank, both are
+sold together 5% below the live price. What is left after the quest items is saved: at Attack 20 the mithril scimitar
+is the best there is and a frog hits 2 at most, so body armour gains next to nothing. The plan is an adamant scimitar
+at Attack 30 and a rune scimitar at 40.

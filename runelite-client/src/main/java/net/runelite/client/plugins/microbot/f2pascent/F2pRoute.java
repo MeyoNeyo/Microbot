@@ -134,8 +134,10 @@ public final class F2pRoute {
     /** The most to pay for each bead: about 10% above the live prices of 2026-12-25 (1108, 1185, 936, 1098). */
     static final Map<Integer, Integer> BEAD_PRICES = Map.of(ItemID.RED_BEAD, 1200, ItemID.YELLOW_BEAD, 1300,
             ItemID.BLACK_BEAD, 1030, ItemID.WHITE_BEAD, 1300);
-    /** One inventory, with a few slots to spare. */
-    static final int BIG_BONES = 25;
+    /** Two inventories (the user's choice), with a few slots for what stays carried. */
+    static final int BIG_BONES = 52;
+    /** Room to start a load with. */
+    static final int BIG_BONES_LOAD = 20;
     /** Not among what a new account may not sell. */
     static final Map<Integer, String> FOR_SALE = Map.of(ItemID.BIG_BONES, "Big bones");
     /** In the middle of the giant frogs of Lumbridge Swamp: one of their spawns on the OSRS Wiki's map. */
@@ -422,8 +424,8 @@ public final class F2pRoute {
                                 questStage(Quest.THE_IDES_OF_MILK, BRUTUS_BEATEN, "Brutus beaten"))),
                 quest(Quest.THE_IDES_OF_MILK),
                 // Imp Catcher's beads cost more than the route has by now, and imps drop them too rarely to
-                // farm. The giant frogs of Lumbridge Swamp (level 13, max hit 2) always drop big bones: one
-                // inventory pays for all four and trains Strength on the way (the user's idea).
+                // farm. The giant frogs of Lumbridge Swamp (level 13, max hit 2) always drop big bones: two
+                // inventories pay for all four, save for better gear and trains Strength on the way (the user's idea).
                 gather(FARM_BIG_BONES, BIG_BONES + " big bones from the giant frogs",
                         anyOf(itemOwned(ItemID.BIG_BONES, BIG_BONES, "Big bones"), forSale(ItemID.BIG_BONES), canPay(BEAD_PRICES),
                                 questDone(Quest.IMP_CATCHER))),
