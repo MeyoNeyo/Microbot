@@ -117,7 +117,8 @@ public class QuestHelperExecutor implements StepExecutor {
         List<String> menu = control.menuOptions();
         String question = menu.isEmpty() ? "" : control.menuQuestion();
         Optional<String> answer = QuestAnswers.accept(quest, question, menu)
-                .or(() -> QuestAnswers.pick(quest, menu));
+                .or(() -> QuestAnswers.pick(quest, menu))
+                .or(() -> isPause(scriptStatus) ? QuestAnswers.pickPaused(quest, menu) : Optional.empty());
         if (answer.isPresent() && control.pickOption(answer.get())) {
             pausedSince = -1;
             log.info(F2paLog.format("dialogue", "quest", quest.getName(), "asked", question, "picked", answer.get()));

@@ -571,3 +571,8 @@ follows only after one more page to click on (run 18). `TalkBuyExecutor` took th
 that is open far from the NPC is no longer his.
 
 Run 18 also stopped for want of woad: two leaves in one stack counted as one. `TalkBuyExecutor` counts quantities.
+
+## 2026-12-24: answers given only at a pause
+
+Demon Slayer's helper knows "Climb up" on the middle floor of the castle tower but not "Climb down". `QuestAnswers`
+answers that menu only after the helper paused at it, so it never competes with the helper on the way up.

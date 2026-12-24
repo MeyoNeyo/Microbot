@@ -145,6 +145,21 @@ public class QuestHelperExecutorTest {
         assertEquals("then the helper is started again", 2, control.starts);
     }
 
+    /** Run 2026-12-24T20-52-54: on the way down from Captain Rovin the helper paused on the middle floor. */
+    @Test
+    public void theStairsMenuIsAnsweredOnlyOnceTheHelperPausedAtIt() {
+        QuestHelperExecutor demonSlayer = new QuestHelperExecutor(Quest.DEMON_SLAYER, control, () -> now);
+        demonSlayer.execute(step);
+        control.menu = java.util.List.of("Climb up", "Climb down");
+
+        demonSlayer.execute(step);
+        assertTrue("the helper climbs up to Rovin by itself", control.picked.isEmpty());
+
+        control.scriptStatus = "Quest helper: paused, I don't know which dialogue option to pick here.";
+        demonSlayer.execute(step);
+        assertEquals(java.util.List.of("Climb down"), control.picked);
+    }
+
     @Test
     public void aWallSeenForOneTickOnlyLeavesTheHelperAlone() {
         executor.execute(step);

@@ -38,6 +38,14 @@ final class QuestAnswers {
             Quest.BELOW_ICE_MOUNTAIN, List.of("I'm looking for a man named Marley"),
             Quest.DRAGON_SLAYER_I, List.of("I've heard that one of your number has got hold of part of a map"));
 
+    /**
+     * Answers to menus that the helper knows at one step and not at another, so they are given only once
+     * it has paused. Demon Slayer's helper climbs up to Captain Rovin by itself, but not down again from
+     * the middle floor (run of 2026-12-24T20-52-54).
+     */
+    private static final Map<Quest, List<String>> PAUSED_ANSWERS = Map.of(
+            Quest.DEMON_SLAYER, List.of("Climb down"));
+
     private QuestAnswers() {
     }
 
@@ -56,7 +64,16 @@ final class QuestAnswers {
 
     /** The first shown option that moves the quest on; empty when none is known. */
     static Optional<String> pick(Quest quest, List<String> shown) {
-        return ANSWERS.getOrDefault(quest, List.of()).stream()
+        return first(ANSWERS.getOrDefault(quest, List.of()), shown);
+    }
+
+    /** The answer to a menu at which the helper has paused; empty when none is known. */
+    static Optional<String> pickPaused(Quest quest, List<String> shown) {
+        return first(PAUSED_ANSWERS.getOrDefault(quest, List.of()), shown);
+    }
+
+    private static Optional<String> first(List<String> answers, List<String> shown) {
+        return answers.stream()
                 .flatMap(answer -> shown.stream().filter(option -> option.contains(answer)))
                 .findFirst();
     }
