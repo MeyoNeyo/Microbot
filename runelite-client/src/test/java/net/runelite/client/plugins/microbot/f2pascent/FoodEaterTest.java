@@ -13,6 +13,7 @@ import java.util.function.BooleanSupplier;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import org.junit.After;
@@ -28,6 +29,7 @@ public class FoodEaterTest {
     private MockedStatic<Rs2Inventory> rs2Inventory;
     private MockedStatic<Rs2Player> player;
     private MockedStatic<Global> global;
+    private MockedStatic<Rs2Dialogue> dialogue;
     private final FoodEater eater = new FoodEater();
 
     @Before
@@ -43,6 +45,7 @@ public class FoodEaterTest {
         player = Mockito.mockStatic(Rs2Player.class);
         player.when(() -> Rs2Player.getRealSkillLevel(Skill.HITPOINTS)).thenReturn(20);
         player.when(() -> Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS)).thenAnswer(i -> hitpoints);
+        dialogue = Mockito.mockStatic(Rs2Dialogue.class);
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
                 .thenAnswer(i -> i.getArgument(0, BooleanSupplier.class).getAsBoolean());
@@ -51,6 +54,7 @@ public class FoodEaterTest {
     @After
     public void tearDown() {
         global.close();
+        dialogue.close();
         player.close();
         rs2Inventory.close();
     }
@@ -69,6 +73,16 @@ public class FoodEaterTest {
     public void healthAboveHalfIsLeftAlone() {
         inventory.put(ItemID.COOKED_MEAT, 5);
         hitpoints = 11;
+
+        assertFalse(eater.due());
+    }
+
+    /** Run 2026-12-24T21-53-16: 45 tries to eat while Delrith was being summoned. */
+    @Test
+    public void nothingIsEatenDuringACutscene() {
+        inventory.put(ItemID.COOKED_MEAT, 5);
+        hitpoints = 8;
+        dialogue.when(Rs2Dialogue::isInCutScene).thenReturn(true);
 
         assertFalse(eater.due());
     }

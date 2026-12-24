@@ -8,6 +8,7 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 
@@ -47,7 +48,8 @@ final class FoodEater implements Food {
         }
         int max = Rs2Player.getRealSkillLevel(Skill.HITPOINTS);
         int now = Rs2Player.getBoostedSkillLevel(Skill.HITPOINTS);
-        return max > 0 && now * 100 <= max * eatAtPercent;
+        // The inventory does nothing during a cutscene, which must be clicked on instead.
+        return max > 0 && now * 100 <= max * eatAtPercent && !Rs2Dialogue.isInCutScene();
     }
 
     @Override
