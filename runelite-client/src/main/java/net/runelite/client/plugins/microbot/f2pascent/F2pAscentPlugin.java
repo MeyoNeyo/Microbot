@@ -69,11 +69,12 @@ public class F2pAscentPlugin extends Plugin {
     }
 
     /**
-     * In the order they get their turn. Gear before the grave: worn gear makes room when a grave does not
-     * fit in one go. Bones are buried before anything walks off to a bank.
+     * In the order they get their turn. The walker learns its doors before anything walks. Gear before
+     * the grave: worn gear makes room when a grave does not fit in one go. Bones are buried before
+     * anything walks off to a bank.
      */
     static Prep[] preps(Playtime playtime) {
-        return new Prep[] {new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
+        return new Prep[] {new OneWayDoors(), new GearKeeper(F2pRoute.STARTER_LOADOUT), new GraveCollector(),
             new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.STARTER_LOADOUT),
             new RoomMaker(F2pRoute.build()), new KitFetcher()};
     }

@@ -450,3 +450,10 @@ levels are reached and would cut the burying short.
 From Prayer 20 on, until Demon Slayer is done, bones are kept instead: the first training loots them (no
 feathers) until 25 are carried and banked together. `RoomMaker` banks them when a quest needs the room, and
 `DemonSlayerExecutor` takes them out once two of the three keys are held, then farms only what is short.
+
+## 2026-12-24: Draynor Manor's front doors are taught to the walker as one-way
+
+They never open from the inside; the exit is the back door in the east room. `OneWayDoors` learns the two
+outward edges at every start through the walker's own session store, so no upstream file is patched. Left as
+is: in Ernest's lever basement the walker clicks the second shut door from behind the first, which cost about
+90 seconds there. The quest still completes, and it is done on this account, so a fix could not be verified.
