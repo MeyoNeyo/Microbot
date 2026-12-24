@@ -26,6 +26,8 @@ final class Approach {
     static final int STALL_TICKS = Ticks.in(9000);
     /** Each walkStep clicks the minimap: more often than once per game tick gains nothing. */
     static final int WALK_TICKS = Ticks.in(600);
+    /** A walk logs where it is this often, so a test run shows a player that stands still. */
+    static final int PROGRESS_TICKS = Ticks.in(20_000);
     /** The dark wizards' stone circle (the Quest Helper's Delrith spot). */
     static final WorldPoint DARK_WIZARDS = new WorldPoint(3227, 3370, 0);
     /** Tiles from the circle's centre within which they attack. */
@@ -50,12 +52,19 @@ final class Approach {
     /** walkStep calls on this walk; the first two (set the goal, first click) follow at once. */
     private int walkSteps;
     private int ticksToNextWalkStep;
+    private int ticksUnderWay;
+    private boolean savingEnergy;
 
     WalkerState step(WorldPoint spot, int distance) {
         if (!spot.equals(target)) {
             restart(spot);
         }
         WorldPoint here = Rs2Player.getWorldLocation();
+        if (++ticksUnderWay % PROGRESS_TICKS == 0) {
+            log.info(F2paLog.format("walk", "at", here, "target", spot, "energy", Rs2Player.getRunEnergy(),
+                    "savingEnergy", savingEnergy));
+        }
+        savingEnergy = false;
         if (here != null && passesWizards(here, spot)) {
             if (!detoured && here.getY() < SOUTH_OF_VARROCK_Y && spot.getY() < SOUTH_OF_VARROCK_Y
                     && here.distanceTo(DARK_WIZARDS) > WIZARD_REACH) {
@@ -74,6 +83,7 @@ final class Approach {
                 }
             }
             if (passesWizards(here, spot) && !readyToPassWizards(here)) {
+                savingEnergy = true;
                 return WalkerState.MOVING;
             }
         }
@@ -174,5 +184,7 @@ final class Approach {
         detoured = false;
         walkSteps = 0;
         ticksToNextWalkStep = 0;
+        ticksUnderWay = 0;
+        savingEnergy = false;
     }
 }
