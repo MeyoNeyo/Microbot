@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,6 +19,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
+import net.runelite.client.plugins.microbot.util.Global;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -42,8 +44,13 @@ public class GraveCollectorTest {
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Rs2Player> player;
 
+    private MockedStatic<Global> global;
+
     @Before
     public void setUp() {
+        global = Mockito.mockStatic(Global.class);
+        global.when(() -> Global.sleepUntil(Mockito.any(BooleanSupplier.class), Mockito.anyInt()))
+                .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
         Mockito.when(training.execute(Mockito.any())).thenReturn(StepExecutor.Result.WORKING);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         death = Mockito.mockStatic(Rs2Death.class);
@@ -68,6 +75,7 @@ public class GraveCollectorTest {
 
     @After
     public void tearDown() {
+        global.close();
         death.close();
         inventory.close();
         walker.close();

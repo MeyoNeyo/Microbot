@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import net.runelite.api.Quest;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ObjectID;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
+import net.runelite.client.plugins.microbot.util.Global;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -51,14 +53,20 @@ public class FortressExitTest {
     });
     private MockedStatic<Rs2Player> player;
 
+    private MockedStatic<Global> global;
+
     @Before
     public void setUp() {
+        global = Mockito.mockStatic(Global.class);
+        global.when(() -> Global.sleepUntil(Mockito.any(BooleanSupplier.class), Mockito.anyInt()))
+                .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
         player = Mockito.mockStatic(Rs2Player.class);
         player.when(Rs2Player::getWorldLocation).thenAnswer(i -> here);
     }
 
     @After
     public void tearDown() {
+        global.close();
         player.close();
     }
 

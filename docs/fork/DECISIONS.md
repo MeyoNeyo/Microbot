@@ -556,3 +556,9 @@ window on three visits in run 14, probably because he had nothing left; what he 
 Run 15 logged Death's menu while a grave stands: "Can I collect the items from that gravestone now?". The OSRS Wiki
 says he then collects them at once, free below 100,000 coins an item. A grave that was left is therefore asked for
 right away; training until it runs out is what remains if that fails. The plugin says no "yes" to a price.
+
+## 2026-12-24: nothing but clicking on during a cutscene
+
+In run 16 the cabbage went into the hole, but the quest moves on only after a cutscene. In between the route saw no
+cabbage, went to pick one and turned the Quest Helper off, so nobody clicked the cutscene on. `CutsceneWatcher`
+comes before every step's own work.
