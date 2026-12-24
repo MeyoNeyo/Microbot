@@ -94,12 +94,25 @@ public final class Requirements {
         return new BankKnown();
     }
 
+    /** For food: what is eaten during the fight it was made for does not send the route back to cook. */
+    public static Requirement inInstance() {
+        return new InInstance();
+    }
+
     public static Requirement allOf(Requirement... parts) {
         return new AllOf(List.of(parts));
     }
 
     public static Requirement anyOf(Requirement... options) {
         return new AnyOf(List.of(options));
+    }
+
+    @Value
+    public static class InInstance implements Requirement {
+        @Override
+        public Outcome check(AccountState state) {
+            return new Outcome(Check.of(state.isInInstance()), "in a fight's own area");
+        }
     }
 
     @Value

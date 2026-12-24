@@ -147,7 +147,7 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.DEMON_SLAYER), Map.of(ItemID.COOKED_MEAT, FIGHT_FOOD)),
             Map.entry(F2pRoute.questId(Quest.WITCHS_POTION), Map.of(ItemID.ONION, 1, ItemID.BURNT_MEAT, 1,
                     ItemID.EYE_OF_NEWT, 1)),
-            Map.entry(F2pRoute.questId(Quest.THE_IDES_OF_MILK), Map.of(ItemID.COOKED_MEAT, 4)),
+            Map.entry(F2pRoute.questId(Quest.THE_IDES_OF_MILK), Map.of(ItemID.COOKED_MEAT, F2pRoute.CORSAIR_FOOD)),
             Map.entry(F2pRoute.questId(Quest.THE_CORSAIR_CURSE), Map.of(ItemID.COOKED_MEAT, 10, ItemID.SPADE, 1,
                     ItemID.TINDERBOX, 1)),
             // The sandwich's meat plus food for the Ancient Guardian.

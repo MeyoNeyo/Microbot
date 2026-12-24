@@ -589,3 +589,12 @@ upstream file stays as it is.
 In run 23 the player went in and out of Delrith's stone circle for minutes. The OSRS Wiki says that running to the
 edge leaves the fight, and the log shows the helper's walk clicking on after every entry. `fightInInstance` ends that
 walk once the player is in an instance on a "Kill ..." step, and attacks.
+
+## 2026-12-24: Brutus, the bull of The Ides of Milk
+
+Run 25 died to him: two attacks of 15 to 19 damage against 20 hitpoints, with eight pieces of meat eaten.
+- `BrutusDodger` steps two tiles aside at "*growls*" and "*snorts*", as the OSRS Wiki advises, on its own thread.
+- `melee-30` and `cook-food` now come before the quest. The food counts as made while the player is in an instance,
+  so eating in the fight does not send the route back to the range; after it, the stock is topped up for Ithoi.
+- After a death in an instance the collector goes straight to Death: the recorded spot exists only in the fight.
+  He empties the grave at once for "Bring my items here now; I'll pay your fee.", picked only after he said it is free.

@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.allOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKnown;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.inInstance;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemNotCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemWorn;
@@ -92,7 +93,7 @@ public final class F2pRoute {
     static final int COOKING_LEVEL = 10;
     /** Cooked meat after the training: Vampyre Slayer, Demon Slayer and The Ides of Milk eat from it. */
     static final int FOOD_STOCK = 20;
-    /** Cooked meat before The Corsair Curse (Ithoi is level 34). */
+    /** Cooked meat before The Ides of Milk (Brutus) and The Corsair Curse (Ithoi is level 34). */
     static final int CORSAIR_FOOD = 12;
     /** Mining for Doric's iron (15) covers The Knight's Sword's 10. */
     static final int MINING_LEVEL = 15;
@@ -372,12 +373,12 @@ public final class F2pRoute {
                 gather(BUY_EYE_OF_NEWT, "Buy an eye of newt",
                         anyOf(itemOwned(ItemID.EYE_OF_NEWT, 1, "Eye of newt"), questStarted(Quest.WITCHS_POTION))),
                 quest(Quest.WITCHS_POTION),
-                quest(Quest.THE_IDES_OF_MILK),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
-                // Food again for Ithoi (level 34).
-                train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for The Corsair Curse",
-                        anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"),
+                // Food for Brutus (level 30), and what he leaves of it topped up for Ithoi (level 34).
+                train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for Brutus and Ithoi",
+                        anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"), inInstance(),
                                 questStarted(Quest.THE_CORSAIR_CURSE))),
+                quest(Quest.THE_IDES_OF_MILK),
                 quest(Quest.THE_CORSAIR_CURSE),
                 // The Grand Exchange, once trading is unlocked: Imp Catcher's beads (imps drop them
                 // too rarely to farm), The Knight's Sword's iron bars (smelting iron needs Smithing

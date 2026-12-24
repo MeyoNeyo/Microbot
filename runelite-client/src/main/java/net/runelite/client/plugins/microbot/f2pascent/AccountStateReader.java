@@ -63,6 +63,7 @@ public final class AccountStateReader {
             return AccountState.builder()
                     .levels(Map.copyOf(levels))
                     .questStages(Map.copyOf(stages))
+                    .inInstance(client.getTopLevelWorldView().isInstance())
                     .totalLevel(client.getTotalLevel())
                     .questPoints(client.getVarpValue(VarPlayerID.QP));
         });

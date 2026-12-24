@@ -429,6 +429,27 @@ public class GraveCollectorTest {
         assertEquals(Optional.empty(), GraveCollector.answer(List.of("Yes.", "No."), "It costs <col=ff0000>1,500</col> coins."));
     }
 
+    /** Run of 2026-12-24T22-11-10: Death's words after the choice for the gravestone. */
+    @Test
+    public void deathBringsTheItemsOnlyWhenHeSaidItIsFree() {
+        String bring = "Bring my items here now; I'll pay your fee.";
+        List<String> menu = List.of(bring, "Actually I'll go and collect them at the gravestone.");
+        String talk = "If you wish. However, I do charge for returning items here - you would likely pay less if you"
+                + " collect them from the gravestone directly. I however expect it to be ";
+        assertEquals(Optional.of(bring), GraveCollector.answer(menu, talk + "free for<br>this reclaim."));
+        assertEquals(Optional.empty(), GraveCollector.answer(menu, talk + "1,500 coins for this reclaim."));
+        assertEquals(Optional.empty(), GraveCollector.answer(menu, talk));
+    }
+
+    /** Same run: three tries were lost walking to a spot that exists only inside the fight. */
+    @Test
+    public void afterADeathInAnInstanceItGoesStraightToDeath() {
+        dieAt(new WorldPoint(11550, 8381, 0), 1);
+
+        goesToDeathInstead();
+        death.verify(() -> Rs2Death.recoverItems(anyInt()), Mockito.never());
+    }
+
     /** The grave itself is not gone to any more. */
     private void goesToDeathInstead() {
         assertTrue(collector.due(step, account));

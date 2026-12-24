@@ -204,7 +204,7 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         }
         boolean inside = Microbot.getClientThread().runOnClientThreadOptional(
                 () -> Microbot.getClient().getTopLevelWorldView().isInstance()).orElse(false);
-        if (!inside || Rs2Dialogue.isInDialogue()) {
+        if (!inside || Rs2Dialogue.isInDialogue() || BrutusDodger.isDodging()) {
             return Optional.empty();
         }
         boolean walked = Rs2Walker.getCurrentTarget() != null;

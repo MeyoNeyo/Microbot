@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.events.ActorDeath;
+import net.runelite.api.events.OverheadTextChanged;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -49,6 +50,8 @@ public class F2pAscentPlugin extends Plugin {
 
     @Inject
     private AutoLoginSetup autoLoginSetup;
+
+    private final BrutusDodger brutusDodger = new BrutusDodger();
 
     @Provides
     F2pAscentConfig provideConfig(ConfigManager configManager) {
@@ -105,6 +108,13 @@ public class F2pAscentPlugin extends Plugin {
         Player local = client.getLocalPlayer();
         if (local != null && event.getActor() == local) {
             deaths.record(local.getWorldLocation(), Instant.now());
+        }
+    }
+
+    @Subscribe
+    public void onOverheadTextChanged(OverheadTextChanged event) {
+        if (!config.dryRun()) {
+            brutusDodger.onOverheadText(event);
         }
     }
 

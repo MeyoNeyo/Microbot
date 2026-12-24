@@ -29,7 +29,7 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
  * After a death, gets back what was dropped. First from the grave, before the route goes on: also in the
  * middle of a quest, after a failed step and after a restart of the client. Only what is free to take back
  * (items under 100,000 coins each) is taken. The grave is left after {@value #MAX_FAILED_ATTEMPTS} failed
- * tries, in the Wilderness, where the walker cannot come ({@link #FORTRESS}), or when the player died
+ * tries, in the Wilderness, where the walker cannot come ({@link #FORTRESS}, an instance), or when the player died
  * again on the way to it: what killed them twice would do so a third time.
  *
  * <p>A grave that runs out after fifteen minutes, or is still there at the next death, goes to Death, who
@@ -63,6 +63,8 @@ final class GraveCollector implements Prep {
     private static final int TALK_MS = 20_000;
     private static final int ITEMS_SHOW_MS = 2_000;
     private static final Pattern PRICE = Pattern.compile("[1-9][\\d,]*(<[^>]*>|\\s)*(coins|gp)");
+    /** Instances are built from here on; the walker cannot come there, and the grave stands outside. */
+    private static final int INSTANCES_FROM_X = 6400;
     private static final Set<String> TRAINING = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30);
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
@@ -136,8 +138,15 @@ final class GraveCollector implements Prep {
                 return found;
             }
         }
-        return PRICE.matcher(said).find() ? Optional.empty()
-                : options.stream().filter(option -> option.startsWith("Yes")).findFirst();
+        if (PRICE.matcher(said).find()) {
+            return Optional.empty();
+        }
+        // "I'll pay your fee", so only when he said that there is none.
+        Optional<String> bring = options.stream().filter(option -> option.contains("Bring my items here now")).findFirst();
+        if (bring.isPresent()) {
+            return bring.filter(option -> said.replaceAll("(<[^>]*>|\\s)+", " ").contains("free for this reclaim"));
+        }
+        return options.stream().filter(option -> option.startsWith("Yes")).findFirst();
     }
 
     @Override
@@ -220,6 +229,8 @@ final class GraveCollector implements Prep {
             leaveGrave("in the Wilderness");
         } else if (inFortress(spot)) {
             leaveGrave("inside the Black Knights' Fortress");
+        } else if (spot.getX() >= INSTANCES_FROM_X) {
+            leaveGrave("in an instance");
         }
     }
 
