@@ -6,6 +6,8 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.death.DeathsOfficeLocation;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Pvp;
@@ -34,6 +36,13 @@ final class GraveCollector implements Prep {
     static final Duration GRAVE_LASTS = Duration.ofMinutes(15);
     /** The Black Knights' Fortress inside: guards at the door, and secret doors and ladders the walker does not know. */
     static final WorldArea FORTRESS = new WorldArea(3007, 3504, 26, 16, 0);
+    /**
+     * The one entrance used. Microbot knows only the object of a grave as the way in; Edgeville, nearest in
+     * the run of 2026-12-24, has another one and was never found.
+     */
+    static final WorldPoint OFFICE = DeathsOfficeLocation.LUMBRIDGE.getEntrance();
+    private static final int AT_THE_OFFICE = 6;
+    private static final int ITEMS_SHOW_MS = 2_000;
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
     private static final int AT_THE_SPOT = 5;
@@ -110,6 +119,8 @@ final class GraveCollector implements Prep {
             log.info(F2paLog.format("grave", "result", "left", "reason", "ran out"));
             deaths.ranOut(death);
             death = null;
+            officeLeft = false;
+            officeSeen = false;
         } else {
             // A grave would still stand: this death dropped nothing.
             settle("none", step);
@@ -159,7 +170,8 @@ final class GraveCollector implements Prep {
             settle("emptied", step);
             return "Emptied the grave";
         }
-        String reason = failed("Could not empty the grave");
+        // A death that dropped nothing leaves an earlier grave standing, somewhere else.
+        String reason = failed(there && Rs2Death.getGrave() == null ? "No grave at the spot" : "Could not empty the grave");
         if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
             failedAttempts = 0;
             leaveGrave(reason);
@@ -168,13 +180,22 @@ final class GraveCollector implements Prep {
     }
 
     private String fetchFromDeath(Step step) {
-        boolean taken = Rs2Death.walkToDeathsOffice() && Rs2Death.enterDeathsOffice()
-                && Rs2Death.openDeathsOffice() && Rs2Death.reclaimAll();
+        boolean open = (Rs2Death.isInDeathsOffice() || Rs2Walker.walkTo(OFFICE, AT_THE_OFFICE))
+                && Rs2Death.enterDeathsOffice() && Rs2Death.openDeathsOffice();
+        boolean empty = open && !Global.sleepUntil(() -> !Rs2Death.getDeathsOfficeItems().isEmpty(), ITEMS_SHOW_MS);
+        int items = empty || !open ? 0 : Rs2Death.getDeathsOfficeItems().size();
+        boolean taken = open && !empty && Rs2Death.reclaimAll();
         Rs2Death.closeInterfaces();
+        if (empty) {
+            deaths.fetchedFromDeath();
+            officeSeen = false;
+            log.info(F2paLog.format("grave", "result", "none", "step", step.getId(), "from", "Death"));
+            return "Death keeps nothing";
+        }
         if (taken) {
             deaths.fetchedFromDeath();
             officeSeen = false;
-            log.info(F2paLog.format("grave", "result", "emptied", "step", step.getId(), "from", "Death"));
+            log.info(F2paLog.format("grave", "result", "emptied", "step", step.getId(), "from", "Death", "items", items));
             return "Took the dropped items back from Death";
         }
         String reason = failed("Could not get the items back from Death");
@@ -202,7 +223,7 @@ final class GraveCollector implements Prep {
     /** What is in it goes to Death when it runs out. */
     private void leaveGrave(String reason) {
         graveLeft = true;
-        log.warn(F2paLog.format("grave", "result", "left", "reason", reason));
+        log.warn(F2paLog.format("grave", "result", "left", "reason", reason, "remaining", Rs2Death.getGraveTimeRemaining()));
     }
 
     @Override

@@ -514,3 +514,11 @@ inference: the log names no attacker. `NoGoZones` keeps walks more than 2 tiles 
 session store. The coins lay in the first grave, so the helmet could not be bought: items that Death keeps are
 now fetched before the next step. A second death counts as "died again on the way" only when the player had
 set out for the grave.
+
+## 2026-12-24: to Death through Lumbridge only
+
+`Rs2Death.enterDeathsOffice()` looks for one object id, the grave at Lumbridge. In run 10 it walked to Edgeville
+and found no entrance (other entrances have their own ids). `GraveCollector` now always uses Lumbridge, a few minutes'
+walk but verified. An empty office settles the matter. In the same run the game said a grave stood, yet none was
+at the last death: most likely the one in the fortress, as a death that drops nothing leaves it. When
+it runs out, Death is visited (again).

@@ -14,6 +14,7 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -152,7 +153,7 @@ public class GraveCollectorTest {
         die(1);
         collector.due(step, account);
 
-        assertEquals("Could not empty the grave, inventory full (1/3)", collector.make(step, account));
+        assertEquals("No grave at the spot, inventory full (1/3)", collector.make(step, account));
     }
 
     @Test
@@ -269,8 +270,47 @@ public class GraveCollectorTest {
         assertTrue(keptByDeath);
     }
 
+    /** Run of 2026-12-24: the entrance at Edgeville was never found. */
+    @Test
+    public void deathIsVisitedThroughTheEntranceThatIsKnownToWork() {
+        assertEquals(new WorldPoint(3238, 3192, 0), GraveCollector.OFFICE);
+    }
+
+    @Test
+    public void whenDeathKeepsNothingItIsSettled() {
+        keptByDeath = true;
+        deathHandsThemOver();
+        death.when(Rs2Death::getDeathsOfficeItems).thenReturn(List.of());
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Death keeps nothing", collector.make(step, account));
+
+        assertFalse(collector.due(step, account));
+    }
+
+    /** Run of 2026-12-24: the second death dropped nothing, so the first grave may still have stood. */
+    @Test
+    public void aGraveElsewhereIsFetchedFromDeathOnceItRanOutEvenAfterAFailedVisit() {
+        collectable = false;
+        keptByDeath = true;
+        die(1);
+        for (int attempt = 0; attempt < 2 * GraveCollector.MAX_FAILED_ATTEMPTS; attempt++) {
+            assertTrue(collector.due(step, account));
+            assertTrue(collector.make(step, account).startsWith(
+                    attempt < GraveCollector.MAX_FAILED_ATTEMPTS ? "No grave at the spot" : "Could not get the items back"));
+        }
+        assertFalse(collector.due(step, account));
+        deathHandsThemOver();
+
+        grave = false;
+
+        assertTrue(dueWithoutAGrave(collector));
+        assertEquals("Took the dropped items back from Death", collector.make(step, account));
+    }
+
     private void deathHandsThemOver() {
-        death.when(Rs2Death::walkToDeathsOffice).thenReturn(true);
+        walker.when(() -> Rs2Walker.walkTo(Mockito.eq(GraveCollector.OFFICE), anyInt())).thenReturn(true);
+        death.when(Rs2Death::getDeathsOfficeItems).thenReturn(List.of(Mockito.mock(Rs2ItemModel.class)));
         death.when(Rs2Death::enterDeathsOffice).thenReturn(true);
         death.when(Rs2Death::openDeathsOffice).thenReturn(true);
         death.when(Rs2Death::reclaimAll).thenReturn(true);

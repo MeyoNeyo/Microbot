@@ -2,7 +2,10 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import net.runelite.client.plugins.microbot.util.shop.Rs2Shop;
@@ -14,6 +17,7 @@ import net.runelite.client.plugins.microbot.util.walker.WalkerState;
  * closed rather than bought from. Each buy counts only when the count goes up; {@value #MAX_FAILED_ATTEMPTS} failed attempts in
  * a row (no route, shop did not open, nothing bought, for example out of coins) end it as FAILED.
  */
+@Slf4j
 public class ShopBuyExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int ARRIVE_DISTANCE = 4;
@@ -84,6 +88,8 @@ public class ShopBuyExecutor extends AttemptExecutor {
             return failedAttempt("The shop is out of " + itemName);
         }
         if (!Rs2Shop.buyItem(itemId, "1") || !sleepUntil(() -> Rs2Inventory.count(itemId) > before, BUY_TIMEOUT_MS)) {
+            log.warn(F2paLog.format("buy", "item", itemName, "stock", stock, "coins", Rs2Inventory.itemQuantity(ItemID.COINS),
+                    "bankCoins", Rs2Bank.count(ItemID.COINS)));
             return failedAttempt("Could not buy a " + itemName + " (out of stock or coins?)");
         }
         return working("Bought a " + itemName);
