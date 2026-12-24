@@ -464,3 +464,11 @@ The game reworded Dr. Harlow's options, and the built-in Quest Helper only knows
 the run ended. `QuestAnswers` holds the options it misses, taken from the wiki transcripts of every quest still
 ahead, and `QuestHelperExecutor` picks them. A menu neither side knows is logged with its options
 (`event=dialogue quest=... shown=...`) before the step fails, so the next gap can be filled from the log.
+
+## 2026-12-24: every walk spot is a tile one can stand on, checked against the map
+
+The mining training stood still at the Draynor bank: its spot was a rock's own tile, and the walker searches
+for a blocked tile with a small budget that does not reach it from far away. Eight spots had this (also Peksa,
+the Al Kharid furnace, the spinning wheel, the mill, the range and the sink) and moved one tile. `RouteSpotsTest`
+now checks that each spot is standable and that a route from the Draynor bank reaches it. A walk that is
+refused every other tick now ends the step: only a step made resets the failure count.

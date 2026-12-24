@@ -20,8 +20,8 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  */
 public class MillFlourExecutor extends AttemptExecutor {
     static final int MAX_FAILED_ATTEMPTS = 5;
-    static final WorldPoint HOPPER = new WorldPoint(3166, 3307, 2);
-    static final WorldPoint FLOUR_BIN = new WorldPoint(3166, 3306, 0);
+    static final WorldPoint HOPPER = new WorldPoint(3165, 3307, 2);
+    static final WorldPoint FLOUR_BIN = new WorldPoint(3166, 3305, 0);
     private static final int NEAR = 3;
 
     private final int target;

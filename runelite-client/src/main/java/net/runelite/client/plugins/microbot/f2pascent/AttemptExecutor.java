@@ -25,6 +25,8 @@ abstract class AttemptExecutor implements StepExecutor {
     private final LongSupplier nanos;
     /** Clicked, its outcome not seen yet. */
     private PendingAction pending;
+    /** Where the last tick of a walk found the player. */
+    private WorldPoint walkedFrom;
 
     protected AttemptExecutor(int maxFailedAttempts) {
         this(maxFailedAttempts, System::nanoTime);
@@ -144,12 +146,23 @@ abstract class AttemptExecutor implements StepExecutor {
         }
         WalkerState walk = approach.step(spot, arriveDistance);
         if (walk == WalkerState.MOVING) {
-            return Optional.of(working("Walking to " + what));
+            return Optional.of(walking(what));
         }
         if (walk == WalkerState.ARRIVED) {
             return Optional.empty();
         }
         return Optional.of(failedAttempt("Could not get to " + what + " (" + walk + ")"));
+    }
+
+    /**
+     * A walk under way. Only a step made is progress: a walk that is refused again and again also
+     * answers MOVING in between (run of 2026-12-24), so standing still keeps the failure count.
+     */
+    protected final Result walking(String what) {
+        WorldPoint here = Rs2Player.getWorldLocation();
+        boolean moved = walkedFrom != null && !walkedFrom.equals(here);
+        walkedFrom = here;
+        return moved ? working("Walking to " + what) : waiting("Walking to " + what);
     }
 
     /** As above, but the walk also ends once the target can be clicked from here. */
@@ -179,6 +192,7 @@ abstract class AttemptExecutor implements StepExecutor {
     @Override
     public void stop() {
         pending = null;
+        walkedFrom = null;
         approach.reset();
     }
 

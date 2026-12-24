@@ -53,7 +53,7 @@ public class ShopBuyExecutor extends AttemptExecutor {
             if (!inSight) {
                 WalkerState walk = approach.step(shop, ARRIVE_DISTANCE);
                 if (walk == WalkerState.MOVING) {
-                    return working("Walking to the shop for a " + itemName);
+                    return walking("the shop for a " + itemName);
                 }
                 if (walk != WalkerState.ARRIVED) {
                     return failedAttempt("No route to the shop (" + walk + ")");

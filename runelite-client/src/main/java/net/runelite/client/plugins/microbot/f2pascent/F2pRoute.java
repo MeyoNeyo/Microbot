@@ -131,7 +131,7 @@ public final class F2pRoute {
     static final Set<Integer> VARROCK_DEPOSIT = Set.of(ItemID.POT_FLOUR, ItemID.BALL_OF_WOOL, ItemID.ONION,
             ItemID.GARLIC, ItemID.BEER);
     static final WorldPoint LUMBRIDGE_WHEAT_FIELD = new WorldPoint(3161, 3292, 0);
-    static final WorldPoint LUMBRIDGE_SPINNING_WHEEL = new WorldPoint(3209, 3212, 1);
+    static final WorldPoint LUMBRIDGE_SPINNING_WHEEL = new WorldPoint(3209, 3213, 1);
     static final WorldPoint VARROCK_SW_MINE = new WorldPoint(3181, 3371, 0);
     static final WorldPoint FRED_SHEEP_FIELD = new WorldPoint(3201, 3268, 0);
     static final WorldPoint FRED_ONION_FIELD = new WorldPoint(3189, 3266, 0);
@@ -144,22 +144,23 @@ public final class F2pRoute {
     static final Set<Integer> REDBERRY_BUSHES_WITH_BERRIES = Set.of(ObjectID.FAI_VARROCK_REDBERRYBUSH_2,
             ObjectID.FAI_VARROCK_REDBERRYBUSH_1);
     static final WorldPoint THESSALIA = new WorldPoint(3206, 3417, 0);
+    // A spot is a tile to stand on, never the rock or counter itself (RouteSpotsTest).
     // Spots from the OSRS Wiki's map and spawn templates (raw wikitext), 2026-12-21.
     static final WorldPoint BLUE_MOON_INN = new WorldPoint(3226, 3398, 0);
-    static final WorldPoint VARROCK_SE_MINE = new WorldPoint(3287, 3365, 0);
-    static final WorldPoint AL_KHARID_FURNACE = new WorldPoint(3273, 3187, 0);
+    static final WorldPoint VARROCK_SE_MINE = new WorldPoint(3286, 3366, 0);
+    static final WorldPoint AL_KHARID_FURNACE = new WorldPoint(3274, 3186, 0);
     /** Trees beside the Draynor bank ("a popular spot", the wiki's Tree page). */
     static final WorldPoint DRAYNOR_BANK_TREES = new WorldPoint(3092, 3245, 0);
     /** Bucket spawn and sink from the Quest Helper's Demon Slayer. */
     static final WorldPoint VARROCK_PALACE_BUCKET = new WorldPoint(3221, 3497, 1);
-    static final WorldPoint VARROCK_PALACE_SINK = new WorldPoint(3224, 3495, 0);
+    static final WorldPoint VARROCK_PALACE_SINK = new WorldPoint(3223, 3495, 0);
     /**
      * Shops and spots of quest block B, from the OSRS Wiki's map templates (raw wikitext), 2026-12-21,
      * checked against the codebase: Wyson (3026,3378), the helmet shop (3073,3430) and Wayne
      * (2972,3312) in the clue plugin's CrypticClue, Betty (3014,3258) in the Quest Helper's While
      * Guthix Sleeps. The NPC names are the cache names in NpcID (WYSON, PEKSA, WAYNE, SARIM_BETTY).
      */
-    static final WorldPoint PEKSA = new WorldPoint(3075, 3429, 0);
+    static final WorldPoint PEKSA = new WorldPoint(3076, 3429, 0);
     static final WorldPoint WYSON = new WorldPoint(3027, 3379, 0);
     static final WorldPoint WAYNE = new WorldPoint(2972, 3312, 0);
     static final WorldPoint FALADOR_CABBAGES = new WorldPoint(3054, 3291, 0);

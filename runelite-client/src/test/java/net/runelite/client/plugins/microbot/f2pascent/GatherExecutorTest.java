@@ -152,6 +152,22 @@ public class GatherExecutorTest {
         verify(query, never()).interact(anyString());
     }
 
+    /** Run of 2026-12-24: a refused walk answered MOVING, UNREACHABLE, MOVING, ... and never failed. */
+    @Test
+    public void aWalkRefusedEveryOtherTickEndsTheStep() {
+        player = new WorldPoint(3103, 3256, 0);
+        int[] calls = {0};
+        walker.when(() -> Rs2Walker.walkStep(any(WorldPoint.class), anyInt()))
+                .thenAnswer(i -> calls[0]++ % 2 == 0 ? WalkerState.MOVING : WalkerState.UNREACHABLE);
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 100 && result == StepExecutor.Result.WORKING; tick++) {
+            result = executor.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+    }
+
     @Test
     public void spotOnAnotherFloorIsWalkedTo() {
         player = new WorldPoint(3189, 3266, 1);
