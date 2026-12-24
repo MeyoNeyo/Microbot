@@ -5,9 +5,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
@@ -130,6 +132,16 @@ final class LiveQuestHelperControl implements QuestHelperControl {
                 .filter(Rs2Tile::isWalkable)
                 .filter(tile -> !Rs2Tile.isTileReachable(tile))
                 .min(Comparator.comparingInt(here::distanceTo));
+    }
+
+    @Override
+    public List<String> menuOptions() {
+        return Rs2Dialogue.getDialogueOptions().stream().map(Widget::getText).collect(Collectors.toList());
+    }
+
+    @Override
+    public boolean pickOption(String option) {
+        return Rs2Dialogue.clickOption(option, true);
     }
 
     @Override

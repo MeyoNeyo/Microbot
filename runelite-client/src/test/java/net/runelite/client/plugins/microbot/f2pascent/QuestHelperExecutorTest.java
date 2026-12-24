@@ -28,6 +28,8 @@ public class QuestHelperExecutorTest {
         boolean npcInSight;
         int talks;
         boolean walkSucceeds = true;
+        java.util.List<String> menu = java.util.List.of();
+        final java.util.List<String> picked = new java.util.ArrayList<>();
         final java.util.List<WorldPoint> walks = new java.util.ArrayList<>();
 
         @Override
@@ -81,6 +83,18 @@ public class QuestHelperExecutorTest {
                 talks++;
             }
             return npcInSight;
+        }
+
+        @Override
+        public java.util.List<String> menuOptions() {
+            return menu;
+        }
+
+        @Override
+        public boolean pickOption(String option) {
+            picked.add(option);
+            menu = java.util.List.of();
+            return true;
         }
 
         @Override
@@ -246,6 +260,45 @@ public class QuestHelperExecutorTest {
         now += QuestHelperExecutor.EARLY_TALK_COOLDOWN_MS;
         executor.execute(step);
         assertEquals("the click did not lead to a talk: again", 2, control.talks);
+    }
+
+    /** Run of 2026-12-24: the helper only knew Dr. Harlow's old options and paused at his new menu. */
+    @Test
+    public void harlowsRewordedMenusAreAnswered() {
+        QuestHelperExecutor vampyre = new QuestHelperExecutor(Quest.VAMPYRE_SLAYER, control, () -> now);
+        vampyre.execute(step);
+        control.selected = "Vampyre Slayer";
+        control.scriptStatus = "Quest helper: paused, I don't know which dialogue option to pick here.";
+
+        control.menu = java.util.List.of("I need your help dealing with a vampyre.", "I think you've had enough.");
+        assertEquals(StepExecutor.Result.WORKING, vampyre.execute(step));
+        control.menu = java.util.List.of("No. I think you've had enough.", "Yes, here you go.");
+        vampyre.execute(step);
+
+        assertEquals(java.util.List.of("I need your help dealing with a vampyre.", "Yes, here you go."), control.picked);
+    }
+
+    /** Sir Prysin's first key menu shows no way out, the one behind the drain does; "go" beats "ask on". */
+    @Test
+    public void prysinsKeyMenusLeadOut() {
+        assertEquals(Optional.of("So what does the drain lead to?"), QuestAnswers.pick(Quest.DEMON_SLAYER,
+                java.util.List.of("So what does the drain lead to?", "Where can I find Captain Rovin?",
+                        "Where does the wizard live?")));
+        assertEquals(Optional.of("Well I'd better go key hunting."), QuestAnswers.pick(Quest.DEMON_SLAYER,
+                java.util.List.of("Where can I find Captain Rovin?", "Where does the wizard live?",
+                        "Well I'd better go key hunting.")));
+    }
+
+    @Test
+    public void anUnknownMenuIsLeftToTheHelperAndItsPauseStillEndsTheStep() {
+        executor.execute(step);
+        control.menu = java.util.List.of("I need your help dealing with a vampyre.");
+        control.scriptStatus = "Quest helper: paused, I don't know which dialogue option to pick here.";
+        executor.execute(step);
+        now += QuestHelperExecutor.PAUSE_LIMIT_MS;
+
+        assertEquals(StepExecutor.Result.FAILED, executor.execute(step));
+        assertTrue(control.picked.isEmpty());
     }
 
     @Test

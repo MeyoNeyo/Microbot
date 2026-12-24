@@ -12,6 +12,8 @@ import net.runelite.api.coords.WorldPoint;
  * finished quest or a reached quest stage) decides when the part is over; the runner then calls
  * {@link #stop()}, which deselects the helper so it does not carry on into the next part.
  *
+ * <p>Menu options the helper does not know but {@link QuestAnswers} does are picked here.
+ *
  * <p>The helper pauses itself when it meets something it cannot automate (a manual step, an
  * unknown dialogue option, an NPC that is not there, no route). A pause that lasts longer than
  * {@value #PAUSE_LIMIT_MS} ms ends the step as FAILED with the helper's own reason, so an
@@ -48,6 +50,8 @@ public class QuestHelperExecutor implements StepExecutor {
     private int offTicks;
     private int walledTicks;
     private int failedWalks;
+    /** The unknown menu logged last, so each is logged once. */
+    private List<String> loggedMenu = List.of();
     /** Written by the runner thread, read by shutdown on another thread. */
     private volatile boolean started;
     private String status = "Not started";
@@ -107,7 +111,19 @@ public class QuestHelperExecutor implements StepExecutor {
         } else if (++walledTicks >= WALL_TICKS) {
             return walkRoundTheWall(entry.get());
         }
+        List<String> menu = control.menuOptions();
+        Optional<String> answer = QuestAnswers.pick(quest, menu);
+        if (answer.isPresent() && control.pickOption(answer.get())) {
+            pausedSince = -1;
+            log.info(F2paLog.format("dialogue", "quest", quest.getName(), "picked", answer.get()));
+            status = "Quest Helper: answered \"" + answer.get() + "\"";
+            return Result.WORKING;
+        }
         if (isPause(scriptStatus)) {
+            if (!menu.isEmpty() && !menu.equals(loggedMenu)) {
+                loggedMenu = menu;
+                log.warn(F2paLog.format("dialogue", "quest", quest.getName(), "shown", String.join(" | ", menu)));
+            }
             long now = clock.getAsLong();
             if (pausedSince < 0) {
                 pausedSince = now;

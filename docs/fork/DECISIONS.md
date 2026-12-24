@@ -457,3 +457,10 @@ They never open from the inside; the exit is the back door in the east room. `On
 outward edges at every start through the walker's own session store, so no upstream file is patched. Left as
 is: in Ernest's lever basement the walker clicks the second shut door from behind the first, which cost about
 90 seconds there. The quest still completes, and it is done on this account, so a fix could not be verified.
+
+## 2026-12-24: reworded quest dialogues are answered by F2P Ascent
+
+The game reworded Dr. Harlow's options, and the built-in Quest Helper only knows the old ones: it paused and
+the run ended. `QuestAnswers` holds the options it misses, taken from the wiki transcripts of every quest still
+ahead, and `QuestHelperExecutor` picks them. A menu neither side knows is logged with its options
+(`event=dialogue quest=... shown=...`) before the step fails, so the next gap can be filled from the log.

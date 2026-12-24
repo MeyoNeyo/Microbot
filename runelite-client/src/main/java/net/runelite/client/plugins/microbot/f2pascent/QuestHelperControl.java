@@ -1,5 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import java.util.List;
 import java.util.Optional;
 import net.runelite.api.coords.WorldPoint;
 
@@ -43,6 +44,12 @@ interface QuestHelperControl {
      * reached and seen, ends the walk and clicks "Talk-to"; true when it ended the walk.
      */
     boolean talkToStepNpc();
+
+    /** The options of the dialogue menu on screen; empty when none is open. */
+    List<String> menuOptions();
+
+    /** Picks a menu option by its text; false when it is not there or cannot be pressed. */
+    boolean pickOption(String option);
 
     /** Walks with the full walker, which opens doors and gates; true once the player is on the tile. */
     boolean walkTo(WorldPoint tile);
