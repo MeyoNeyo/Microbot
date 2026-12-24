@@ -156,6 +156,13 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), F2pRoute.BEADS.stream()
                     .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
 
+    /** Steps that pay: all coins in the bank are taken along. */
+    static final Set<String> PURCHASES = Set.of(F2pRoute.BUY_SPADE, F2pRoute.BUY_PINK_SKIRT, F2pRoute.BUY_POTS,
+            F2pRoute.BUY_BEERS, F2pRoute.BUY_ROPE, F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS,
+            F2pRoute.BUY_SANDWICH_ITEMS, F2pRoute.BUY_HAMMER, F2pRoute.BUY_MED_HELM, F2pRoute.BUY_WOAD,
+            F2pRoute.BUY_CHAINBODY, F2pRoute.BUY_EYE_OF_NEWT, F2pRoute.MAKE_YELLOW_DYE, F2pRoute.MAKE_RED_DYE,
+            F2pRoute.MAKE_BLUE_DYE);
+
     /**
      * Quest rewards no route step uses (the Quest Helper's item rewards: Goblin Diplomacy's gold
      * bar, Pirate's Treasure's ring and emerald, Rune Mysteries' talisman, Misthalin Mystery's

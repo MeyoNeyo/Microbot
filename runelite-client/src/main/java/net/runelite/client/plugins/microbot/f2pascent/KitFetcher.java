@@ -7,12 +7,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 
 /**
  * Takes a step's kit ({@link Ledger#KITS}) out of the bank before the step acts: the Quest Helper
- * runs with its own item fetching off, so a quest whose items are banked would stall. Only items
+ * runs with its own item fetching off, so a quest whose items are banked would stall. For a step that
+ * pays ({@link Ledger#PURCHASES}) the bank's coins are part of the kit. Only items
  * the bank cache holds are fetched; one short in the bank is left for the step to report. One
  * action per call: open the nearest bank, take one item, close the bank once the kit is carried.
  * A quest's kit is settled once, when the quest step comes up: what the quest used up since is not
@@ -74,9 +76,9 @@ public class KitFetcher implements Prep {
         }
         bankOpenedHere = true;
         int id = next.get().getKey();
-        int carried = Rs2Inventory.count(id);
+        int carried = carried(id);
         int amount = Math.min(next.get().getValue() - carried, Rs2Bank.count(id));
-        if (!Rs2Bank.withdrawX(id, amount) || !sleepUntil(() -> Rs2Inventory.count(id) > carried, BANK_TIMEOUT_MS)) {
+        if (!Rs2Bank.withdrawX(id, amount) || !sleepUntil(() -> carried(id) > carried, BANK_TIMEOUT_MS)) {
             return failed(step, "Could not take item " + id + " out of the bank");
         }
         failedAttempts = 0;
@@ -86,10 +88,18 @@ public class KitFetcher implements Prep {
 
     /** The first kit item short in the inventory that the bank holds. */
     private static Optional<Map.Entry<Integer, Integer>> missing(Step step) {
+        if (Ledger.PURCHASES.contains(step.getId()) && Rs2Bank.count(ItemID.COINS) > 0) {
+            return Optional.of(Map.entry(ItemID.COINS, Integer.MAX_VALUE));
+        }
         return Ledger.KITS.getOrDefault(step.getId(), Map.of()).entrySet().stream()
                 .filter(e -> Rs2Inventory.count(e.getKey()) < e.getValue() && Rs2Bank.count(e.getKey()) > 0)
                 .sorted(Map.Entry.comparingByKey())
                 .findFirst();
+    }
+
+    /** Coins are one slot, however many there are. */
+    private static int carried(int id) {
+        return id == ItemID.COINS ? Rs2Inventory.itemQuantity(id) : Rs2Inventory.count(id);
     }
 
     private String failed(Step step, String reason) {

@@ -522,3 +522,9 @@ and found no entrance (other entrances have their own ids). `GraveCollector` now
 walk but verified. An empty office settles the matter. In the same run the game said a grave stood, yet none was
 at the last death: most likely the one in the fortress, as a death that drops nothing leaves it. When
 it runs out, Death is visited (again).
+
+Run 11 found the entrance at Lumbridge, but its action is "Enter", not Microbot's "Enter Death's Domain".
+`GraveCollector` clicks it itself. `Rs2Death` is upstream's and stays as it is.
+
+Run 11 also showed 0 coins carried and 25 in the bank. `KitFetcher` now takes all banked coins along before a step
+that pays (`Ledger.PURCHASES`).

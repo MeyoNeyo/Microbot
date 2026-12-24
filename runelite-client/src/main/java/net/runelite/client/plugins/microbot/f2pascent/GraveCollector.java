@@ -3,9 +3,13 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.ObjectID1;
+import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.death.DeathsOfficeLocation;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
@@ -42,6 +46,9 @@ final class GraveCollector implements Prep {
      */
     static final WorldPoint OFFICE = DeathsOfficeLocation.LUMBRIDGE.getEntrance();
     private static final int AT_THE_OFFICE = 6;
+    private static final int ENTER_MS = 10_000;
+    /** Walking up to Death and his talk; the runner leaves the domain when this visit ends. */
+    private static final int TALK_MS = 20_000;
     private static final int ITEMS_SHOW_MS = 2_000;
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
@@ -49,6 +56,7 @@ final class GraveCollector implements Prep {
 
     private final DeathLog deaths;
     private final Clock clock;
+    private final BooleanSupplier enterOffice;
     /** The death being dealt with; null when there is none. */
     private DeathLog.Death death;
     private boolean graveSeen;
@@ -64,12 +72,23 @@ final class GraveCollector implements Prep {
     private boolean missed;
 
     GraveCollector(DeathLog deaths) {
-        this(deaths, Clock.systemUTC());
+        this(deaths, Clock.systemUTC(), GraveCollector::enterOffice);
     }
 
-    GraveCollector(DeathLog deaths, Clock clock) {
+    GraveCollector(DeathLog deaths, Clock clock, BooleanSupplier enterOffice) {
         this.deaths = deaths;
         this.clock = clock;
+        this.enterOffice = enterOffice;
+    }
+
+    /** Microbot's own clicks "Enter Death's Domain"; the game calls it "Enter" (run of 2026-12-24). */
+    private static boolean enterOffice() {
+        if (Rs2Death.isInDeathsOffice()) {
+            return true;
+        }
+        Rs2TileObjectModel entrance = Microbot.getRs2TileObjectCache().query()
+                .withId(ObjectID1.DEATH_OFFICE_ACCESS_GRAVE).nearest();
+        return entrance != null && entrance.click("Enter") && Global.sleepUntil(Rs2Death::isInDeathsOffice, ENTER_MS);
     }
 
     @Override
@@ -181,7 +200,7 @@ final class GraveCollector implements Prep {
 
     private String fetchFromDeath(Step step) {
         boolean open = (Rs2Death.isInDeathsOffice() || Rs2Walker.walkTo(OFFICE, AT_THE_OFFICE))
-                && Rs2Death.enterDeathsOffice() && Rs2Death.openDeathsOffice();
+                && enterOffice.getAsBoolean() && Global.sleepUntil(Rs2Death::openDeathsOffice, TALK_MS);
         boolean empty = open && !Global.sleepUntil(() -> !Rs2Death.getDeathsOfficeItems().isEmpty(), ITEMS_SHOW_MS);
         int items = empty || !open ? 0 : Rs2Death.getDeathsOfficeItems().size();
         boolean taken = open && !empty && Rs2Death.reclaimAll();

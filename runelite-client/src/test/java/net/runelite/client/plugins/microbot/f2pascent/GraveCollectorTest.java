@@ -26,7 +26,8 @@ public class GraveCollectorTest {
     private final AccountState account = AccountState.builder().build();
     private static final WorldPoint SPOT = new WorldPoint(3230, 3300, 0);
     private final DeathLog deaths = Mockito.mock(DeathLog.class);
-    private final GraveCollector collector = new GraveCollector(deaths, Clock.fixed(Instant.ofEpochSecond(60), ZoneOffset.UTC));
+    private boolean officeOpens;
+    private final GraveCollector collector = new GraveCollector(deaths, Clock.fixed(Instant.ofEpochSecond(60), ZoneOffset.UTC), () -> officeOpens);
     private DeathLog.Death died;
     private boolean keptByDeath;
     private WorldPoint knownToMicrobot = SPOT;
@@ -227,7 +228,7 @@ public class GraveCollectorTest {
         die(1);
         grave = false;
         GraveCollector later = new GraveCollector(deaths,
-                Clock.fixed(Instant.ofEpochSecond(1).plus(GraveCollector.GRAVE_LASTS), ZoneOffset.UTC));
+                Clock.fixed(Instant.ofEpochSecond(1).plus(GraveCollector.GRAVE_LASTS), ZoneOffset.UTC), () -> officeOpens);
 
         assertTrue(dueWithoutAGrave(later));
     }
@@ -311,7 +312,7 @@ public class GraveCollectorTest {
     private void deathHandsThemOver() {
         walker.when(() -> Rs2Walker.walkTo(Mockito.eq(GraveCollector.OFFICE), anyInt())).thenReturn(true);
         death.when(Rs2Death::getDeathsOfficeItems).thenReturn(List.of(Mockito.mock(Rs2ItemModel.class)));
-        death.when(Rs2Death::enterDeathsOffice).thenReturn(true);
+        officeOpens = true;
         death.when(Rs2Death::openDeathsOffice).thenReturn(true);
         death.when(Rs2Death::reclaimAll).thenReturn(true);
     }

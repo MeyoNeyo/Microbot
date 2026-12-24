@@ -39,6 +39,9 @@ public class KitFetcherTest {
     public void setUp() {
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
+        // As the real one: a stack counts as one item.
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.COINS)).thenAnswer(i -> carried.getOrDefault(ItemID.COINS, 0));
+        inventory.when(() -> Rs2Inventory.count(ItemID.COINS)).thenAnswer(i -> carried.containsKey(ItemID.COINS) ? 1 : 0);
         bank = Mockito.mockStatic(Rs2Bank.class);
         bank.when(() -> Rs2Bank.count(anyInt())).thenAnswer(i -> banked.getOrDefault(i.<Integer>getArgument(0), 0));
         bank.when(Rs2Bank::isOpen).thenAnswer(i -> bankOpen);
@@ -84,6 +87,20 @@ public class KitFetcherTest {
         assertEquals(1, (int) carried.get(ItemID.TIN_ORE));
         assertEquals(4, (int) banked.get(ItemID.COPPER_ORE));
         assertFalse(bankOpen);
+    }
+
+    /** Run of 2026-12-24: broke after a death, with the price of the helmet in the bank. */
+    @Test
+    public void aStepThatPaysTakesAllCoinsOutOfTheBank() {
+        Step helmet = F2pRoute.build().stream().filter(s -> s.getId().equals(F2pRoute.BUY_MED_HELM)).findFirst().orElseThrow();
+        carried.put(ItemID.COINS, 3);
+        banked.put(ItemID.COINS, 25);
+
+        fetchWhileDue(helmet);
+
+        assertEquals(28, (int) carried.get(ItemID.COINS));
+        assertFalse(bankOpen);
+        assertFalse(kit.due(helmet, account));
     }
 
     @Test
