@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Type;
@@ -44,6 +46,16 @@ public class DeathLogTest {
 
         DeathLog afterRestart = new DeathLog(config);
         assertEquals(Optional.of(new DeathLog.Death(SPOT, Instant.ofEpochSecond(1))), afterRestart.last());
+    }
+
+    @Test
+    public void whatIsRememberedOrForgottenIsWrittenToDisk() {
+        deaths.save();
+        verify(config).sendConfig();
+
+        deaths.record(SPOT, Instant.ofEpochSecond(1));
+        deaths.forget(deaths.last().orElseThrow());
+        verify(config, times(2)).sendConfig();
     }
 
     @Test

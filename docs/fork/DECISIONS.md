@@ -596,5 +596,7 @@ Run 25 died to him: two attacks of 15 to 19 damage against 20 hitpoints, with ei
 - `BrutusDodger` steps two tiles aside at "*growls*" and "*snorts*", as the OSRS Wiki advises, on its own thread.
 - `melee-30` and `cook-food` now come before the quest. The food counts as made while the player is in an instance,
   so eating in the fight does not send the route back to the range; after it, the stock is topped up for Ithoi.
-- After a death in an instance the collector goes straight to Death: the recorded spot exists only in the fight.
-  He empties the grave at once for "Bring my items here now; I'll pay your fee.", picked only after he said it is free.
+- After a death in an instance the last spot outside it is recorded, since the grave stands near the entrance. When
+  only the spot in the fight is known, the collector goes straight to Death. He empties the grave at once for "Bring my items here now; I'll pay your fee.", picked only after he said it is free.
+- Run 26 forgot the grave: the settings are written every five minutes and run 25 was killed before that. A death is
+  now written to disk at once, and a grave that stands with no death on record is fetched through Death.

@@ -2,11 +2,14 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import com.google.inject.Provides;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.ActorDeath;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.OverheadTextChanged;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -50,6 +53,9 @@ public class F2pAscentPlugin extends Plugin {
 
     @Inject
     private AutoLoginSetup autoLoginSetup;
+
+    /** Where the player last stood outside an instance: the grave of a death inside one stands near its entrance. */
+    private WorldPoint lastOutside;
 
     private final BrutusDodger brutusDodger = new BrutusDodger();
 
@@ -107,7 +113,17 @@ public class F2pAscentPlugin extends Plugin {
     public void onActorDeath(ActorDeath event) {
         Player local = client.getLocalPlayer();
         if (local != null && event.getActor() == local) {
-            deaths.record(local.getWorldLocation(), Instant.now());
+            boolean inInstance = client.getTopLevelWorldView().isInstance();
+            deaths.record(inInstance && lastOutside != null ? lastOutside : local.getWorldLocation(), Instant.now());
+            CompletableFuture.runAsync(deaths::save);
+        }
+    }
+
+    @Subscribe
+    public void onGameTick(GameTick event) {
+        Player local = client.getLocalPlayer();
+        if (local != null && !client.getTopLevelWorldView().isInstance()) {
+            lastOutside = local.getWorldLocation();
         }
     }
 

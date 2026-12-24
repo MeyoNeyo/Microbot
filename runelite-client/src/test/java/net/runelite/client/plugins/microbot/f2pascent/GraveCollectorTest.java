@@ -450,6 +450,30 @@ public class GraveCollectorTest {
         death.verify(() -> Rs2Death.recoverItems(anyInt()), Mockito.never());
     }
 
+    /** Run of 2026-12-24T22-26-29: the grave stood at the cows, the record of it was lost, and it went training. */
+    @Test
+    public void aGraveWithNoDeathOnRecordIsStillDealtWith() {
+        grave = true;
+        Mockito.doAnswer(i -> died = new DeathLog.Death(i.getArgument(0), i.getArgument(1))).when(deaths)
+                .record(Mockito.any(), Mockito.any());
+
+        assertTrue(dueWithoutAGrave(collector));
+        Mockito.verify(deaths).record(Mockito.eq(DeathLog.UNKNOWN), Mockito.any());
+        goesToDeathInstead();
+    }
+
+    /** Microbot remembers the spot inside the fight; the record has the last one outside it. */
+    @Test
+    public void theGraveOfAnInstanceIsLookedForAtItsEntrance() {
+        knownToMicrobot = new WorldPoint(11550, 8381, 0);
+        die(1);
+        walker.when(() -> Rs2Walker.walkTo(Mockito.eq(SPOT), anyInt())).thenReturn(true);
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Emptied the grave", collector.make(step, account));
+        walker.verify(() -> Rs2Walker.walkTo(Mockito.eq(SPOT), anyInt()));
+    }
+
     /** The grave itself is not gone to any more. */
     private void goesToDeathInstead() {
         assertTrue(collector.due(step, account));

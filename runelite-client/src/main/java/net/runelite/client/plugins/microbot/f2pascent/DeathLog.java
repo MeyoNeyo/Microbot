@@ -18,6 +18,8 @@ import net.runelite.client.config.ConfigManager;
 @Slf4j
 @Singleton
 class DeathLog {
+    /** For a grave found standing with no death on record. */
+    static final WorldPoint UNKNOWN = new WorldPoint(0, 0, 0);
     static final String SPOT = "deathSpot";
     static final String TIME = "deathTime";
     static final String KEPT = "keptByDeath";
@@ -43,6 +45,14 @@ class DeathLog {
         log.info(F2paLog.format("death", "at", spot));
     }
 
+    /**
+     * To disk now. Settings are written every five minutes, and a client that was killed before that
+     * had forgotten the grave (run of 2026-12-24T22-26-29). Writes files: not on the client thread.
+     */
+    void save() {
+        config.sendConfig();
+    }
+
     synchronized Optional<Death> last() {
         WorldPoint spot = config.getRSProfileConfiguration(F2pAscentConfig.GROUP, SPOT, WorldPoint.class);
         Instant time = config.getRSProfileConfiguration(F2pAscentConfig.GROUP, TIME, Instant.class);
@@ -64,6 +74,7 @@ class DeathLog {
 
     synchronized void fetchedFromDeath() {
         setKept(false);
+        save();
     }
 
     private void setKept(boolean kept) {
@@ -75,6 +86,7 @@ class DeathLog {
         if (last().filter(death::equals).isPresent()) {
             config.unsetRSProfileConfiguration(F2pAscentConfig.GROUP, SPOT);
             config.unsetRSProfileConfiguration(F2pAscentConfig.GROUP, TIME);
+            save();
         }
     }
 }

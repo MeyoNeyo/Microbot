@@ -90,6 +90,7 @@ final class GraveCollector implements Prep {
     private boolean fromDeath;
     private int failedAttempts;
     private int noGraveTicks;
+    private int unrecordedTicks;
     private boolean missed;
 
     GraveCollector(DeathLog deaths) {
@@ -151,7 +152,7 @@ final class GraveCollector implements Prep {
 
     @Override
     public boolean due(Step step, AccountState account) {
-        Optional<DeathLog.Death> last = deaths.last();
+        Optional<DeathLog.Death> last = recorded();
         fromDeath = false;
         waits = false;
         looks = false;
@@ -180,6 +181,19 @@ final class GraveCollector implements Prep {
         }
         fromDeath = true;
         return true;
+    }
+
+    /** A grave that keeps standing with no death on record is one all the same; an emptied one is gone at once. */
+    private Optional<DeathLog.Death> recorded() {
+        Optional<DeathLog.Death> last = deaths.last();
+        unrecordedTicks = last.isEmpty() && Rs2Death.hasGrave() ? unrecordedTicks + 1 : 0;
+        if (unrecordedTicks <= RAN_OUT_TICKS) {
+            return last;
+        }
+        unrecordedTicks = 0;
+        deaths.record(DeathLog.UNKNOWN, clock.instant());
+        deaths.save();
+        return deaths.last();
     }
 
     private boolean graveDue(DeathLog.Death last, Step step) {
@@ -224,11 +238,14 @@ final class GraveCollector implements Prep {
         failedAttempts = 0;
         noGraveTicks = 0;
         WorldPoint spot = death.getSpot();
-        log.info(F2paLog.format("grave", "result", "pending", "step", step.getId(), "at", spot));
+        log.info(F2paLog.format("grave", "result", "pending", "step", step.getId(), "at", spot,
+                "remaining", Rs2Death.getGraveTimeRemaining()));
         if (Rs2Pvp.getWildernessLevelFrom(spot) > 0) {
             leaveGrave("in the Wilderness");
         } else if (inFortress(spot)) {
             leaveGrave("inside the Black Knights' Fortress");
+        } else if (spot.equals(DeathLog.UNKNOWN)) {
+            leaveGrave("its spot is not known");
         } else if (spot.getX() >= INSTANCES_FROM_X) {
             leaveGrave("in an instance");
         }
@@ -261,7 +278,13 @@ final class GraveCollector implements Prep {
     private String emptyGrave(Step step) {
         onTheWay = true;
         // Microbot forgets the spot when the client restarts, and then cannot walk there itself.
-        boolean there = Rs2Death.getLastDeathLocation() != null || Rs2Walker.walkTo(death.getSpot(), AT_THE_SPOT);
+        WorldPoint known = Rs2Death.getLastDeathLocation();
+        if (known != null && !known.equals(death.getSpot())) {
+            // A spot inside an instance, where nobody can walk to.
+            Rs2Death.clearDeathState();
+            known = null;
+        }
+        boolean there = known != null || Rs2Walker.walkTo(death.getSpot(), AT_THE_SPOT);
         boolean handled = there && Rs2Death.recoverItems(FREE_ITEMS_ONLY);
         if (deaths.last().filter(last -> !last.equals(death)).isPresent()) {
             // Died on the way: the next look at it leaves the grave, this result is about nothing.

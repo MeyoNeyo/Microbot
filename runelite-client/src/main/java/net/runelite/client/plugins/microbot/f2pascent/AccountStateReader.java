@@ -4,6 +4,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.Stream;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
@@ -12,6 +13,7 @@ import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.plugins.microbot.Microbot;
+import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
@@ -71,12 +73,15 @@ public final class AccountStateReader {
             return Optional.empty();
         }
         boolean bankKnown = Rs2Bank.hasBankMirrorSnapshot();
+        OptionalInt grave = Rs2Death.hasGrave() ? OptionalInt.of((int) Rs2Death.getGraveTimeRemaining().getSeconds())
+                : OptionalInt.empty();
         return Optional.of(fromClient.get()
                 .quests(questStates())
                 .inventory(quantities(Rs2Inventory.items()))
                 .equipment(equipment())
                 .bank(bankKnown ? quantities(Rs2Bank.bankItems().stream()) : Map.of())
                 .bankKnown(bankKnown)
+                .graveSeconds(grave)
                 .playtimeMinutes(playtime.minutes())
                 .tradeConfirmedManually(tradeConfirmedManually)
                 .tradeUnlockedBefore(playtime.isUnlocked())

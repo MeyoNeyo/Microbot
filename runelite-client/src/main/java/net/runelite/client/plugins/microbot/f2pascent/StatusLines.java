@@ -43,6 +43,8 @@ final class StatusLines {
             lines.add(runLine(dryRun, run));
             return lines;
         }
+        snapshot.get().getAccount().getGraveSeconds().ifPresent(left ->
+                lines.add(new Line("Grave:", String.format("%d:%02d left", left / 60, left % 60), Color.RED)));
         Plan plan = snapshot.get().getPlan();
         lines.add(new Line("Prev:", plan.getPrevious().map(step -> shorten(step.getTitle())).orElse("-"), MUTED));
         if (plan.getCurrent().isEmpty()) {

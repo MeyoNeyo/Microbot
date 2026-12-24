@@ -54,6 +54,13 @@ public class StatusLinesTest {
     }
 
     @Test
+    public void aGraveIsShownFirstWithItsTimeLeft() {
+        AccountState account = AccountState.builder().graveSeconds(OptionalInt.of(740)).build();
+
+        assertEquals("Grave: 12:20 left", text(StatusLines.build(snapshot(F2pRoute.build(), account), false, WORKING)).get(0));
+    }
+
+    @Test
     public void itemsTheBankMayHoldAreShownWithAQuestionMarkAndTheReasonDropped() {
         List<Step> route = List.of(
                 quest(Quest.COOKS_ASSISTANT),

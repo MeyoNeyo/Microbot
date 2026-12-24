@@ -42,6 +42,9 @@ public class AccountState {
     boolean bankKnown;
     /** In an area made for this player alone, such as a quest's boss fight. */
     boolean inInstance;
+    /** Seconds left of a grave that stands somewhere; empty without one. */
+    @Builder.Default
+    OptionalInt graveSeconds = OptionalInt.empty();
     /** Minutes played, read once per login and counted on from there; empty before the first reading. */
     @Builder.Default
     OptionalInt playtimeMinutes = OptionalInt.empty();
