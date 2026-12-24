@@ -18,8 +18,9 @@ import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
  * tries, in the Wilderness, where the walker cannot come ({@link #FORTRESS}), or when the player died
  * again on the way to it: what killed them twice would do so a third time.
  *
- * <p>A grave that was left runs out after fifteen minutes, and then Death keeps the items for good. They
- * are fetched there between steps; that is free for what the route carries, by the same rule per item.
+ * <p>A grave that runs out after fifteen minutes, or is still there at the next death, goes to Death, who
+ * keeps the items for good. They are fetched from him before the next step: the coins may be among them.
+ * That is free for what the route carries, by the same rule per item.
  *
  * <p>Every death logs {@code event=grave} with result {@code emptied}, {@code left} or {@code none}; a
  * test run closes the client only after it (scripts/fork/f2pa-events.mjs).
@@ -35,7 +36,7 @@ final class GraveCollector implements Prep {
     static final WorldArea FORTRESS = new WorldArea(3007, 3504, 26, 16, 0);
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
-    private static final int AT_THE_SPOT = 2;
+    private static final int AT_THE_SPOT = 5;
 
     private final DeathLog deaths;
     private final Clock clock;
@@ -43,7 +44,10 @@ final class GraveCollector implements Prep {
     private DeathLog.Death death;
     private boolean graveSeen;
     private boolean graveLeft;
+    /** Tried to reach the grave of {@link #death}. */
+    private boolean onTheWay;
     private boolean officeLeft;
+    private boolean officeSeen;
     /** Decided in {@link #due}: the grave's varbit is briefly zero while the player dies. */
     private boolean fromDeath;
     private int failedAttempts;
@@ -62,20 +66,39 @@ final class GraveCollector implements Prep {
     @Override
     public boolean due(Step step, AccountState account) {
         Optional<DeathLog.Death> last = deaths.last();
+        fromDeath = false;
         if (last.isEmpty()) {
             death = null;
+        } else if (graveDue(last.get(), step)) {
+            return true;
+        }
+        if (death != null && !Rs2Death.hasGrave()) {
+            // Only just died: it is not known yet what became of the grave.
             return false;
         }
-        if (death == null) {
-            start(last.get(), step);
-        } else if (!death.equals(last.get())) {
-            death = last.get();
-            noGraveTicks = 0;
-            leaveGrave("died again before it was emptied");
+        if (officeLeft || !deaths.keptByDeath()) {
+            return false;
+        }
+        if (!officeSeen) {
+            officeSeen = true;
+            failedAttempts = 0;
+            log.info(F2paLog.format("grave", "result", "pending", "step", step.getId(), "at", "Death's Office"));
+        }
+        fromDeath = true;
+        return true;
+    }
+
+    private boolean graveDue(DeathLog.Death last, Step step) {
+        if (death == null || !death.equals(last) && !onTheWay) {
+            start(last, step);
+        } else if (!death.equals(last)) {
+            start(last, step);
+            if (!graveLeft) {
+                leaveGrave("died again before it was emptied");
+            }
         }
         if (Rs2Death.hasGrave()) {
             graveSeen = true;
-            fromDeath = false;
             noGraveTicks = 0;
             return !graveLeft;
         }
@@ -83,20 +106,24 @@ final class GraveCollector implements Prep {
             noGraveTicks++;
             return false;
         }
-        if (!graveSeen && Duration.between(death.getTime(), clock.instant()).compareTo(GRAVE_LASTS) < 0) {
+        if (graveSeen || Duration.between(death.getTime(), clock.instant()).compareTo(GRAVE_LASTS) >= 0) {
+            log.info(F2paLog.format("grave", "result", "left", "reason", "ran out"));
+            deaths.ranOut(death);
+            death = null;
+        } else {
             // A grave would still stand: this death dropped nothing.
             settle("none", step);
-            return false;
         }
-        fromDeath = true;
-        return !officeLeft;
+        return false;
     }
 
     private void start(DeathLog.Death last, Step step) {
         death = last;
         graveSeen = false;
         graveLeft = false;
+        onTheWay = false;
         officeLeft = false;
+        officeSeen = false;
         failedAttempts = 0;
         noGraveTicks = 0;
         WorldPoint spot = death.getSpot();
@@ -119,6 +146,7 @@ final class GraveCollector implements Prep {
     }
 
     private String emptyGrave(Step step) {
+        onTheWay = true;
         // Microbot forgets the spot when the client restarts, and then cannot walk there itself.
         boolean there = Rs2Death.getLastDeathLocation() != null || Rs2Walker.walkTo(death.getSpot(), AT_THE_SPOT);
         boolean handled = there && Rs2Death.recoverItems(FREE_ITEMS_ONLY);
@@ -144,12 +172,14 @@ final class GraveCollector implements Prep {
                 && Rs2Death.openDeathsOffice() && Rs2Death.reclaimAll();
         Rs2Death.closeInterfaces();
         if (taken) {
-            settle("emptied", step);
+            deaths.fetchedFromDeath();
+            officeSeen = false;
+            log.info(F2paLog.format("grave", "result", "emptied", "step", step.getId(), "from", "Death"));
             return "Took the dropped items back from Death";
         }
         String reason = failed("Could not get the items back from Death");
         if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
-            // Kept in the log of deaths: Death keeps the items, and the next start of the client tries again.
+            // Death keeps the items, and the next start of the client tries again.
             officeLeft = true;
             log.warn(F2paLog.format("grave", "result", "left", "reason", reason));
         }

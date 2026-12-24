@@ -47,6 +47,7 @@ public class RouteSpotsTest {
                 config.getTransportsPacked().put(WorldPointUtil.packWorldPoint(origin), from);
             }
         });
+        NoGoZones.edges().forEach(edge -> config.learnBlockedEdge(edge.getFrom(), edge.getTo(), "test"));
         map = config.getMap();
         map.beginSearch();
     }
@@ -78,6 +79,20 @@ public class RouteSpotsTest {
         }
         assertFalse("found no spots to check", spots == 0);
         assertEquals(List.of(), blocked);
+    }
+
+    /** The walk on which the tree south-east of Draynor Manor killed the player (run of 2026-12-24). */
+    @Test
+    public void theWalkFromLumbridgeToTheHelmetShopKeepsAwayFromTheTree() {
+        Pathfinder search = new Pathfinder(config, new WorldPoint(3221, 3239, 0), F2pRoute.PEKSA);
+        search.run();
+
+        assertEquals(PathTerminationReason.TARGET_REACHED, search.getTerminationReason());
+        for (WorldPoint tile : search.getPath()) {
+            for (WorldPoint spot : NoGoZones.SPOTS) {
+                assertFalse("passes " + tile, tile.distanceTo(spot) <= NoGoZones.RADIUS);
+            }
+        }
     }
 
     private static boolean standable(WorldPoint tile) {

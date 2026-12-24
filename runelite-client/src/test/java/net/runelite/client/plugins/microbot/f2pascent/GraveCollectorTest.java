@@ -27,6 +27,7 @@ public class GraveCollectorTest {
     private final DeathLog deaths = Mockito.mock(DeathLog.class);
     private final GraveCollector collector = new GraveCollector(deaths, Clock.fixed(Instant.ofEpochSecond(60), ZoneOffset.UTC));
     private DeathLog.Death died;
+    private boolean keptByDeath;
     private WorldPoint knownToMicrobot = SPOT;
     private boolean grave;
     private boolean collectable = true;
@@ -40,7 +41,13 @@ public class GraveCollectorTest {
         death = Mockito.mockStatic(Rs2Death.class);
         walker = Mockito.mockStatic(Rs2Walker.class);
         Mockito.when(deaths.last()).thenAnswer(i -> Optional.ofNullable(died));
+        Mockito.when(deaths.keptByDeath()).thenAnswer(i -> keptByDeath);
         Mockito.doAnswer(i -> died = null).when(deaths).forget(Mockito.any());
+        Mockito.doAnswer(i -> {
+            died = null;
+            return keptByDeath = true;
+        }).when(deaths).ranOut(Mockito.any());
+        Mockito.doAnswer(i -> keptByDeath = false).when(deaths).fetchedFromDeath();
         death.when(Rs2Death::getLastDeathLocation).thenAnswer(i -> knownToMicrobot);
         death.when(Rs2Death::hasGrave).thenAnswer(i -> grave);
         // As the real one: with no fee it answers false even though the grave was emptied.
@@ -203,10 +210,7 @@ public class GraveCollectorTest {
     public void aGraveInTheFortressIsLeftAndFetchedFromDeathOnceItRanOut() {
         dieAt(new WorldPoint(3022, 3510, 1), 1);
         assertFalse(collector.due(step, account));
-        death.when(Rs2Death::walkToDeathsOffice).thenReturn(true);
-        death.when(Rs2Death::enterDeathsOffice).thenReturn(true);
-        death.when(Rs2Death::openDeathsOffice).thenReturn(true);
-        death.when(Rs2Death::reclaimAll).thenReturn(true);
+        deathHandsThemOver();
 
         grave = false;
         assertTrue(dueWithoutAGrave(collector));
@@ -227,19 +231,49 @@ public class GraveCollectorTest {
         assertTrue(dueWithoutAGrave(later));
     }
 
+    /** Run of 2026-12-24: the coins were in the first grave, so the route could not go on without them. */
     @Test
-    public void whenDeathCannotBeReachedTheDeathStaysKnownForTheNextStart() {
+    public void theNewestGraveGoesFirstThenWhatDeathKeepsOfTheOneBefore() {
+        keptByDeath = true;
+        die(2);
+        deathHandsThemOver();
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Emptied the grave", collector.make(step, account));
+        assertTrue(collector.due(step, account));
+        assertEquals("Took the dropped items back from Death", collector.make(step, account));
+        assertFalse(collector.due(step, account));
+    }
+
+    @Test
+    public void anotherDeathElsewhereIsCollectedWhenTheFirstGraveWasNotGoneTo() {
         dieAt(new WorldPoint(3022, 3510, 1), 1);
-        collector.due(step, account);
-        grave = false;
+        assertFalse(collector.due(step, account));
+
+        die(2);
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Emptied the grave", collector.make(step, account));
+    }
+
+    @Test
+    public void whenDeathCannotBeReachedTheItemsStayKnownForTheNextStart() {
+        keptByDeath = true;
 
         for (int attempt = 0; attempt < GraveCollector.MAX_FAILED_ATTEMPTS; attempt++) {
-            assertTrue(dueWithoutAGrave(collector));
+            assertTrue(collector.due(step, account));
             collector.make(step, account);
         }
 
-        assertFalse(dueWithoutAGrave(collector));
-        Mockito.verify(deaths, Mockito.never()).forget(Mockito.any());
+        assertFalse(collector.due(step, account));
+        assertTrue(keptByDeath);
+    }
+
+    private void deathHandsThemOver() {
+        death.when(Rs2Death::walkToDeathsOffice).thenReturn(true);
+        death.when(Rs2Death::enterDeathsOffice).thenReturn(true);
+        death.when(Rs2Death::openDeathsOffice).thenReturn(true);
+        death.when(Rs2Death::reclaimAll).thenReturn(true);
     }
 
     private boolean dueWithoutAGrave(GraveCollector of) {

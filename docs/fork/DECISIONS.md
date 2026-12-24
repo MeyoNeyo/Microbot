@@ -505,3 +505,12 @@ In Death's Domain the gear prep put a shield on, which most likely broke off the
 `LiveDomainExit` restarts the talk. The cause of the death: the Quest Helper counts as arrived within 3 tiles
 of an object, walls or not, and stood still for a minute among the knights without food. The wall rescue now
 looks 4 tiles far, and the quest's kit has cooked meat.
+
+## 2026-12-24: keep away from the tree south-east of Draynor Manor, and fetch from Death before the next step
+
+In run 9 the player stood still beside the tile (3138,3352) for 45 seconds and died. The walker's restrictions
+call it "Tree near Draynor Manor"; its list of undead trees does not have it. That the tree did it is an
+inference: the log names no attacker. `NoGoZones` keeps walks more than 2 tiles away, through the walker's own
+session store. The coins lay in the first grave, so the helmet could not be bought: items that Death keeps are
+now fetched before the next step. A second death counts as "died again on the way" only when the player had
+set out for the grave.

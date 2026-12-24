@@ -58,4 +58,37 @@ public class DeathLogTest {
         deaths.forget(deaths.last().orElseThrow());
         assertEquals(Optional.empty(), deaths.last());
     }
+
+    @Test
+    public void aDeathWhileAGraveStillStandsSendsThatOneToDeath() {
+        deaths.record(SPOT, Instant.ofEpochSecond(1));
+        assertEquals(false, deaths.keptByDeath());
+
+        deaths.record(OTHER, Instant.ofEpochSecond(2));
+        assertEquals(true, deaths.keptByDeath());
+
+        deaths.fetchedFromDeath();
+        assertEquals(false, deaths.keptByDeath());
+    }
+
+    @Test
+    public void aGraveThatRanOutIsWithDeath() {
+        deaths.record(SPOT, Instant.ofEpochSecond(1));
+
+        deaths.ranOut(deaths.last().orElseThrow());
+
+        assertEquals(true, deaths.keptByDeath());
+        assertEquals(Optional.empty(), deaths.last());
+    }
+
+    /** Settings from before this was kept: the death on record may have come after another. */
+    @Test
+    public void aDeathOnRecordFromBeforeIsLookedIntoOnce() {
+        saved.put(DeathLog.SPOT, SPOT);
+        saved.put(DeathLog.TIME, Instant.ofEpochSecond(1));
+        assertEquals(true, deaths.keptByDeath());
+
+        deaths.fetchedFromDeath();
+        assertEquals(false, deaths.keptByDeath());
+    }
 }
