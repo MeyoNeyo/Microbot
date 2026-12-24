@@ -10,6 +10,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import net.runelite.api.gameval.ItemID;
+import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
+import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
+import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
+import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
+import net.runelite.client.plugins.microbot.questhelper.steps.ItemStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.tools.DefinedPoint;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -157,6 +166,46 @@ public class LiveQuestHelperControlTest {
             tile.when(() -> Rs2Tile.isTileReachable(cook)).thenReturn(reachable);
             return control.talkToStepNpc();
         }
+    }
+
+    /** Beside the bucket above the palace kitchen; the arguments each break one condition. */
+    private Optional<String> takes(QuestStep step, boolean carried, boolean reachable) {
+        WorldPoint spot = new WorldPoint(3221, 3497, 1);
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+        if (step instanceof ItemStep) {
+            ItemRequirement bucket = mock(ItemRequirement.class);
+            when(bucket.getAllIds()).thenReturn(List.of(ItemID.BUCKET_EMPTY));
+            when(((ItemStep) step).getRequirements()).thenReturn(List.of(bucket));
+            when(((ItemStep) step).getDefinedPoint()).thenReturn(DefinedPoint.of(spot));
+        }
+        Rs2TileItemModel item = mock(Rs2TileItemModel.class);
+        when(item.getName()).thenReturn("Bucket");
+        when(item.getWorldLocation()).thenReturn(spot);
+        when(item.click("Take")).thenReturn(true);
+        Rs2TileItemQueryable query = mock(Rs2TileItemQueryable.class, Mockito.RETURNS_SELF);
+        Mockito.doReturn(item).when(query).nearestOnClientThread();
+        Rs2TileItemCache cache = mock(Rs2TileItemCache.class);
+        when(cache.query()).thenReturn(query);
+        microbot.when(Microbot::getRs2TileItemCache).thenReturn(cache);
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+                MockedStatic<Rs2Dialogue> dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+                MockedStatic<Rs2Inventory> inventory = Mockito.mockStatic(Rs2Inventory.class);
+                MockedStatic<Rs2Tile> tile = Mockito.mockStatic(Rs2Tile.class)) {
+            inventory.when(() -> Rs2Inventory.contains(ItemID.BUCKET_EMPTY)).thenReturn(carried);
+            inventory.when(() -> Rs2Inventory.contains(new int[] {ItemID.BUCKET_EMPTY})).thenReturn(carried);
+            tile.when(() -> Rs2Tile.isTileReachable(spot)).thenReturn(reachable);
+            return control.takeStepItem();
+        }
+    }
+
+    @Test
+    public void theStepsItemOnTheGroundIsTakenByItsAction() {
+        assertEquals(Optional.of("Bucket"), takes(mock(ItemStep.class), false, true));
+        assertEquals("carried already", Optional.empty(), takes(mock(ItemStep.class), true, true));
+        assertEquals("behind a door", Optional.empty(), takes(mock(ItemStep.class), false, false));
+        assertEquals("not an item step", Optional.empty(), takes(mock(NpcStep.class), false, true));
     }
 
     @Test

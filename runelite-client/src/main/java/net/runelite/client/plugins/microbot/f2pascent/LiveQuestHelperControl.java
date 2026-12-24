@@ -12,9 +12,14 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
+import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
+import net.runelite.client.plugins.microbot.questhelper.requirements.Requirement;
+import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
+import net.runelite.client.plugins.microbot.questhelper.steps.ItemStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.ObjectStep;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
+import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
 import java.util.concurrent.atomic.AtomicLong;
@@ -41,6 +46,9 @@ final class LiveQuestHelperControl implements QuestHelperControl {
      */
     static final int WALLED_OFF_RANGE = 4;
     static final String TALK = "Talk-to";
+    static final String TAKE = "Take";
+    /** How far from the step's spot its item may lie, as in the helper's own pickup. */
+    private static final int ITEM_RADIUS = 10;
     static final String TURN_ON = "TurnOn";
     static final String OBTAIN_MISSING_ITEMS = "obtainMissingItems";
 
@@ -175,6 +183,38 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         // Also true when the click misses: the walk was ended, so the caller must leave the helper be.
         npc.get().click(TALK);
         return true;
+    }
+
+    /**
+     * The helper clicks a ground item without naming an action, which does nothing when the game's list
+     * of ground actions cannot be read (run of 2026-12-24T21-11-07: three minutes beside a bucket).
+     */
+    @Override
+    public Optional<String> takeStepItem() {
+        QuestStep step = activeStep().orElse(null);
+        if (!(step instanceof ItemStep) || ((ItemStep) step).getDefinedPoint() == null
+                || Rs2Player.isMoving() || Rs2Dialogue.isInDialogue()) {
+            return Optional.empty();
+        }
+        WorldPoint spot = ((ItemStep) step).getDefinedPoint().getWorldPoint();
+        for (Requirement requirement : ((ItemStep) step).getRequirements()) {
+            if (!(requirement instanceof ItemRequirement)) {
+                continue;
+            }
+            int[] ids = ((ItemRequirement) requirement).getAllIds().stream().mapToInt(i -> i).toArray();
+            if (Rs2Inventory.contains(ids)) {
+                continue;
+            }
+            Rs2TileItemModel item = Microbot.getRs2TileItemCache().query()
+                    .withIds(ids)
+                    .within(spot, ITEM_RADIUS)
+                    .where(Rs2TileItemModel::isLootAble)
+                    .nearestOnClientThread();
+            if (item != null && Rs2Tile.isTileReachable(item.getWorldLocation()) && item.click(TAKE)) {
+                return Optional.of(item.getName());
+            }
+        }
+        return Optional.empty();
     }
 
     /**

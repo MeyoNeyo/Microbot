@@ -32,6 +32,8 @@ public class QuestHelperExecutor implements StepExecutor {
     static final int OFF_TICKS = Ticks.in(1200);
     /** Time for the walk to an NPC talked to early, before it is tried again. */
     static final long EARLY_TALK_COOLDOWN_MS = 5000;
+    /** Time for the walk to a clicked ground item and for picking it up, before it is clicked again. */
+    static final long TAKE_COOLDOWN_MS = 4000;
     private static final int STEP_TEXT_LENGTH = 60;
     /** Starts of the statuses QuestScript writes while it waits for the player; pinned by a test. */
     static final List<String> PAUSE_PREFIXES = List.of(
@@ -45,6 +47,7 @@ public class QuestHelperExecutor implements StepExecutor {
     private int failedAttempts;
     private boolean missed;
     private long nextEarlyTalk;
+    private long nextTake;
     private long pausedSince = -1;
     /** Ticks the selection has not shown the quest since it was started. */
     private int startWaits;
@@ -146,6 +149,13 @@ public class QuestHelperExecutor implements StepExecutor {
         // The helper walks up to an NPC before it looks again; talk as soon as it is in sight.
         if (clock.getAsLong() >= nextEarlyTalk && control.talkToStepNpc()) {
             nextEarlyTalk = clock.getAsLong() + EARLY_TALK_COOLDOWN_MS;
+        }
+        if (clock.getAsLong() >= nextTake) {
+            Optional<String> taken = control.takeStepItem();
+            if (taken.isPresent()) {
+                nextTake = clock.getAsLong() + TAKE_COOLDOWN_MS;
+                log.info(F2paLog.format("take", "quest", quest.getName(), "item", taken.get()));
+            }
         }
         status = "Quest Helper: " + shorten(control.activeStepText());
         return Result.WORKING;

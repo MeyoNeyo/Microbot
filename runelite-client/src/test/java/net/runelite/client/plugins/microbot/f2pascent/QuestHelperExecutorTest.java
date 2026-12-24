@@ -27,6 +27,9 @@ public class QuestHelperExecutorTest {
         /** The NPC the step talks to can be clicked, though the helper is still walking. */
         boolean npcInSight;
         int talks;
+        /** The item on the ground the step asks for. */
+        String onGround;
+        int takes;
         boolean walkSucceeds = true;
         private String question = "Select an option";
         java.util.List<String> menu = java.util.List.of();
@@ -87,6 +90,14 @@ public class QuestHelperExecutorTest {
         }
 
         @Override
+        public Optional<String> takeStepItem() {
+            if (onGround != null) {
+                takes++;
+            }
+            return Optional.ofNullable(onGround);
+        }
+
+        @Override
         public java.util.List<String> menuOptions() {
             return menu;
         }
@@ -143,6 +154,21 @@ public class QuestHelperExecutorTest {
         assertEquals("the helper is off while F2P Ascent walks", 1, control.stops);
         executor.execute(step);
         assertEquals("then the helper is started again", 2, control.starts);
+    }
+
+    /** Run 2026-12-24T21-11-07: the helper stood beside the bucket for minutes without picking it up. */
+    @Test
+    public void theStepsItemOnTheGroundIsTakenAndNotClickedAgainAtOnce() {
+        executor.execute(step);
+        control.onGround = "Bucket";
+
+        executor.execute(step);
+        executor.execute(step);
+        assertEquals(1, control.takes);
+
+        now += QuestHelperExecutor.TAKE_COOLDOWN_MS;
+        executor.execute(step);
+        assertEquals(2, control.takes);
     }
 
     /** Run 2026-12-24T20-52-54: on the way down from Captain Rovin the helper paused on the middle floor. */

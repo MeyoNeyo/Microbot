@@ -45,6 +45,12 @@ interface QuestHelperControl {
      */
     boolean talkToStepNpc();
 
+    /**
+     * When the active step is to pick an item up from the ground, the player lacks it and it lies within
+     * reach, clicks "Take" on it; the item's name when it was clicked.
+     */
+    Optional<String> takeStepItem();
+
     /** The options of the dialogue menu on screen; empty when none is open. */
     List<String> menuOptions();
 
