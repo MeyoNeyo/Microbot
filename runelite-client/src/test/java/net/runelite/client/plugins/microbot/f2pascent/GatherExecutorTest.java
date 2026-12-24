@@ -383,4 +383,47 @@ public class GatherExecutorTest {
 
         assertEquals(StepExecutor.Result.FAILED, result);
     }
+
+    /** Run of 2026-12-24: at Mining 3 a rock took longer than the wait, and every new click started the swing over. */
+    @Test
+    public void aSourceStillBeingWorkedOnIsNotClickedAgainAndIsNoFailedAttempt() {
+        Rs2TileObjectModel rock = rockThatStays();
+        rs2Player.when(() -> Rs2Player.isAnimating(GatherExecutor.AT_WORK_MS)).thenReturn(true);
+
+        for (int tick = 0; tick < 3 * GatherExecutor.MAX_FAILED_ATTEMPTS; tick++) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
+        verify(rock, Mockito.times(1)).click("Pick");
+
+        onions++;
+        executor.execute(step);
+        assertEquals("the item that came between two calls counts", "onion 1/5", executor.status());
+        executor.execute(step);
+        verify(rock, Mockito.times(2)).click("Pick");
+    }
+
+    @Test
+    public void anAnimationThatNeverGivesAnythingStillEndsTheStep() {
+        long[] now = {0};
+        GatherExecutor timed = new GatherExecutor(FIELD, GatherExecutor.Source.object("Onion", "Pick"), ItemID.ONION, 5,
+                "onion", () -> now[0] += 6000, () -> false);
+        rockThatStays();
+        rs2Player.when(() -> Rs2Player.isAnimating(GatherExecutor.AT_WORK_MS)).thenReturn(true);
+
+        StepExecutor.Result result = StepExecutor.Result.WORKING;
+        for (int tick = 0; tick < 200 && result == StepExecutor.Result.WORKING; tick++) {
+            result = timed.execute(step);
+        }
+
+        assertEquals(StepExecutor.Result.FAILED, result);
+    }
+
+    private Rs2TileObjectModel rockThatStays() {
+        Rs2TileObjectModel rock = mock(Rs2TileObjectModel.class);
+        when(rock.getWorldLocation()).thenReturn(FIELD);
+        when(rock.click("Pick")).thenReturn(true);
+        when(query.nearestReachableOnClientThread()).thenReturn(rock);
+        when(query.firstOnClientThread()).thenReturn(rock);
+        return rock;
+    }
 }
