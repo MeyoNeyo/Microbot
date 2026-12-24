@@ -25,7 +25,8 @@ import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
  * a failed attempt; {@value #MAX_FAILED_ATTEMPTS} in a row end the step as FAILED (out of coins or
  * ingredients, say). Ingredients the NPC takes per item (two onions per yellow dye) are taken out of
  * the nearest bank first when not carried, for all the items still to get, so the route needs no
- * bank step whose done-check would undo itself as the ingredients are used up.
+ * bank step whose done-check would undo itself as the ingredients are used up. Items are counted by
+ * quantity, not by slot: woad leaves stack.
  */
 @Slf4j
 public class TalkBuyExecutor extends AttemptExecutor {
@@ -72,7 +73,7 @@ public class TalkBuyExecutor extends AttemptExecutor {
 
     @Override
     public Result execute(Step step) {
-        int have = Rs2Inventory.count(itemId);
+        int have = Rs2Inventory.itemQuantity(itemId);
         if (have >= quantity) {
             countAtTalk = -1;
             return done("Have " + have + " " + itemName);
@@ -105,7 +106,7 @@ public class TalkBuyExecutor extends AttemptExecutor {
         }
         if (countAtTalk >= 0 && have <= countAtTalk && sleepUntil(
                 () -> Rs2Dialogue.isInDialogue() || Rs2Widget.isProductionWidgetOpen()
-                        || Rs2Inventory.count(itemId) > countAtTalk, PAGE_TIMEOUT_MS)) {
+                        || Rs2Inventory.itemQuantity(itemId) > countAtTalk, PAGE_TIMEOUT_MS)) {
             // Between two pages no dialogue shows for a moment: the talk was not over yet.
             return waiting("Talking to " + npcName);
         }
@@ -117,7 +118,7 @@ public class TalkBuyExecutor extends AttemptExecutor {
             }
         }
         Optional<Map.Entry<Integer, Integer>> shortIngredient = perItem.entrySet().stream()
-                .filter(e -> Rs2Inventory.count(e.getKey()) < e.getValue())
+                .filter(e -> Rs2Inventory.itemQuantity(e.getKey()) < e.getValue())
                 .sorted(Map.Entry.comparingByKey())
                 .findFirst();
         if (shortIngredient.isPresent()) {
@@ -152,7 +153,7 @@ public class TalkBuyExecutor extends AttemptExecutor {
         }
         // Its answer is no proof: it is also false when a page follows the item. The inventory tells.
         Rs2Widget.handleProcessingInterface(itemName);
-        if (!sleepUntil(() -> Rs2Inventory.count(itemId) > have, PRODUCT_TIMEOUT_MS)) {
+        if (!sleepUntil(() -> Rs2Inventory.itemQuantity(itemId) > have, PRODUCT_TIMEOUT_MS)) {
             countAtTalk = -1;
             return failedAttempt("Chose but got no " + itemName + " from " + npcName);
         }
@@ -170,13 +171,13 @@ public class TalkBuyExecutor extends AttemptExecutor {
             }
             return working("Bank opened for the " + itemName + " ingredients");
         }
-        int carried = Rs2Inventory.count(id);
+        int carried = Rs2Inventory.itemQuantity(id);
         if (Rs2Bank.count(id) < wanted - carried) {
             Rs2Bank.closeBank();
-            return failed("Not enough of item " + id + " in the bank for " + (quantity - Rs2Inventory.count(itemId))
+            return failed("Not enough of item " + id + " in the bank for " + (quantity - Rs2Inventory.itemQuantity(itemId))
                     + " " + itemName);
         }
-        if (!Rs2Bank.withdrawX(id, wanted - carried) || !sleepUntil(() -> Rs2Inventory.count(id) >= wanted, DIALOGUE_TIMEOUT_MS)) {
+        if (!Rs2Bank.withdrawX(id, wanted - carried) || !sleepUntil(() -> Rs2Inventory.itemQuantity(id) >= wanted, DIALOGUE_TIMEOUT_MS)) {
             return failedAttempt("Could not take item " + id + " out of the bank");
         }
         return working("Took item " + id + " out of the bank");

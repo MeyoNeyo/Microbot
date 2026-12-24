@@ -71,9 +71,9 @@ public class TalkBuyExecutorTest {
         microbot = Mockito.mockStatic(Microbot.class);
         microbot.when(Microbot::getRs2NpcCache).thenReturn(cache);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
-        inventory.when(() -> Rs2Inventory.count(ItemID.BEER)).thenAnswer(i -> beers);
-        inventory.when(() -> Rs2Inventory.count(ItemID.YELLOWDYE)).thenAnswer(i -> beers);
-        inventory.when(() -> Rs2Inventory.count(ItemID.ONION)).thenAnswer(i -> onions);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.BEER)).thenAnswer(i -> beers);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.YELLOWDYE)).thenAnswer(i -> beers);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.ONION)).thenAnswer(i -> onions);
         dialogue = Mockito.mockStatic(Rs2Dialogue.class);
         dialogue.when(Rs2Dialogue::isInDialogue).thenAnswer(i -> inDialogue);
         dialogue.when(Rs2Dialogue::hasSelectAnOption).thenAnswer(i -> inDialogue && menu);
@@ -208,6 +208,21 @@ public class TalkBuyExecutorTest {
         bank.verify(() -> Rs2Bank.withdrawX(ItemID.ONION, 4));
     }
 
+    /** Run 2026-12-24T20-47-59: two woad leaves in one stack counted as one, and the bank had no other. */
+    @Test
+    public void aStackOfIngredientsCountsByItsQuantity() {
+        bankOnions = 0;
+        onions = 2;
+        inventory.when(() -> Rs2Inventory.count(ItemID.ONION)).thenReturn(1);
+        TalkBuyExecutor aggie = new TalkBuyExecutor(F2pRoute.AGGIE, "Aggie",
+                List.of("Okay, make me some yellow dye please."), ItemID.YELLOWDYE, 1, "yellow dye",
+                Map.of(ItemID.ONION, 2));
+
+        assertEquals(StepExecutor.Result.DONE, run(aggie, 50));
+
+        bank.verify(Rs2Bank::walkToBankAndUseBank, never());
+    }
+
     @Test
     public void tooFewIngredientsInTheBankFailAtOnce() {
         bankOnions = 1;
@@ -279,10 +294,10 @@ public class TalkBuyExecutorTest {
 
     @Test
     public void redAndBlueDyeFollowTheirOwnColour() {
-        inventory.when(() -> Rs2Inventory.count(ItemID.REDBERRIES)).thenReturn(3);
-        inventory.when(() -> Rs2Inventory.count(ItemID.WOADLEAF)).thenReturn(2);
-        inventory.when(() -> Rs2Inventory.count(ItemID.REDDYE)).thenAnswer(i -> beers);
-        inventory.when(() -> Rs2Inventory.count(ItemID.BLUEDYE)).thenAnswer(i -> beers);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.REDBERRIES)).thenReturn(3);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.WOADLEAF)).thenReturn(2);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.REDDYE)).thenAnswer(i -> beers);
+        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.BLUEDYE)).thenAnswer(i -> beers);
 
         aggieAnswers("red", "Can you make dyes for me, please?", null);
         assertEquals(StepExecutor.Result.DONE, runDye(aggie(F2pRoute.MAKE_RED_DYE)));

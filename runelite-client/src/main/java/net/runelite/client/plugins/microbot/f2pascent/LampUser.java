@@ -2,8 +2,10 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +36,9 @@ final class LampUser implements Lamps {
     static final Set<String> LAMP_NAMES = Set.of("Antique lamp", "Lamp");
     private static final String NEXT_PAGE = "More options";
     private static final int TIMEOUT_MS = 3000;
+    /** Two game ticks: the XP follows on the click within that. */
+    private static final int PAGE_TIMEOUT_MS = 1200;
+    private static final int MAX_PAGES_AFTER = 4;
     /**
      * The skill buttons from the game's own interface ids, which follow game updates. The older
      * WidgetIndices.GenieLampWindow numbers predate Sailing (child 7) and put a Prayer pick on
@@ -134,21 +139,34 @@ final class LampUser implements Lamps {
             page = shownOptions();
         }
         String asked = page;
+        // The chosen option turns into "Please wait..."; the XP comes only once the page after it is clicked on.
         boolean picked = Rs2Dialogue.clickOption(target.getName())
-                && sleepUntil(() -> Microbot.getClient().getSkillExperience(target) > before
-                        || !shownOptions().equals(asked), TIMEOUT_MS);
-        // Whether it asks "are you sure" has not been seen; only a menu naming a yes is answered.
-        String confirm = shownOptions();
-        boolean confirmed = picked && Rs2Dialogue.hasDialogueOption("Yes") && Rs2Dialogue.clickOption("Yes");
-        boolean used = picked
-                && sleepUntil(() -> Microbot.getClient().getSkillExperience(target) > before, TIMEOUT_MS);
-        log.info(F2paLog.format("lamp", "item", name, "skill", target.getName(), "offered", true, "shown", asked,
-                "picked", picked, "then", confirm, "confirmed", confirmed, "used", used, "xpBefore", before,
-                "xpAfter", Microbot.getClient().getSkillExperience(target)));
-        if (Rs2Dialogue.hasContinue()) {
-            Rs2Dialogue.clickContinue();
+                && sleepUntil(() -> gained(target, before) || !Rs2Dialogue.hasSelectAnOption()
+                        || Rs2Dialogue.hasDialogueOption("Yes"), TIMEOUT_MS);
+        List<String> then = new ArrayList<>();
+        for (int click = 0; picked && click < MAX_PAGES_AFTER && !gained(target, before); click++) {
+            sleepUntil(() -> gained(target, before) || Rs2Dialogue.hasContinue()
+                    || Rs2Dialogue.hasDialogueOption("Yes"), TIMEOUT_MS);
+            if (Rs2Dialogue.hasContinue()) {
+                then.add("continue");
+                Rs2Dialogue.clickContinue();
+            } else if (Rs2Dialogue.hasDialogueOption("Yes")) {
+                then.add(shownOptions());
+                Rs2Dialogue.clickOption("Yes");
+            } else {
+                break;
+            }
+            sleepUntil(() -> gained(target, before), PAGE_TIMEOUT_MS);
         }
+        boolean used = gained(target, before);
+        log.info(F2paLog.format("lamp", "item", name, "skill", target.getName(), "offered", true, "shown", asked,
+                "picked", picked, "then", String.join(" || ", then), "used", used, "xpBefore", before,
+                "xpAfter", Microbot.getClient().getSkillExperience(target)));
         return outcome(used, name, target);
+    }
+
+    private static boolean gained(Skill skill, int before) {
+        return Microbot.getClient().getSkillExperience(skill) > before;
     }
 
     private static String shownOptions() {

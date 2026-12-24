@@ -566,6 +566,8 @@ comes before every step's own work.
 ## 2026-12-24: lamps that ask for the skill in the chat
 
 The lamp from Black Knights' Fortress opens a chat menu of skills instead of the skill window. `LampUser` turns its
-pages to the chosen skill; a lamp that does not offer that skill is kept, since a use cannot be undone. Only the
-first page has been seen, so every page is logged. `TalkBuyExecutor` took that menu for Aggie's in run 17: a menu
+pages to the chosen skill; a lamp that does not offer that skill is kept, since a use cannot be undone. The XP
+follows only after one more page to click on (run 18). `TalkBuyExecutor` took that menu for Aggie's in run 17: a menu
 that is open far from the NPC is no longer his.
+
+Run 18 also stopped for want of woad: two leaves in one stack counted as one. `TalkBuyExecutor` counts quantities.

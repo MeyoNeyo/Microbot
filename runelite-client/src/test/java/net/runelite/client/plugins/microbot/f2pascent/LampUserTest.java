@@ -161,12 +161,20 @@ public class LampUserTest {
         widget.verify(() -> Rs2Widget.clickWidget(InterfaceID.Xpreward.CONFIRM), never());
     }
 
-    /** The first page is as seen in run 2026-12-24T20-39-54; the pages after it are assumed. */
+    /** As seen in runs 2026-12-24T20-39-54 and T20-47-59: the XP came only after a page to click on. */
     private void chatLamp(String... laterPage) {
         inventory.add(item(ItemID.BKF_LAMP, "Antique lamp"));
         List<List<String>> pages = List.of(
                 List.of("Attack.", "Strength.", "Defence.", "Ranged.", "More options..."), List.of(laterPage));
         int[] page = {-1};
+        Skill[] chosenInChat = {null};
+        dialogue.when(Rs2Dialogue::hasContinue).thenAnswer(i -> chosenInChat[0] != null);
+        dialogue.when(Rs2Dialogue::clickContinue).thenAnswer(i -> {
+            xp.merge(chosenInChat[0], 1000, Integer::sum);
+            chosenInChat[0] = null;
+            inventory.clear();
+            return null;
+        });
         rs2Inventory.when(() -> Rs2Inventory.interact(ItemID.BKF_LAMP, "Rub")).thenAnswer(i -> {
             page[0] = 0;
             return true;
@@ -185,9 +193,8 @@ public class LampUserTest {
                 page[0] = 1 - page[0];
             } else {
                 page[0] = -1;
-                xp.merge(java.util.Arrays.stream(Skill.values()).filter(s -> s.getName().equals(wanted))
-                        .findFirst().orElseThrow(), 500, Integer::sum);
-                inventory.clear();
+                chosenInChat[0] = java.util.Arrays.stream(Skill.values()).filter(s -> s.getName().equals(wanted))
+                        .findFirst().orElseThrow();
             }
             return true;
         });
@@ -201,16 +208,16 @@ public class LampUserTest {
 
     @Test
     public void aLampThatAsksInTheChatIsPagedToTheSkill() {
-        chatLamp("Magic.", "Hitpoints.", "Prayer.", "More options...");
+        chatLamp("Magic.", "Hitpoints.", "Prayer.", "Cancel.", "Previous options...");
 
         assertEquals("Used an Antique lamp on Prayer", lamps.use());
 
-        assertEquals(java.util.Map.of(Skill.PRAYER, 500), xp);
+        assertEquals(java.util.Map.of(Skill.PRAYER, 1000), xp);
     }
 
     @Test
     public void aLampThatDoesNotOfferTheSkillIsKeptAndLeftAlone() {
-        chatLamp("Magic.", "Hitpoints.", "More options...");
+        chatLamp("Magic.", "Hitpoints.", "Cancel.", "Previous options...");
 
         lamps.use();
 
