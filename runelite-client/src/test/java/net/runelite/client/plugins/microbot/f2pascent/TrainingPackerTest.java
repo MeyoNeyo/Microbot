@@ -137,7 +137,7 @@ public class TrainingPackerTest {
         assertEquals(List.of("Put the bronze sword back on", "Put the wooden shield back on",
                 "Bank opened to pack for the training", "Banked what the training does not use",
                 "Packed for Melee"), actions);
-        assertEquals(Set.of(ItemID.COINS, ItemID.FEATHER), carried);
+        assertEquals(Set.of(ItemID.FEATHER), carried);
         assertFalse(bankOpen);
     }
 
@@ -177,7 +177,7 @@ public class TrainingPackerTest {
 
     @Test
     public void nothingToPackMeansNoBankTripAndLaterLootDoesNotCauseOne() {
-        carried.addAll(Set.of(ItemID.COINS, ItemID.BONES));
+        carried.add(ItemID.BONES);
         prepare(melee);
         carried.add(ItemID.EGG);
         prepare(melee);

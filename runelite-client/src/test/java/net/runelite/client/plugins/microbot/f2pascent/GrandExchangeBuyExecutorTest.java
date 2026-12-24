@@ -15,6 +15,7 @@ import java.util.function.BooleanSupplier;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
+import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
@@ -43,6 +44,7 @@ public class GrandExchangeBuyExecutorTest {
     private boolean sellers = true;
     private MockedStatic<Rs2GrandExchange> ge;
     private MockedStatic<Rs2Inventory> inventory;
+    private MockedStatic<Rs2Equipment> equipment;
     private MockedStatic<Rs2Player> player;
     private MockedStatic<Rs2Walker> walker;
     private MockedStatic<Global> global;
@@ -71,6 +73,7 @@ public class GrandExchangeBuyExecutorTest {
             bought = false;
             return true;
         });
+        equipment = Mockito.mockStatic(Rs2Equipment.class);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
         player = Mockito.mockStatic(Rs2Player.class);
@@ -88,6 +91,7 @@ public class GrandExchangeBuyExecutorTest {
         walker.close();
         player.close();
         inventory.close();
+        equipment.close();
         ge.close();
     }
 

@@ -3,6 +3,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.allOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.anyOf;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.bankKnown;
+import static net.runelite.client.plugins.microbot.f2pascent.Requirements.cannotBuyYet;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.inInstance;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemCarried;
 import static net.runelite.client.plugins.microbot.f2pascent.Requirements.itemNotCarried;
@@ -77,6 +78,7 @@ public final class F2pRoute {
     public static final String SMELT_BRONZE_BAR = "smelt-bronze-bar";
     public static final String TRAIN_COOKING = "train-cooking";
     public static final String COOK_FOOD = "cook-food";
+    public static final String BUY_GEAR = "buy-gear";
     public static final String COOK_BRUTUS_FOOD = "cook-brutus-food";
     public static final String TRAIN_MINING = "train-mining";
     public static final String GATHER_IRON = "gather-iron";
@@ -197,6 +199,26 @@ public final class F2pRoute {
             Set.of(ItemID.POT_EMPTY, ItemID.BUCKET_EMPTY, ItemID.COINS),
             "pot, bucket, coins");
 
+    /**
+     * What is worn from {@link #BUY_GEAR} on, and the starter gear until then. Exactly three pieces: the
+     * three items a death never takes.
+     */
+    public static final Loadout GEAR = new Loadout(
+            List.of(new Loadout.Wear(EquipmentInventorySlot.WEAPON, List.of(ItemID.MITHRIL_SCIMITAR, ItemID.BRONZE_SWORD), "sword"),
+                    new Loadout.Wear(EquipmentInventorySlot.SHIELD, List.of(ItemID.MITHRIL_KITESHIELD, ItemID.WOODEN_SHIELD), "shield"),
+                    new Loadout.Wear(EquipmentInventorySlot.AMULET, List.of(ItemID.AMULET_OF_POWER), "amulet")),
+            STARTER_LOADOUT.getCarry(), STARTER_LOADOUT.getCarryName());
+
+    /** The most to pay for each piece: some room above the live prices of 2026-12-24 (420, 2185 and 1041). */
+    static final Map<Integer, Integer> GEAR_PRICES = Map.of(ItemID.MITHRIL_SCIMITAR, 500, ItemID.AMULET_OF_POWER, 2400,
+            ItemID.MITHRIL_KITESHIELD, 1150);
+    /** For what the route still buys in shops. */
+    static final int COINS_LEFT_OVER = 250;
+    /** Attack for the scimitar, Defence for the shield. */
+    static final int GEAR_LEVEL = 20;
+    /** The Ides of Milk's progress value once the bull is dead and Gillie is to be told. */
+    static final int BRUTUS_BEATEN = 20;
+
     private F2pRoute() {
     }
 
@@ -304,6 +326,11 @@ public final class F2pRoute {
                 // Vampyre Slayer gives 4,825 Attack experience (1 to 20 on its own), so Attack stops
                 // at 15 before it; Count Draynor is level 34 with a max hit of 3.
                 train(MELEE_20, "Melee: Strength 20, Attack 15, Defence 20", melee(MELEE_20_TARGETS)),
+                // As soon as the coins are there, wherever the route is by then. The Grand Exchange sells to
+                // new accounts too: the trade limit only stops them from selling some items (OSRS Wiki).
+                gather(BUY_GEAR, "Buy a mithril scimitar, shield and amulet",
+                        anyOf(allOf(GEAR_PRICES.keySet().stream().map(F2pRoute::ownedOrWorn).toArray(Requirement[]::new)),
+                                inInstance(), cannotBuyYet(GEAR_PRICES, COINS_LEFT_OVER, GEAR_LEVEL))),
                 // Quest block B. Draynor first: ashes from the trees by the bank, the dyes
                 // (ingredients from that bank) and the rope; then a hammer for Vampyre Slayer at
                 // the Lumbridge store and the bronze bar at the Al Kharid furnace on the way to
@@ -377,7 +404,7 @@ public final class F2pRoute {
                 // Food for Brutus (level 30).
                 train(COOK_BRUTUS_FOOD, CORSAIR_FOOD + " cooked meat for The Ides of Milk",
                         anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"), inInstance(),
-                                questDone(Quest.THE_IDES_OF_MILK))),
+                                questStage(Quest.THE_IDES_OF_MILK, BRUTUS_BEATEN, "Brutus beaten"))),
                 quest(Quest.THE_IDES_OF_MILK),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
                 // Food again for Ithoi (level 34).
@@ -468,6 +495,11 @@ public final class F2pRoute {
      * A ledger step: done once the item is owned, or once the quest that uses it is started, so a
      * later consumer using it up does not send the route back here.
      */
+    private static Requirement ownedOrWorn(int itemId) {
+        String name = "Gear " + itemId;
+        return anyOf(itemOwned(itemId, 1, name), itemWorn(itemId, name));
+    }
+
     private static Step gather(String id, String title, Requirement done) {
         return new Step(id, title, Step.Kind.GATHER, done, List.of());
     }

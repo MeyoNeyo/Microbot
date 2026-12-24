@@ -10,6 +10,7 @@ import lombok.Value;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
+import net.runelite.api.gameval.ItemID;
 
 /** The requirement kinds the route uses. */
 public final class Requirements {
@@ -99,6 +100,11 @@ public final class Requirements {
         return new InInstance();
     }
 
+    /** For a purchase made as soon as it can be: MET, so nothing to do, while the coins or the levels are not there. */
+    public static Requirement cannotBuyYet(Map<Integer, Integer> prices, int coinsLeftOver, int level) {
+        return new CannotBuyYet(Map.copyOf(prices), coinsLeftOver, level);
+    }
+
     public static Requirement allOf(Requirement... parts) {
         return new AllOf(List.of(parts));
     }
@@ -112,6 +118,29 @@ public final class Requirements {
         @Override
         public Outcome check(AccountState state) {
             return new Outcome(Check.of(state.isInInstance()), "in a fight's own area");
+        }
+    }
+
+    @Value
+    public static class CannotBuyYet implements Requirement {
+        Map<Integer, Integer> prices;
+        int coinsLeftOver;
+        int level;
+
+        @Override
+        public Outcome check(AccountState state) {
+            int needed = coinsLeftOver + prices.entrySet().stream()
+                    .filter(item -> !state.getInventory().containsKey(item.getKey()) && !state.getBank().containsKey(item.getKey())
+                            && !state.getEquipment().containsValue(item.getKey()))
+                    .mapToInt(Map.Entry::getValue).sum();
+            int coins = state.getInventory().getOrDefault(ItemID.COINS, 0) + state.getBank().getOrDefault(ItemID.COINS, 0);
+            String detail = "Coins " + coins + "/" + needed;
+            Integer attack = state.getLevels().get(Skill.ATTACK);
+            Integer defence = state.getLevels().get(Skill.DEFENCE);
+            if (attack == null || defence == null || !state.isBankKnown()) {
+                return new Outcome(Check.UNKNOWN, detail + " (not loaded yet)");
+            }
+            return new Outcome(Check.of(attack < level || defence < level || coins < needed), detail);
         }
     }
 

@@ -610,3 +610,13 @@ names a price, or three visits fail, the player walks to the grave, whose items 
 standing grave goes before everything else, also in the middle of a quest. Whether Death handed the items over is
 read from the inventory; his window goes on listing them. The game's own death coordinate (varp 3916) is used when
 no death was recorded; what it holds has not been seen on the real client yet.
+
+## 2026-12-24: mithril gear from the Grand Exchange as soon as it can be paid
+
+The user's idea, and their timing: from Attack and Defence 20 on, the moment the coins suffice. The OSRS Wiki lists the new-account limit as a block on selling certain items, not on buying, so
+`buy-gear` does not wait for the trade unlock. Scimitar, amulet of power and kiteshield cost about 3,650 of the
+4,328 coins and are exactly the three items a death never takes. Training also banks the coins now, so dying there
+costs nothing. The later purchases keep their trade gate until this step has bought something on the real client.
+
+Run 28 beat Brutus with 12 pieces of meat and every special attack dodged. Outside his pen the route then went for
+more food; `cook-brutus-food` now counts as done from the quest's stage after the fight.

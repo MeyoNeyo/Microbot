@@ -8,6 +8,7 @@ import java.util.function.LongSupplier;
 import lombok.Value;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.bank.enums.BankLocation;
+import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 
@@ -15,7 +16,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
  * Buys a list of items on the Grand Exchange (Imp Catcher's beads, The Knight's Sword's iron bars),
  * one game action per call: walk to the exchange, open it, place a buy offer for the first item
  * not carried in full, wait for it, and collect it into the inventory. Each item's offer price is
- * a ceiling: the exchange charges the seller's lower price. Needs the trade unlock and coins carried. FAILED after
+ * a ceiling: the exchange charges the seller's lower price. Needs coins carried. FAILED after
  * {@value #MAX_FAILED_ATTEMPTS} actions in a row that did not land, or when an offer stays unfilled
  * for {@link #OFFER_PATIENCE_MS}.
  */
@@ -55,7 +56,7 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
 
     @Override
     public Result execute(Step step) {
-        Optional<Purchase> next = purchases.stream().filter(p -> Rs2Inventory.count(p.getItemId()) < p.getQuantity()).findFirst();
+        Optional<Purchase> next = purchases.stream().filter(p -> owned(p) < p.getQuantity()).findFirst();
         if (next.isEmpty()) {
             waiting = false;
             if (Rs2GrandExchange.isOpen()) {
@@ -64,7 +65,7 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
             return done("Bought all " + purchases.size() + " kinds of item");
         }
         Purchase item = next.get();
-        int carried = Rs2Inventory.count(item.getItemId());
+        int carried = owned(item);
         if (!Rs2GrandExchange.isOpen()) {
             Optional<Result> walk = walkTo(GRAND_EXCHANGE, NEAR, ARRIVE_DISTANCE,
                     "the Grand Exchange for a " + item.getName());
@@ -78,7 +79,7 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
         }
         if (Rs2GrandExchange.hasBoughtOffer()) {
             if (!Rs2GrandExchange.collectAllToInventory()
-                    || !sleepUntil(() -> Rs2Inventory.count(item.getItemId()) > carried, COLLECT_TIMEOUT_MS)) {
+                    || !sleepUntil(() -> owned(item) > carried, COLLECT_TIMEOUT_MS)) {
                 return failedAttempt("Could not collect the " + item.getName());
             }
             // The slot clears a moment later; until then it would pass for another open offer.
@@ -105,6 +106,11 @@ public class GrandExchangeBuyExecutor extends AttemptExecutor {
         waiting = true;
         offerSince = clock.getAsLong();
         return working("Offered " + item.getMaxPrice() + " gp each for " + missing + " " + item.getName());
+    }
+
+    /** Worn counts: {@link GearKeeper} puts new gear on before the next item is bought. */
+    private static int owned(Purchase item) {
+        return Rs2Inventory.count(item.getItemId()) + (Rs2Equipment.isWearing(item.getItemId()) ? 1 : 0);
     }
 
     @Override

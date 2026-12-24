@@ -69,6 +69,24 @@ public class GearKeeperTest {
         assertFalse(keeper.due(step, account));
     }
 
+    /** The scimitar bought on the Grand Exchange takes the bronze sword's place, once. */
+    @Test
+    public void aBetterSwordReplacesTheLesserOne() {
+        GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
+        weaponWorn = true;
+        int[] better = {ItemID.MITHRIL_SCIMITAR};
+        boolean[] scimitarWorn = new boolean[1];
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenAnswer(i -> !scimitarWorn[0]);
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenAnswer(i -> scimitarWorn[0]);
+        inventory.when(() -> Rs2Inventory.hasItem(better)).thenAnswer(i -> !scimitarWorn[0]);
+        inventory.when(() -> Rs2Inventory.wield(better)).thenAnswer(i -> scimitarWorn[0] = true);
+
+        assertTrue(upgrading.due(step, account));
+        upgrading.make(step, account);
+        assertTrue(scimitarWorn[0]);
+        assertFalse(upgrading.due(step, account));
+    }
+
     @Test
     public void anotherWeaponInHandIsLeftAlone() {
         weaponWorn = true;

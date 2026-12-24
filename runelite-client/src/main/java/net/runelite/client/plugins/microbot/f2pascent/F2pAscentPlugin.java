@@ -95,8 +95,8 @@ public class F2pAscentPlugin extends Plugin {
      */
     static Prep[] preps(Playtime playtime, DeathLog deaths) {
         return new Prep[] {new OneWayDoors(), new NoGoZones(), new CutsceneWatcher(), new FortressExit(),
-            new GearKeeper(F2pRoute.STARTER_LOADOUT),
-            new GraveCollector(deaths), new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.STARTER_LOADOUT),
+            new GearKeeper(F2pRoute.GEAR),
+            new GraveCollector(deaths), new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.GEAR),
             new RoomMaker(F2pRoute.build()), new KitFetcher()};
     }
 

@@ -18,7 +18,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
  * into the bank, and gear for an empty slot comes out of it. {@link GearKeeper} runs before this, so
  * carried gear is worn first, and it puts on what this takes out.
  * <p>
- * Coins and the training's own loot stay carried, and so do untradeable items while any quest is in
+ * Coins too: a death while training then costs nothing. The training's own loot stays carried, and so do untradeable items while any quest is in
  * progress: the Quest Helper does not take those out of the bank again. Settled once per step, so
  * loot never sends the training back to the bank. After {@value #MAX_FAILED_ATTEMPTS} deposits in a
  * row that do not land it goes on to the gear; after as many other misses the training goes on as it is.
@@ -113,7 +113,7 @@ final class TrainingPacker implements Prep {
 
     private boolean staysCarried(Rs2ItemModel item, AccountState account) {
         int id = item.getId();
-        return id == ItemID.COINS || TrainMeleeExecutor.LOOT.containsKey(id) || isGearForEmptySlot(id)
+        return TrainMeleeExecutor.LOOT.containsKey(id) || isGearForEmptySlot(id)
                 || !item.isTradeable() && account.getQuests().containsValue(QuestState.IN_PROGRESS);
     }
 

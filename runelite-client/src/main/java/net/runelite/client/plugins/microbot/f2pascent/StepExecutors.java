@@ -76,6 +76,11 @@ public final class StepExecutors {
         executors.put(F2pRoute.MAKE_YELLOW_DYE, aggieDye("yellow", ItemID.YELLOWDYE, 2, Map.of(ItemID.ONION, 2)));
         executors.put(F2pRoute.MAKE_RED_DYE, aggieDye("red", ItemID.REDDYE, 1, Map.of(ItemID.REDBERRIES, 3)));
         executors.put(F2pRoute.BUY_ROPE, new ShopBuyExecutor(F2pRoute.NED, "Ned", ItemID.ROPE, "rope"));
+        // The shield last: it sells least, and the fights gain the most from the other two.
+        executors.put(F2pRoute.BUY_GEAR, new GrandExchangeBuyExecutor(List.of(
+                new GrandExchangeBuyExecutor.Purchase(ItemID.MITHRIL_SCIMITAR, "Mithril scimitar", 1, F2pRoute.GEAR_PRICES.get(ItemID.MITHRIL_SCIMITAR)),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.AMULET_OF_POWER, "Amulet of power", 1, F2pRoute.GEAR_PRICES.get(ItemID.AMULET_OF_POWER)),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.MITHRIL_KITESHIELD, "Mithril kiteshield", 1, F2pRoute.GEAR_PRICES.get(ItemID.MITHRIL_KITESHIELD)))));
         executors.put(F2pRoute.BUY_BEADS, new GrandExchangeBuyExecutor(List.of(
                 new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, BEAD_MAX_PRICE),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, BEAD_MAX_PRICE),

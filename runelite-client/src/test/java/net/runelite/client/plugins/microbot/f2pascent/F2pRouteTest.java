@@ -531,13 +531,41 @@ public class F2pRouteTest {
         }
     }
 
+    /** The user's rule: the gear goes first from the moment the coins and levels are there, and never before. */
+    @Test
+    public void theMithrilGearIsBoughtAsSoonAsItCanBe() {
+        Requirement done = step(F2pRoute.BUY_GEAR).getDone();
+        Map<Integer, Integer> rich = Map.of(ItemID.COINS, 4328);
+        AccountState.AccountStateBuilder ready = AccountState.builder().bankKnown(true).levels(allSkills(20)).inventory(rich);
+
+        assertEquals(Check.MISSING, done.check(ready.build()).getCheck());
+        assertEquals("poor", Check.MET, done.check(ready.inventory(Map.of(ItemID.COINS, 4000)).build()).getCheck());
+        assertEquals("too low", Check.MET, done.check(ready.inventory(rich).levels(allSkills(19)).build()).getCheck());
+        // After two of the three, for what they cost at the most.
+        assertEquals(Check.MISSING, done.check(ready.levels(allSkills(20)).inventory(Map.of(ItemID.COINS, 1428,
+                ItemID.AMULET_OF_POWER, 1)).equipment(Map.of(EquipmentInventorySlot.WEAPON, ItemID.MITHRIL_SCIMITAR)).build()).getCheck());
+        assertEquals(Check.MET, done.check(ready.inventory(Map.of(ItemID.COINS, 5000, ItemID.AMULET_OF_POWER, 1))
+                .bank(Map.of(ItemID.MITHRIL_KITESHIELD, 1)).build()).getCheck());
+    }
+
+    /** Run of 2026-12-24T22-44-50: Brutus was dead, and the route went for more food instead of telling Gillie. */
+    @Test
+    public void onceBrutusIsBeatenNoMoreFoodIsCookedForHim() {
+        AccountState beaten = AccountState.builder().bankKnown(true)
+                .quests(Map.of(Quest.THE_IDES_OF_MILK, QuestState.IN_PROGRESS))
+                .questStages(Map.of(Quest.THE_IDES_OF_MILK, F2pRoute.BRUTUS_BEATEN)).build();
+
+        assertEquals(Check.MET, step(F2pRoute.COOK_BRUTUS_FOOD).getDone().check(beaten).getCheck());
+    }
+
     /** Run of 2026-12-24T22-11-10: eight pieces were eaten against Brutus; cooking more must wait until that fight is over. */
     @Test
     public void foodEatenInTheFightIsCookedAgainOnlyAfterALostOne() {
         Step cook = F2pRoute.build().stream().filter(s -> s.getId().equals(F2pRoute.COOK_BRUTUS_FOOD)).findFirst().orElseThrow();
         AccountState.AccountStateBuilder eaten = AccountState.builder().bankKnown(true)
                 .inventory(Map.of(ItemID.COOKED_MEAT, F2pRoute.CORSAIR_FOOD - 1))
-                .quests(Map.of(Quest.THE_IDES_OF_MILK, QuestState.IN_PROGRESS));
+                .quests(Map.of(Quest.THE_IDES_OF_MILK, QuestState.IN_PROGRESS))
+                .questStages(Map.of(Quest.THE_IDES_OF_MILK, F2pRoute.BRUTUS_BEATEN - 2));
 
         assertEquals(Check.MET, cook.getDone().check(eaten.inInstance(true).build()).getCheck());
         assertEquals(Check.MISSING, cook.getDone().check(eaten.inInstance(false).build()).getCheck());
