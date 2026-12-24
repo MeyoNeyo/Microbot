@@ -8,11 +8,14 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import org.junit.After;
@@ -36,12 +39,14 @@ public class GraveCollectorTest {
     private MockedStatic<Rs2Death> death;
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Rs2Walker> walker;
+    private MockedStatic<Rs2Player> player;
 
     @Before
     public void setUp() {
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         death = Mockito.mockStatic(Rs2Death.class);
         walker = Mockito.mockStatic(Rs2Walker.class);
+        player = Mockito.mockStatic(Rs2Player.class);
         Mockito.when(deaths.last()).thenAnswer(i -> Optional.ofNullable(died));
         Mockito.when(deaths.keptByDeath()).thenAnswer(i -> keptByDeath);
         Mockito.doAnswer(i -> died = null).when(deaths).forget(Mockito.any());
@@ -64,6 +69,7 @@ public class GraveCollectorTest {
         death.close();
         inventory.close();
         walker.close();
+        player.close();
     }
 
     private void dieAt(WorldPoint spot, int second) {
@@ -307,6 +313,43 @@ public class GraveCollectorTest {
 
         assertTrue(dueWithoutAGrave(collector));
         assertEquals("Took the dropped items back from Death", collector.make(step, account));
+    }
+
+    /** Run of 2026-12-24: one "take all" left 7 items with 18 slots free. */
+    @Test
+    public void itGoesOnTakingForAsLongAsThatHelps() {
+        keptByDeath = true;
+        deathHandsThemOver();
+        List<Rs2ItemModel> waiting = new ArrayList<>(Collections.nCopies(3, Mockito.mock(Rs2ItemModel.class)));
+        death.when(Rs2Death::getDeathsOfficeItems).thenAnswer(i -> List.copyOf(waiting));
+        death.when(Rs2Death::reclaimAll).thenAnswer(i -> {
+            waiting.remove(0);
+            return false;
+        });
+        assertTrue(collector.due(step, account));
+
+        assertEquals("Took the dropped items back from Death", collector.make(step, account));
+    }
+
+    @Test
+    public void whatDeathDoesNotGiveIsNotCountedAsTaken() {
+        keptByDeath = true;
+        deathHandsThemOver();
+        death.when(Rs2Death::reclaimAll).thenReturn(false);
+        assertTrue(collector.due(step, account));
+
+        assertEquals("Could not get the items back from Death (1/3)", collector.make(step, account));
+        assertTrue(keptByDeath);
+    }
+
+    @Test
+    public void insideTheFortressTheQuestGoesBeforeDeath() {
+        keptByDeath = true;
+        player.when(Rs2Player::getWorldLocation).thenReturn(new WorldPoint(3020, 3515, 0));
+        assertFalse(collector.due(step, account));
+
+        player.when(Rs2Player::getWorldLocation).thenReturn(SPOT);
+        assertTrue(collector.due(step, account));
     }
 
     private void deathHandsThemOver() {

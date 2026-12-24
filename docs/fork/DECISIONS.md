@@ -528,3 +528,11 @@ Run 11 found the entrance at Lumbridge, but its action is "Enter", not Microbot'
 
 Run 11 also showed 0 coins carried and 25 in the bank. `KitFetcher` now takes all banked coins along before a step
 that pays (`Ledger.PURCHASES`).
+
+## 2026-12-24: a door that asks something is left to the Quest Helper
+
+In run 12 the meeting room in the Black Knights' Fortress asked "I don't care. I'm going in anyway." The helper
+knows that answer, but the wall rescue broke the talk off every two seconds. It no longer runs during a dialogue,
+and its three tries count per step of the helper. Inside the fortress the quest goes before what Death still keeps.
+Death's "take all" left 7 items with 18 slots free (cause unknown): it is repeated for as long as it takes some,
+and what stays is logged by name.

@@ -174,6 +174,19 @@ public class QuestHelperExecutorTest {
     }
 
     @Test
+    public void theTriesAtOneWallDoNotCountForTheNextStepOfTheHelper() {
+        control.walkSucceeds = false;
+        control.walledOffEntry = BACK_ROOM;
+        while (control.walks.size() < QuestHelperExecutor.MAX_FAILED_ATTEMPTS - 1) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
+        control.stepText = "Push the wall.";
+        while (control.walks.size() < QuestHelperExecutor.MAX_FAILED_ATTEMPTS) {
+            assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+        }
+    }
+
+    @Test
     public void isBusyFromTheStartUntilStoppedSoNoLampInterruptsTheHelper() {
         assertFalse(executor.busy());
         executor.execute(step);

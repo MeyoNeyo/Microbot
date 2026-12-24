@@ -116,7 +116,9 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     @Override
     public Optional<WorldPoint> walledOffEntry() {
         WorldPoint here = Rs2Player.getWorldLocation();
-        if (here == null || Rs2Player.isMoving()) {
+        // A door can ask something first; walking off breaks that talk, and the helper knows the answer
+        // (run of 2026-12-24: the meeting room in the Black Knights' Fortress).
+        if (here == null || Rs2Player.isMoving() || Rs2Dialogue.isInDialogue()) {
             return Optional.empty();
         }
         Optional<TileObject> object = Microbot.getClientThread().runOnClientThreadOptional(() -> stepObjectNear(here));

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
@@ -14,6 +15,7 @@ import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.death.DeathsOfficeLocation;
 import net.runelite.client.plugins.microbot.util.death.Rs2Death;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
+import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.player.Rs2Pvp;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
@@ -104,7 +106,7 @@ final class GraveCollector implements Prep {
             // Only just died: it is not known yet what became of the grave.
             return false;
         }
-        if (officeLeft || !deaths.keptByDeath()) {
+        if (officeLeft || !deaths.keptByDeath() || inTheFortress()) {
             return false;
         }
         if (!officeSeen) {
@@ -165,6 +167,12 @@ final class GraveCollector implements Prep {
         }
     }
 
+    /** Death keeps the items; a quest that got this far goes first. */
+    private static boolean inTheFortress() {
+        WorldPoint here = Rs2Player.getWorldLocation();
+        return here != null && inFortress(here);
+    }
+
     private static boolean inFortress(WorldPoint spot) {
         return FORTRESS.contains(new WorldPoint(spot.getX(), spot.getY(), FORTRESS.getPlane()));
     }
@@ -198,12 +206,28 @@ final class GraveCollector implements Prep {
         return reason;
     }
 
+    /** One "take all" can leave items behind with room to spare: go on for as long as it takes some. */
+    private static boolean takeAll() {
+        int before = Integer.MAX_VALUE;
+        for (int left = Rs2Death.getDeathsOfficeItems().size(); left < before; left = Rs2Death.getDeathsOfficeItems().size()) {
+            if (left == 0 || Rs2Death.reclaimAll()) {
+                return true;
+            }
+            before = left;
+        }
+        return false;
+    }
+
     private String fetchFromDeath(Step step) {
         boolean open = (Rs2Death.isInDeathsOffice() || Rs2Walker.walkTo(OFFICE, AT_THE_OFFICE))
                 && enterOffice.getAsBoolean() && Global.sleepUntil(Rs2Death::openDeathsOffice, TALK_MS);
         boolean empty = open && !Global.sleepUntil(() -> !Rs2Death.getDeathsOfficeItems().isEmpty(), ITEMS_SHOW_MS);
         int items = empty || !open ? 0 : Rs2Death.getDeathsOfficeItems().size();
-        boolean taken = open && !empty && Rs2Death.reclaimAll();
+        boolean taken = open && !empty && takeAll();
+        if (open && !taken) {
+            log.warn(F2paLog.format("office", "left", Rs2Death.getDeathsOfficeItems().stream()
+                    .map(item -> item.getQuantity() + " " + item.getName()).collect(Collectors.joining(", "))));
+        }
         Rs2Death.closeInterfaces();
         if (empty) {
             deaths.fetchedFromDeath();

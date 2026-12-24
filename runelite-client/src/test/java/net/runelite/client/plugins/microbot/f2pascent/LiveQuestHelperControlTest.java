@@ -15,12 +15,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import net.runelite.api.NPC;
+import net.runelite.api.TileObject;
+import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
+import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
 import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.managers.QuestManager;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
@@ -80,6 +83,28 @@ public class LiveQuestHelperControlTest {
         control.stop();
 
         assertEquals(List.of("TurnOn=false", "clearWalk", "shutDownQuest", "TurnOn=false"), calls);
+    }
+
+    /** Run of 2026-12-24: the fortress' meeting room door asks first, and walking off broke that talk each time. */
+    @Test
+    public void aDoorThatAsksSomethingIsNotWalkedAwayFrom() {
+        WorldPoint here = new WorldPoint(3019, 3515, 0);
+        TileObject ladder = mock(TileObject.class);
+        when(clientThread.runOnClientThreadOptional(Mockito.any())).thenReturn(Optional.of(ladder));
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+                MockedStatic<Rs2Dialogue> dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+                MockedStatic<Rs2Tile> tile = Mockito.mockStatic(Rs2Tile.class);
+                MockedConstruction<Rs2TileObjectModel> model = Mockito.mockConstruction(Rs2TileObjectModel.class,
+                        (mocked, context) -> when(mocked.getWorldArea())
+                                .thenReturn(new WorldArea(new WorldPoint(3022, 3518, 0), 1, 1)))) {
+            player.when(Rs2Player::getWorldLocation).thenReturn(here);
+            tile.when(() -> Rs2Tile.isWalkable(Mockito.any(WorldPoint.class))).thenReturn(true);
+            assertTrue(control.walledOffEntry().isPresent());
+
+            dialogue.when(Rs2Dialogue::isInDialogue).thenReturn(true);
+
+            assertFalse(control.walledOffEntry().isPresent());
+        }
     }
 
     @Test

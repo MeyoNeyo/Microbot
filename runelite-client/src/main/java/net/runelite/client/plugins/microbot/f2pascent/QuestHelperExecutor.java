@@ -51,6 +51,8 @@ public class QuestHelperExecutor implements StepExecutor {
     private int offTicks;
     private int walledTicks;
     private int failedWalks;
+    /** The helper's step the failed walks belong to. */
+    private String walledStep = "";
     /** The unknown menu logged last, so each is logged once. */
     private List<String> loggedMenu = List.of();
     /** Written by the runner thread, read by shutdown on another thread. */
@@ -155,8 +157,13 @@ public class QuestHelperExecutor implements StepExecutor {
      */
     private Result walkRoundTheWall(WorldPoint entry) {
         walledTicks = 0;
+        String walledText = control.activeStepText();
         control.stop();
         started = false;
+        if (!walledText.equals(walledStep)) {
+            walledStep = walledText;
+            failedWalks = 0;
+        }
         boolean through = control.walkTo(entry);
         log.info(F2paLog.format("rescue", "quest", quest.getName(), "entry", entry, "through", through));
         if (!through) {
