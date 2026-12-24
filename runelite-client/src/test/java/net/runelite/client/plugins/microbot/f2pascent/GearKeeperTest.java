@@ -13,6 +13,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
+import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import org.junit.After;
 import org.junit.Before;
@@ -30,6 +31,7 @@ public class GearKeeperTest {
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Rs2Equipment> equipment;
     private MockedStatic<Rs2Bank> bank;
+    private MockedStatic<Rs2GrandExchange> exchange;
     private MockedStatic<Global> global;
 
     @Before
@@ -47,6 +49,7 @@ public class GearKeeperTest {
         equipment.when(() -> Rs2Equipment.isWearing(EquipmentInventorySlot.WEAPON)).thenAnswer(i -> weaponWorn);
         equipment.when(() -> Rs2Equipment.isWearing(EquipmentInventorySlot.SHIELD)).thenReturn(true);
         bank = Mockito.mockStatic(Rs2Bank.class);
+        exchange = Mockito.mockStatic(Rs2GrandExchange.class);
         global = Mockito.mockStatic(Global.class);
         global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt()))
                 .thenAnswer(i -> i.<BooleanSupplier>getArgument(0).getAsBoolean());
@@ -55,6 +58,7 @@ public class GearKeeperTest {
     @After
     public void tearDown() {
         global.close();
+        exchange.close();
         bank.close();
         equipment.close();
         inventory.close();
@@ -80,10 +84,15 @@ public class GearKeeperTest {
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenAnswer(i -> scimitarWorn[0]);
         inventory.when(() -> Rs2Inventory.hasItem(better)).thenAnswer(i -> !scimitarWorn[0]);
         inventory.when(() -> Rs2Inventory.wield(better)).thenAnswer(i -> scimitarWorn[0] = true);
+        boolean[] dropped = new boolean[1];
+        inventory.when(() -> Rs2Inventory.count(ItemID.BRONZE_SWORD)).thenAnswer(i -> scimitarWorn[0] && !dropped[0] ? 1 : 0);
+        inventory.when(() -> Rs2Inventory.drop(ItemID.BRONZE_SWORD)).thenAnswer(i -> dropped[0] = true);
 
         assertTrue(upgrading.due(step, account));
         upgrading.make(step, account);
         assertTrue(scimitarWorn[0]);
+        assertTrue(upgrading.due(step, account));
+        assertEquals("Dropped the gear that was replaced", upgrading.make(step, account));
         assertFalse(upgrading.due(step, account));
     }
 

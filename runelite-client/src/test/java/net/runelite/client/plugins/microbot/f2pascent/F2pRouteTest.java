@@ -548,6 +548,15 @@ public class F2pRouteTest {
                 .bank(Map.of(ItemID.MITHRIL_KITESHIELD, 1)).build()).getCheck());
     }
 
+    /** Run of 2026-12-24T23-03-44: the coins were in the offer, so the route left before the scimitar was collected. */
+    @Test
+    public void anOpenOfferIsWaitedForAndCollected() {
+        AccountState offered = AccountState.builder().bankKnown(true).levels(allSkills(20))
+                .inventory(Map.of(ItemID.COINS, 3828)).buyOffers(Set.of(ItemID.MITHRIL_SCIMITAR)).build();
+
+        assertEquals(Check.MISSING, step(F2pRoute.BUY_GEAR).getDone().check(offered).getCheck());
+    }
+
     /** Run of 2026-12-24T22-44-50: Brutus was dead, and the route went for more food instead of telling Gillie. */
     @Test
     public void onceBrutusIsBeatenNoMoreFoodIsCookedForHim() {

@@ -620,3 +620,8 @@ costs nothing. The later purchases keep their trade gate until this step has bou
 
 Run 28 beat Brutus with 12 pieces of meat and every special attack dodged. Outside his pen the route then went for
 more food; `cook-brutus-food` now counts as done from the quest's stage after the fight.
+
+Run 29 placed the first offer, so buying does work on a restricted account, and then left: the coins were in the offer
+and the step counted as not affordable. An open buy offer now keeps the step going. All offers are placed at once, 5%
+above the live price and never above the ceiling, then collected (the user's wishes), and the replaced starter gear is
+dropped.

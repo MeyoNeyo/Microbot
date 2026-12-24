@@ -140,6 +140,9 @@ public final class Requirements {
             if (attack == null || defence == null || !state.isBankKnown()) {
                 return new Outcome(Check.UNKNOWN, detail + " (not loaded yet)");
             }
+            if (prices.keySet().stream().anyMatch(state.getBuyOffers()::contains)) {
+                return new Outcome(Check.MISSING, "Offer on the Grand Exchange");
+            }
             return new Outcome(Check.of(attack < level || defence < level || coins < needed), detail);
         }
     }

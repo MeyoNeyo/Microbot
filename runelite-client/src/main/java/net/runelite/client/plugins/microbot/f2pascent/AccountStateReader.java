@@ -1,13 +1,18 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.GrandExchangeOffer;
+import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
@@ -81,11 +86,20 @@ public final class AccountStateReader {
                 .equipment(equipment())
                 .bank(bankKnown ? quantities(Rs2Bank.bankItems().stream()) : Map.of())
                 .bankKnown(bankKnown)
+                .buyOffers(buyOffers())
                 .graveSeconds(grave)
                 .playtimeMinutes(playtime.minutes())
                 .tradeConfirmedManually(tradeConfirmedManually)
                 .tradeUnlockedBefore(playtime.isUnlocked())
                 .build());
+    }
+
+    /** Read off the client thread, as Microbot's own Rs2GrandExchange does. */
+    static Set<Integer> buyOffers() {
+        return Arrays.stream(Microbot.getClient().getGrandExchangeOffers())
+                .filter(offer -> offer.getState() == GrandExchangeOfferState.BUYING
+                        || offer.getState() == GrandExchangeOfferState.BOUGHT)
+                .map(GrandExchangeOffer::getItemId).collect(Collectors.toUnmodifiableSet());
     }
 
     /** From the player state cache, filled at login; quests it has not loaded yet are left out. */

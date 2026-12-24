@@ -5,18 +5,21 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
+import net.runelite.client.plugins.microbot.util.grandexchange.models.WikiPrice;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
@@ -36,10 +39,8 @@ public class GrandExchangeBuyExecutorTest {
     private final Map<Integer, Integer> carried = new HashMap<>();
     private long now;
     private boolean open;
-    /** Item id of the offer in a slot; 0 for none. */
-    private int offer;
-    private int offerQuantity;
-    private boolean bought;
+    /** Item id to quantity of the offers in the slots. */
+    private final Map<Integer, Integer> offers = new HashMap<>();
     /** Whether a placed offer fills at once. */
     private boolean sellers = true;
     private MockedStatic<Rs2GrandExchange> ge;
@@ -52,25 +53,21 @@ public class GrandExchangeBuyExecutorTest {
     private final GrandExchangeBuyExecutor executor = new GrandExchangeBuyExecutor(List.of(
             new GrandExchangeBuyExecutor.Purchase(ItemID.RED_BEAD, "Red bead", 1, 1000),
             new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, 1000),
-            new GrandExchangeBuyExecutor.Purchase(ItemID.IRON_BAR, "Iron bar", 2, 400)), () -> now);
+            new GrandExchangeBuyExecutor.Purchase(ItemID.IRON_BAR, "Iron bar", 2, 400)), () -> now, () -> Set.copyOf(offers.keySet()));
 
     @Before
     public void setUp() {
         ge = Mockito.mockStatic(Rs2GrandExchange.class);
         ge.when(Rs2GrandExchange::isOpen).thenAnswer(i -> open);
         ge.when(Rs2GrandExchange::openExchange).thenAnswer(i -> open = true);
-        ge.when(Rs2GrandExchange::isAllSlotsEmpty).thenAnswer(i -> offer == 0);
-        ge.when(Rs2GrandExchange::hasBoughtOffer).thenAnswer(i -> bought);
+        ge.when(Rs2GrandExchange::hasBoughtOffer).thenAnswer(i -> sellers && !offers.isEmpty());
         ge.when(() -> Rs2GrandExchange.buyItem(anyString(), anyInt(), anyInt())).thenAnswer(i -> {
-            offer = IDS.get(i.<String>getArgument(0));
-            offerQuantity = i.<Integer>getArgument(2);
-            bought = sellers;
+            offers.put(IDS.get(i.<String>getArgument(0)), i.getArgument(2));
             return true;
         });
         ge.when(Rs2GrandExchange::collectAllToInventory).thenAnswer(i -> {
-            carried.merge(offer, offerQuantity, Integer::sum);
-            offer = 0;
-            bought = false;
+            offers.forEach((id, quantity) -> carried.merge(id, quantity, Integer::sum));
+            offers.clear();
             return true;
         });
         equipment = Mockito.mockStatic(Rs2Equipment.class);
@@ -129,13 +126,12 @@ public class GrandExchangeBuyExecutorTest {
     @Test
     public void anOfferStillOpenAfterARestartIsWaitedOnNotDoubled() {
         open = true;
-        offer = ItemID.RED_BEAD;
+        offers.put(ItemID.RED_BEAD, 1);
         sellers = false;
 
-        executor.execute(step);
-        executor.execute(step);
+        run(10);
 
-        ge.verify(() -> Rs2GrandExchange.buyItem(anyString(), anyInt(), anyInt()), never());
+        ge.verify(() -> Rs2GrandExchange.buyItem(eq("Red bead"), anyInt(), anyInt()), never());
     }
 
     @Test
@@ -144,6 +140,21 @@ public class GrandExchangeBuyExecutorTest {
 
         assertEquals(StepExecutor.Result.FAILED, run(2000));
 
-        ge.verify(() -> Rs2GrandExchange.buyItem(anyString(), anyInt(), anyInt()), times(1));
+        ge.verify(() -> Rs2GrandExchange.buyItem(anyString(), anyInt(), anyInt()), times(3));
+    }
+
+    /** The user's wish of 2026-12-25: every item is on offer before any is waited for, a little above the live price. */
+    @Test
+    public void allOffersArePlacedAtOnceJustAboveTheLivePrice() {
+        sellers = false;
+        ge.when(() -> Rs2GrandExchange.getRealTimePrices(ItemID.RED_BEAD)).thenReturn(new WikiPrice(420, 376, 0));
+        ge.when(() -> Rs2GrandExchange.getRealTimePrices(ItemID.IRON_BAR)).thenReturn(new WikiPrice(399, 390, 0));
+
+        run(4);
+
+        assertEquals(Set.of(ItemID.RED_BEAD, ItemID.YELLOW_BEAD, ItemID.IRON_BAR), offers.keySet());
+        ge.verify(() -> Rs2GrandExchange.buyItem("Red bead", 441, 1));
+        ge.verify(() -> Rs2GrandExchange.buyItem("Yellow bead", 1000, 1));
+        ge.verify(() -> Rs2GrandExchange.buyItem("Iron bar", 400, 2));
     }
 }

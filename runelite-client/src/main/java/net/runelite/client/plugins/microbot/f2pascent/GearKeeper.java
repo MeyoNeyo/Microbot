@@ -7,10 +7,12 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
+import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 
 /**
- * Puts carried gear on when its slot is empty, or holds a lesser piece of the same loadout. A quest that has the player wield something
+ * Puts carried gear on when its slot is empty, or holds a lesser piece of the same loadout;
+ * the replaced piece is dropped (the user's choice: starter gear is worth nothing). A quest that has the player wield something
  * leaves the own weapon in the inventory: after Misthalin Mystery's knife the melee training was
  * fought with bare hands (run 2026-12-22). A slot filled with anything else is left alone. After
  * {@value #MAX_FAILED_ATTEMPTS} wears in a row that do not land it gives up for that step.
@@ -31,15 +33,19 @@ final class GearKeeper implements Prep {
 
     @Override
     public boolean due(Step step, AccountState account) {
-        return !step.getId().equals(failedStepId) && next().isPresent();
+        return !step.getId().equals(failedStepId) && (next().isPresent() || surplus().isPresent());
     }
 
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
         Optional<Loadout.Wear> next = next();
+        if (Rs2GrandExchange.isOpen()) {
+            // Its own inventory only offers items for sale.
+            Rs2GrandExchange.closeExchange();
+        }
         if (next.isEmpty()) {
-            return "Gear is on";
+            return drop(step);
         }
         Loadout.Wear wear = next.get();
         if (Rs2Bank.isOpen()) {
@@ -59,6 +65,38 @@ final class GearKeeper implements Prep {
             failedStepId = step.getId();
         }
         return "Could not put the " + wear.getName() + " back on";
+    }
+
+    private String drop(Step step) {
+        Optional<Integer> lesser = surplus();
+        if (lesser.isEmpty()) {
+            return "Gear is on";
+        }
+        int id = lesser.get();
+        if (Rs2Bank.isOpen()) {
+            Rs2Bank.closeBank();
+        }
+        boolean dropped = Rs2Inventory.drop(id) && sleepUntil(() -> Rs2Inventory.count(id) == 0, TIMEOUT_MS);
+        log.info(F2paLog.format("gear", "step", step.getId(), "item", id, "dropped", dropped));
+        if (!dropped) {
+            missed = true;
+            if (++failedAttempts >= MAX_FAILED_ATTEMPTS) {
+                failedAttempts = 0;
+                failedStepId = step.getId();
+            }
+            return "Could not drop the gear that was replaced";
+        }
+        failedAttempts = 0;
+        return "Dropped the gear that was replaced";
+    }
+
+    /** Carried gear of this loadout that something better took the place of. */
+    private Optional<Integer> surplus() {
+        return gear.getWear().stream().flatMap(wear -> {
+            List<Integer> ids = wear.getItemIds();
+            int worn = ids.stream().filter(Rs2Equipment::isWearing).findFirst().map(ids::indexOf).orElse(ids.size());
+            return ids.stream().skip(worn + 1L).filter(id -> Rs2Inventory.count(id) > 0);
+        }).findFirst();
     }
 
     @Override

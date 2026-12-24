@@ -2,6 +2,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
 import lombok.Builder;
 import lombok.Value;
 import net.runelite.api.EquipmentInventorySlot;
@@ -42,6 +43,9 @@ public class AccountState {
     boolean bankKnown;
     /** In an area made for this player alone, such as a quest's boss fight. */
     boolean inInstance;
+    /** Items with a buy offer on the Grand Exchange, filled or not: their coins are gone and the item is not there yet. */
+    @Builder.Default
+    Set<Integer> buyOffers = Set.of();
     /** Seconds left of a grave that stands somewhere; empty without one. */
     @Builder.Default
     OptionalInt graveSeconds = OptionalInt.empty();

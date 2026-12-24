@@ -21,6 +21,7 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
+import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 import org.junit.After;
@@ -49,6 +50,7 @@ public class TrainingPackerTest {
     private MockedStatic<Rs2Inventory> inventory;
     private MockedStatic<Rs2Equipment> equipment;
     private MockedStatic<Rs2Bank> bank;
+    private MockedStatic<Rs2GrandExchange> exchange;
     private MockedStatic<Global> global;
 
     private static Step step(String id) {
@@ -78,6 +80,7 @@ public class TrainingPackerTest {
         equipment.when(() -> Rs2Equipment.isWearing(any(EquipmentInventorySlot.class)))
                 .thenAnswer(i -> worn.contains(i.<EquipmentInventorySlot>getArgument(0)));
         bank = Mockito.mockStatic(Rs2Bank.class);
+        exchange = Mockito.mockStatic(Rs2GrandExchange.class);
         bank.when(Rs2Bank::isOpen).thenAnswer(i -> bankOpen);
         bank.when(Rs2Bank::walkToBankAndUseBank).thenAnswer(i -> {
             bankVisits++;
@@ -110,6 +113,7 @@ public class TrainingPackerTest {
     @After
     public void tearDown() {
         global.close();
+        exchange.close();
         bank.close();
         equipment.close();
         inventory.close();
