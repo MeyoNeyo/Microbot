@@ -77,6 +77,7 @@ public final class F2pRoute {
     public static final String SMELT_BRONZE_BAR = "smelt-bronze-bar";
     public static final String TRAIN_COOKING = "train-cooking";
     public static final String COOK_FOOD = "cook-food";
+    public static final String COOK_BRUTUS_FOOD = "cook-brutus-food";
     public static final String TRAIN_MINING = "train-mining";
     public static final String GATHER_IRON = "gather-iron";
     public static final String BUY_MED_HELM = "buy-bronze-med-helm";
@@ -373,12 +374,16 @@ public final class F2pRoute {
                 gather(BUY_EYE_OF_NEWT, "Buy an eye of newt",
                         anyOf(itemOwned(ItemID.EYE_OF_NEWT, 1, "Eye of newt"), questStarted(Quest.WITCHS_POTION))),
                 quest(Quest.WITCHS_POTION),
-                train(MELEE_30, "Melee 30/30/30", melee(30)),
-                // Food for Brutus (level 30), and what he leaves of it topped up for Ithoi (level 34).
-                train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for Brutus and Ithoi",
+                // Food for Brutus (level 30).
+                train(COOK_BRUTUS_FOOD, CORSAIR_FOOD + " cooked meat for The Ides of Milk",
                         anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"), inInstance(),
-                                questStarted(Quest.THE_CORSAIR_CURSE))),
+                                questDone(Quest.THE_IDES_OF_MILK))),
                 quest(Quest.THE_IDES_OF_MILK),
+                train(MELEE_30, "Melee 30/30/30", melee(30)),
+                // Food again for Ithoi (level 34).
+                train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for The Corsair Curse",
+                        anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"),
+                                questStarted(Quest.THE_CORSAIR_CURSE))),
                 quest(Quest.THE_CORSAIR_CURSE),
                 // The Grand Exchange, once trading is unlocked: Imp Catcher's beads (imps drop them
                 // too rarely to farm), The Knight's Sword's iron bars (smelting iron needs Smithing

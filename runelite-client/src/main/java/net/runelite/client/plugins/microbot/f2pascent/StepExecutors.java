@@ -97,6 +97,7 @@ public final class StepExecutors {
         executors.put(F2pRoute.SMELT_BRONZE_BAR, new MakeAtObjectExecutor(F2pRoute.AL_KHARID_FURNACE,
                 "Furnace", "Smelt", ItemID.COPPER_ORE, ItemID.BRONZE_BAR, 1, "Bronze bar"));
         executors.put(F2pRoute.TRAIN_COOKING, new CookingTrainer(F2pRoute.COOKING_LEVEL, F2pRoute.FOOD_STOCK, 1));
+        executors.put(F2pRoute.COOK_BRUTUS_FOOD, new CookingTrainer(1, F2pRoute.CORSAIR_FOOD, 0));
         executors.put(F2pRoute.COOK_FOOD, new CookingTrainer(1, F2pRoute.CORSAIR_FOOD, 0));
         executors.put(F2pRoute.TRAIN_MINING, new MiningTrainer(F2pRoute.MINING_LEVEL));
         executors.put(F2pRoute.GATHER_IRON, new GatherExecutor(F2pRoute.VARROCK_SE_MINE,

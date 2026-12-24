@@ -594,9 +594,19 @@ walk once the player is in an instance on a "Kill ..." step, and attacks.
 
 Run 25 died to him: two attacks of 15 to 19 damage against 20 hitpoints, with eight pieces of meat eaten.
 - `BrutusDodger` steps two tiles aside at "*growls*" and "*snorts*", as the OSRS Wiki advises, on its own thread.
-- `melee-30` and `cook-food` now come before the quest. The food counts as made while the player is in an instance,
-  so eating in the fight does not send the route back to the range; after it, the stock is topped up for Ithoi.
+- A new step, `cook-brutus-food`, comes before the quest. The food counts as made while the player is in an instance,
+  so eating in the fight does not send the route back to the range; after a lost fight it is cooked again.
+- `melee-30` stays after the quest: it takes hours at the chickens, and a lost fight costs nothing since Death returns
+  everything. If dodging proves not to be enough, it goes first.
 - After a death in an instance the last spot outside it is recorded, since the grave stands near the entrance. When
   only the spot in the fight is known, the collector goes straight to Death. He empties the grave at once for "Bring my items here now; I'll pay your fee.", picked only after he said it is free.
 - Run 26 forgot the grave: the settings are written every five minutes and run 25 was killed before that. A death is
   now written to disk at once, and a grave that stands with no death on record is fetched through Death.
+
+## 2026-12-24: Death first, then the grave
+
+The user's choice, after run 27 got everything back from Death for free: he is asked first, for every grave. When he
+names a price, or three visits fail, the player walks to the grave, whose items under 100,000 coins are free too. A
+standing grave goes before everything else, also in the middle of a quest. Whether Death handed the items over is
+read from the inventory; his window goes on listing them. The game's own death coordinate (varp 3916) is used when
+no death was recorded; what it holds has not been seen on the real client yet.

@@ -521,7 +521,7 @@ public class F2pRouteTest {
                 "quest-dorics-quest", F2pRoute.BUY_WOAD, F2pRoute.BUY_CHAINBODY, F2pRoute.GATHER_CABBAGE,
                 F2pRoute.WEAR_BKF_DISGUISE, "quest-black-knights-fortress", F2pRoute.MAKE_BLUE_DYE,
                 F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
-                F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-ides-of-milk", "quest-the-corsair-curse",
+                F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
                 F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, F2pRoute.BUY_SANDWICH_ITEMS, "quest-imp-catcher",
                 "quest-below-ice-mountain", "quest-the-knights-sword");
 
@@ -531,13 +531,13 @@ public class F2pRouteTest {
         }
     }
 
-    /** Run of 2026-12-24T22-11-10: eight pieces were eaten against Brutus; cooking more must wait until he is done. */
+    /** Run of 2026-12-24T22-11-10: eight pieces were eaten against Brutus; cooking more must wait until that fight is over. */
     @Test
-    public void foodEatenInTheFightIsCookedAgainOnlyAfterIt() {
-        Step cook = F2pRoute.build().stream().filter(s -> s.getId().equals(F2pRoute.COOK_FOOD)).findFirst().orElseThrow();
+    public void foodEatenInTheFightIsCookedAgainOnlyAfterALostOne() {
+        Step cook = F2pRoute.build().stream().filter(s -> s.getId().equals(F2pRoute.COOK_BRUTUS_FOOD)).findFirst().orElseThrow();
         AccountState.AccountStateBuilder eaten = AccountState.builder().bankKnown(true)
                 .inventory(Map.of(ItemID.COOKED_MEAT, F2pRoute.CORSAIR_FOOD - 1))
-                .quests(Map.of(Quest.THE_CORSAIR_CURSE, QuestState.NOT_STARTED));
+                .quests(Map.of(Quest.THE_IDES_OF_MILK, QuestState.IN_PROGRESS));
 
         assertEquals(Check.MET, cook.getDone().check(eaten.inInstance(true).build()).getCheck());
         assertEquals(Check.MISSING, cook.getDone().check(eaten.inInstance(false).build()).getCheck());

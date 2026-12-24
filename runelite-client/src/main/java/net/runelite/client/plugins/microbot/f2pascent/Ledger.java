@@ -78,6 +78,7 @@ public final class Ledger {
             Map.entry(F2pRoute.MELEE_30, gains(TrainMeleeExecutor.LOOT.keySet(), TrainMeleeExecutor.MAX_PICKS + 1)),
             Map.entry(F2pRoute.TRAIN_COOKING, gains(Set.of(ItemID.COOKED_MEAT, ItemID.BURNT_MEAT, ItemID.RAW_BEEF),
                     F2pRoute.FOOD_STOCK + 1 + 4)),
+            Map.entry(F2pRoute.COOK_BRUTUS_FOOD, gains(Set.of(ItemID.COOKED_MEAT, ItemID.RAW_BEEF), F2pRoute.CORSAIR_FOOD + 4)),
             Map.entry(F2pRoute.COOK_FOOD, gains(Set.of(ItemID.COOKED_MEAT, ItemID.RAW_BEEF), F2pRoute.CORSAIR_FOOD + 4)),
             Map.entry(F2pRoute.TRAIN_MINING, gains(Set.of(ItemID.TIN_ORE), 4, ItemID.BRONZE_PICKAXE)),
             Map.entry(F2pRoute.GATHER_IRON, gains(Set.of(ItemID.IRON_ORE), 2, ItemID.BRONZE_PICKAXE)),
