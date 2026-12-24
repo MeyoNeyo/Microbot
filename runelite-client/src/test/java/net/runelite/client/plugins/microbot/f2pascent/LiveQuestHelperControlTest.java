@@ -170,6 +170,10 @@ public class LiveQuestHelperControlTest {
 
     /** Beside the bucket above the palace kitchen; the arguments each break one condition. */
     private Optional<String> takes(QuestStep step, boolean carried, boolean reachable) {
+        return atBucket(step, carried, reachable, control::takeStepItem);
+    }
+
+    private <T> T atBucket(QuestStep step, boolean carried, boolean reachable, java.util.function.Supplier<T> look) {
         WorldPoint spot = new WorldPoint(3221, 3497, 1);
         QuestHelper helper = mock(QuestHelper.class);
         when(helper.getCurrentStep()).thenReturn(step);
@@ -196,8 +200,22 @@ public class LiveQuestHelperControlTest {
             inventory.when(() -> Rs2Inventory.contains(ItemID.BUCKET_EMPTY)).thenReturn(carried);
             inventory.when(() -> Rs2Inventory.contains(new int[] {ItemID.BUCKET_EMPTY})).thenReturn(carried);
             tile.when(() -> Rs2Tile.isTileReachable(spot)).thenReturn(reachable);
-            return control.takeStepItem();
+            player.when(Rs2Player::getWorldLocation).thenReturn(spot.dx(-2));
+            return look.get();
         }
+    }
+
+    /** Run 2026-12-24T21-19-58, seen by the user: the bucket's room has a shut door the helper does not open. */
+    @Test
+    public void theStepsItemBehindAShutDoorIsWalkedTo() {
+        Mockito.doAnswer(i -> Optional.ofNullable(i.<Callable<?>>getArgument(0).call()))
+                .when(clientThread).runOnClientThreadOptional(Mockito.any());
+        assertEquals(Optional.of(new WorldPoint(3221, 3497, 1)),
+                atBucket(mock(ItemStep.class), false, false, control::walledOffEntry));
+        assertEquals("in the same room", Optional.empty(),
+                atBucket(mock(ItemStep.class), false, true, control::walledOffEntry));
+        assertEquals("carried already", Optional.empty(),
+                atBucket(mock(ItemStep.class), true, false, control::walledOffEntry));
     }
 
     @Test

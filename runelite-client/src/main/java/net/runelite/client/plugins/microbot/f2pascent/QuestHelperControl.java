@@ -35,7 +35,8 @@ interface QuestHelperControl {
     /**
      * When the active step is an object step whose object stands within reach of the player but
      * cannot be used from where the player can walk (a wall or shut door between, as at Wydin's
-     * back room), a walkable tile beside the object on its own side; empty otherwise.
+     * back room), a walkable tile beside the object on its own side; likewise the tile of an item step's
+     * item (the bucket above the Varrock palace kitchen). Empty otherwise.
      */
     Optional<WorldPoint> walledOffEntry();
 

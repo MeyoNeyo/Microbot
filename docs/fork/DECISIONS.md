@@ -577,9 +577,9 @@ Run 18 also stopped for want of woad: two leaves in one stack counted as one. `T
 Demon Slayer's helper knows "Climb up" on the middle floor of the castle tower but not "Climb down". `QuestAnswers`
 answers that menu only after the helper paused at it, so it never competes with the helper on the way up.
 
-## 2026-12-24: F2P Ascent takes a quest step's ground item itself
+## 2026-12-24: F2P Ascent fetches a quest step's ground item itself
 
-In run 20 the Quest Helper stood three minutes beside the bucket it needed. It clicks ground items without naming an
-action, which does nothing when the game's ground actions cannot be read (read from the code, not logged); the route's
-own `GatherExecutor` takes the same bucket with "Take". `QuestHelperExecutor` now does that for an item step, so the
+In runs 20 and 21 the Quest Helper stood for minutes near the bucket it needed: a shut door was in between (seen by
+the user), and the helper keeps clicking an item it can see. `walledOffEntry` now covers item steps, so the full walker
+goes through the door first; within reach, F2P Ascent takes the item with "Take", as the route's own steps do. The
 upstream file stays as it is.

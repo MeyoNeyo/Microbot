@@ -156,7 +156,7 @@ public class QuestHelperExecutorTest {
         assertEquals("then the helper is started again", 2, control.starts);
     }
 
-    /** Run 2026-12-24T21-11-07: the helper stood beside the bucket for minutes without picking it up. */
+    /** Run 2026-12-24T21-11-07: the helper did not pick the bucket up for minutes. */
     @Test
     public void theStepsItemOnTheGroundIsTakenAndNotClickedAgainAtOnce() {
         executor.execute(step);

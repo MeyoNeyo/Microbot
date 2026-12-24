@@ -129,6 +129,10 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         if (here == null || Rs2Player.isMoving() || Rs2Dialogue.isInDialogue()) {
             return Optional.empty();
         }
+        Optional<WorldPoint> item = walledOffItem(here);
+        if (item.isPresent()) {
+            return item;
+        }
         Optional<TileObject> object = Microbot.getClientThread().runOnClientThreadOptional(() -> stepObjectNear(here));
         // Rs2Tile.isTileObjectReachable reads the wall edge between a reachable tile and the object;
         // Rs2TileObjectModel.isReachable() does not, and answers "reachable" across a wall.
@@ -185,15 +189,21 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         return true;
     }
 
-    /**
-     * The helper clicks a ground item without naming an action, which does nothing when the game's list
-     * of ground actions cannot be read (run of 2026-12-24T21-11-07: three minutes beside a bucket).
-     */
+    /** The helper clicks a ground item without naming an action, which depends on a list it may fail to read. */
     @Override
     public Optional<String> takeStepItem() {
+        if (Rs2Player.isMoving() || Rs2Dialogue.isInDialogue()) {
+            return Optional.empty();
+        }
+        return stepItem()
+                .filter(item -> Rs2Tile.isTileReachable(item.getWorldLocation()) && item.click(TAKE))
+                .map(Rs2TileItemModel::getName);
+    }
+
+    /** The nearest item on the ground that the active step asks for and the player lacks. */
+    private static Optional<Rs2TileItemModel> stepItem() {
         QuestStep step = activeStep().orElse(null);
-        if (!(step instanceof ItemStep) || ((ItemStep) step).getDefinedPoint() == null
-                || Rs2Player.isMoving() || Rs2Dialogue.isInDialogue()) {
+        if (!(step instanceof ItemStep) || ((ItemStep) step).getDefinedPoint() == null) {
             return Optional.empty();
         }
         WorldPoint spot = ((ItemStep) step).getDefinedPoint().getWorldPoint();
@@ -210,11 +220,18 @@ final class LiveQuestHelperControl implements QuestHelperControl {
                     .within(spot, ITEM_RADIUS)
                     .where(Rs2TileItemModel::isLootAble)
                     .nearestOnClientThread();
-            if (item != null && Rs2Tile.isTileReachable(item.getWorldLocation()) && item.click(TAKE)) {
-                return Optional.of(item.getName());
+            if (item != null) {
+                return Optional.of(item);
             }
         }
         return Optional.empty();
+    }
+
+    /** The step's item when it lies near but behind a shut door: the helper clicks it through the wall for ever. */
+    private static Optional<WorldPoint> walledOffItem(WorldPoint here) {
+        return stepItem().map(Rs2TileItemModel::getWorldLocation)
+                .filter(at -> at.getPlane() == here.getPlane() && at.distanceTo(here) <= ITEM_RADIUS)
+                .filter(at -> !Rs2Tile.isTileReachable(at));
     }
 
     /**
