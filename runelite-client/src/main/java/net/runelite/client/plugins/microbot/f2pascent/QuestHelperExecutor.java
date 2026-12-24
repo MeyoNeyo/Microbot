@@ -12,7 +12,8 @@ import net.runelite.api.coords.WorldPoint;
  * finished quest or a reached quest stage) decides when the part is over; the runner then calls
  * {@link #stop()}, which deselects the helper so it does not carry on into the next part.
  *
- * <p>Menu options the helper does not know but {@link QuestAnswers} does are picked here.
+ * <p>Menu options the helper does not know but {@link QuestAnswers} does are picked here,
+ * and the game's own "Start the ... quest?" is answered with yes, which not every helper does.
  *
  * <p>The helper pauses itself when it meets something it cannot automate (a manual step, an
  * unknown dialogue option, an NPC that is not there, no route). A pause that lasts longer than
@@ -112,6 +113,12 @@ public class QuestHelperExecutor implements StepExecutor {
             return walkRoundTheWall(entry.get());
         }
         List<String> menu = control.menuOptions();
+        if (!menu.isEmpty() && control.acceptQuestStart()) {
+            pausedSince = -1;
+            log.info(F2paLog.format("dialogue", "quest", quest.getName(), "picked", "start the quest"));
+            status = "Quest Helper: accepted the quest";
+            return Result.WORKING;
+        }
         Optional<String> answer = QuestAnswers.pick(quest, menu);
         if (answer.isPresent() && control.pickOption(answer.get())) {
             pausedSince = -1;
@@ -122,7 +129,8 @@ public class QuestHelperExecutor implements StepExecutor {
         if (isPause(scriptStatus)) {
             if (!menu.isEmpty() && !menu.equals(loggedMenu)) {
                 loggedMenu = menu;
-                log.warn(F2paLog.format("dialogue", "quest", quest.getName(), "shown", String.join(" | ", menu)));
+                log.warn(F2paLog.format("dialogue", "quest", quest.getName(), "asked", control.menuQuestion(),
+                        "shown", String.join(" | ", menu)));
             }
             long now = clock.getAsLong();
             if (pausedSince < 0) {

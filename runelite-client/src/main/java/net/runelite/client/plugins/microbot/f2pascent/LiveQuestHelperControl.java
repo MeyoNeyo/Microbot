@@ -140,6 +140,17 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     }
 
     @Override
+    public String menuQuestion() {
+        String question = Rs2Dialogue.getQuestion();
+        return question == null ? "" : question;
+    }
+
+    @Override
+    public boolean acceptQuestStart() {
+        return Rs2Dialogue.acceptQuestStartDialogue();
+    }
+
+    @Override
     public boolean pickOption(String option) {
         return Rs2Dialogue.clickOption(option, true);
     }

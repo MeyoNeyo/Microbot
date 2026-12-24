@@ -18,7 +18,7 @@ final class QuestAnswers {
                     "I need your help dealing with a vampyre",
                     "Yes, here you go",
                     "I'd best get going"),
-            Quest.DORICS_QUEST, List.of("Certainly, I'll be right back"),
+            Quest.DORICS_QUEST, List.of("Certainly, I'll be right back", "Yes."),
             Quest.GOBLIN_DIPLOMACY, List.of("Yes, he looks fat", "Okay, I'll be back soon"),
             // Sir Prysin's key menu: the drain opens the menu that has the way out.
             Quest.DEMON_SLAYER, List.of(

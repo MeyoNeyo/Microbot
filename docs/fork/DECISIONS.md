@@ -486,3 +486,9 @@ items are not banked first. A grave in the Wilderness, or one the player died on
 At Mining 3 a tin rock often takes longer than the 6 second wait. Each new click started the swing over and
 counted as a failed attempt, so the training failed after five. `GatherExecutor` now waits on while the
 player animates and the source is still there, at most 90 seconds per source.
+
+## 2026-12-24: "Start the ... quest?" is answered for every quest
+
+Doric's helper does not know the game's own yes/no question, so it paused there and the run ended.
+`QuestHelperExecutor` answers it for every quest through `Rs2Dialogue.acceptQuestStartDialogue()`. An unknown
+menu is now logged with its question too, and a walk logs its position and run energy every 20 seconds.

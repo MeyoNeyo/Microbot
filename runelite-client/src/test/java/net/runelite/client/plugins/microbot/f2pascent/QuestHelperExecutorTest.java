@@ -28,6 +28,8 @@ public class QuestHelperExecutorTest {
         boolean npcInSight;
         int talks;
         boolean walkSucceeds = true;
+        private boolean asksToStart;
+        private int accepted;
         java.util.List<String> menu = java.util.List.of();
         final java.util.List<String> picked = new java.util.ArrayList<>();
         final java.util.List<WorldPoint> walks = new java.util.ArrayList<>();
@@ -88,6 +90,22 @@ public class QuestHelperExecutorTest {
         @Override
         public java.util.List<String> menuOptions() {
             return menu;
+        }
+
+        @Override
+        public String menuQuestion() {
+            return asksToStart ? "Start the Doric's Quest quest?" : "Select an option";
+        }
+
+        @Override
+        public boolean acceptQuestStart() {
+            boolean asked = asksToStart;
+            if (asked) {
+                accepted++;
+                asksToStart = false;
+                menu = java.util.List.of();
+            }
+            return asked;
         }
 
         @Override
@@ -276,6 +294,21 @@ public class QuestHelperExecutorTest {
         vampyre.execute(step);
 
         assertEquals(java.util.List.of("I need your help dealing with a vampyre.", "Yes, here you go."), control.picked);
+    }
+
+    /** Run of 2026-12-24: Doric's helper does not know the game's own question and paused at it. */
+    @Test
+    public void theQuestionToStartAQuestIsAnsweredForEveryQuest() {
+        executor.execute(step);
+        control.scriptStatus = "Quest helper: paused, I don't know which dialogue option to pick here.";
+        control.menu = java.util.List.of("Yes.", "No.");
+        control.asksToStart = true;
+
+        assertEquals(StepExecutor.Result.WORKING, executor.execute(step));
+
+        assertEquals(1, control.accepted);
+        assertEquals("Quest Helper: accepted the quest", executor.status());
+        assertEquals(Optional.of("Yes."), QuestAnswers.pick(Quest.DORICS_QUEST, java.util.List.of("Yes.", "No.")));
     }
 
     /** Sir Prysin's first key menu shows no way out, the one behind the drain does; "go" beats "ask on". */
