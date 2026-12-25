@@ -307,7 +307,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         boolean clicked = clickAndWatch(doing, "pick up the " + name, () -> drop.click("Take"),
                 () -> Rs2Inventory.itemQuantity(id) > before,
                 () -> Microbot.getRs2TileItemCache().getStream().noneMatch(other -> other.getTileItem() == item),
-                TIMEOUT_MS);
+                pickUpTimeout(drop));
         // Behind the chatbox or a side panel: left lying, no reason to give the step up.
         return waiting(clicked ? doing : "Leaving the " + name + ", they cannot be clicked");
     }

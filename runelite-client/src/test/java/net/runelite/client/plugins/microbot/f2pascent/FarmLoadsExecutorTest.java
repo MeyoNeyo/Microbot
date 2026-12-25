@@ -28,7 +28,7 @@ import org.mockito.Mockito;
 public class FarmLoadsExecutorTest {
     private final Step step = new Step(F2pRoute.FARM_BIG_BONES, "Farm", Step.Kind.GATHER, Requirements.bankKnown(), List.of());
     private final FarmLoadsExecutor executor = new FarmLoadsExecutor(F2pRoute.GIANT_FROGS, "Giant frog",
-            ItemID.BIG_BONES, 52, "big bones", 2);
+            ItemID.BIG_BONES, 52, "big bones", 12);
     private int carried = 28;
     private int banked;
     private boolean bankOpen;

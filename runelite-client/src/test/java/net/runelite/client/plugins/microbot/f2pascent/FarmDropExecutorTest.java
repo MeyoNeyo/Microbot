@@ -119,27 +119,39 @@ public class FarmDropExecutorTest {
         assertEquals(2, bones);
     }
 
-    /** The user's wish for the giant frogs: two kills, then both drops. */
+    /** The user's wish for the giant frogs: others leave bones too, all of them go before the next fight. */
     @Test
-    public void withTwoKillsPerRoundTheDropsAreTakenAfterTheSecond() {
-        FarmDropExecutor rounds = new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken", ItemID.BONES, 9, "bones", 2);
-        global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt())).thenAnswer(i -> true);
+    public void everythingThatLiesThereGoesBeforeTheNextFight() {
+        int[] lying = {3};
+        Mockito.doAnswer(i -> lying[0] > 0 ? drop : null).when(itemQuery).nearestReachableOnClientThread();
+        Mockito.doAnswer(i -> {
+            lying[0]--;
+            bones++;
+            return true;
+        }).when(drop).click("Take");
+        FarmDropExecutor farm = new FarmDropExecutor(TrainMeleeExecutor.CHICKEN_PEN, "Chicken", ItemID.BONES, 9, "bones", 12);
 
-        rounds.execute(step);
-        when(npcQuery.nearestOnClientThread(Mockito.anyInt())).thenReturn(animal);
-        rounds.execute(step);
-        verify(animal, Mockito.times(2)).click("Attack");
-        verify(drop, never()).click("Take");
+        for (int tick = 0; tick < 3; tick++) {
+            farm.execute(step);
+        }
+        verify(animal, never()).click("Attack");
+        assertEquals(3, bones);
 
-        // The second one is fought, and falls.
-        player.when(Rs2Player::isInteracting).thenReturn(true);
-        rounds.execute(step);
-        player.when(Rs2Player::isInteracting).thenReturn(false);
-        rounds.execute(step);
-        assertEquals("Waiting for the chicken's drop", rounds.status());
-        when(npcQuery.nearestOnClientThread(Mockito.anyInt())).thenReturn(null);
-        rounds.execute(step);
-        verify(drop).click("Take");
+        farm.execute(step);
+        verify(animal).click("Attack");
+    }
+
+    @Test
+    public void aBoneSomeoneElseTookIsNoFailedAttempt() {
+        boneOnGround = true;
+        pickUpWorks = false;
+        when(drop.getTileItem()).thenReturn(mock(TileItem.class));
+        when(items.getStream()).thenAnswer(i -> java.util.stream.Stream.empty());
+
+        executor.execute(step);
+
+        assertEquals("Someone else took the bones", executor.status());
+        assertFalse(executor.missed());
     }
 
     /** Farming a drop loots after every kill, so each dying animal is waited for. */
@@ -158,6 +170,8 @@ public class FarmDropExecutorTest {
         boneOnGround = true;
         pickUpWorks = false;
 
+        // It still lies there.
+        when(items.getStream()).thenAnswer(i -> java.util.stream.Stream.of(drop));
         executor.execute(step);
 
         assertEquals("Could not pick up the bones (1/" + FarmDropExecutor.MAX_FAILED_ATTEMPTS + ")", executor.status());

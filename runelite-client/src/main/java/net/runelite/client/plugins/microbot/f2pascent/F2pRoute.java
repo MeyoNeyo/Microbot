@@ -134,8 +134,8 @@ public final class F2pRoute {
     /** The most to pay for each bead: about 10% above the live prices of 2026-12-25 (1108, 1185, 936, 1098). */
     static final Map<Integer, Integer> BEAD_PRICES = Map.of(ItemID.RED_BEAD, 1200, ItemID.YELLOW_BEAD, 1300,
             ItemID.BLACK_BEAD, 1030, ItemID.WHITE_BEAD, 1300);
-    /** Two inventories (the user's choice), with a few slots for what stays carried. */
-    static final int BIG_BONES = 52;
+    /** Two full inventories (the user's choice): the training packer leaves nothing else in them. */
+    static final int BIG_BONES = 56;
     /** Room to start a load with. */
     static final int BIG_BONES_LOAD = 15;
     /** Not among what a new account may not sell. */

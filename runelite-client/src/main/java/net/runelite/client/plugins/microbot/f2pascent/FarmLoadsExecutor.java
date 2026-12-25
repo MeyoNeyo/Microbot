@@ -16,8 +16,8 @@ public class FarmLoadsExecutor extends FarmDropExecutor {
     private final String dropName;
 
     public FarmLoadsExecutor(WorldPoint pen, String animal, int dropId, int total, String dropName,
-            int killsPerRound) {
-        super(pen, animal, dropId, total, dropName, killsPerRound);
+            int lootRadius) {
+        super(pen, animal, dropId, total, dropName, lootRadius);
         this.dropId = dropId;
         this.total = total;
         this.dropName = dropName;

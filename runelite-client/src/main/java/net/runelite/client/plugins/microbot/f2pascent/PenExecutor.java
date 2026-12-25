@@ -28,6 +28,7 @@ abstract class PenExecutor extends AttemptExecutor {
     /** A cow hits at most 1, but a fight once begun is not broken off: enter it with hitpoints to spare. */
     static final int REST_BELOW_HITPOINTS = 6;
     protected static final int TIMEOUT_MS = 3000;
+    private static final int IN_INVENTORY_MS = 800;
     /** How near the player the animal just killed lies. */
     private static final int DROP_DISTANCE = 2;
     private static final int ARRIVE_DISTANCE = 4;
@@ -209,14 +210,31 @@ abstract class PenExecutor extends AttemptExecutor {
         String name = drops.get(itemId);
         // The quantity, not the slots: a stack that grows (feathers) stays one slot.
         int before = Rs2Inventory.itemQuantity(itemId);
+        int walkMs = pickUpTimeout(drop);
         if (!drop.click("Take")) {
             // Left for now, no reason to give the step up: eight such clicks in a row would (run 2026-12-22).
             covered.add(drop.getTileItem());
             return Optional.of(waiting("Leaving the " + name + ", it cannot be clicked"));
         }
-        return Optional.of(sleepUntil(() -> Rs2Inventory.itemQuantity(itemId) > before, TIMEOUT_MS)
-                ? working("Picked up " + name)
+        TileItem item = drop.getTileItem();
+        sleepUntil(() -> Rs2Inventory.itemQuantity(itemId) > before || isGone(item), walkMs);
+        // The inventory may show it a moment after the ground no longer does.
+        if (sleepUntil(() -> Rs2Inventory.itemQuantity(itemId) > before, IN_INVENTORY_MS)) {
+            return Optional.of(working("Picked up " + name));
+        }
+        return Optional.of(isGone(item) ? waiting("Someone else took the " + name)
                 : failedAttempt("Could not pick up the " + name));
+    }
+
+    private static boolean isGone(TileItem item) {
+        return Microbot.getRs2TileItemCache().getStream().noneMatch(other -> other.getTileItem() == item);
+    }
+
+    /** With the time to walk there: a tile per game tick. */
+    protected static int pickUpTimeout(Rs2TileItemModel drop) {
+        WorldPoint here = Rs2Player.getWorldLocation();
+        WorldPoint there = drop.getWorldLocation();
+        return here == null || there == null ? TIMEOUT_MS : TIMEOUT_MS + 600 * Math.min(PEN_RADIUS, here.distanceTo(there));
     }
 
     protected final Result attack(WorldPoint pen, String animal, String purpose) {
