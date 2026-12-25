@@ -544,9 +544,10 @@ public class F2pRouteTest {
                 "quest-dorics-quest", F2pRoute.BUY_WOAD, F2pRoute.BUY_CHAINBODY, F2pRoute.GATHER_CABBAGE,
                 F2pRoute.WEAR_BKF_DISGUISE, "quest-black-knights-fortress", F2pRoute.MAKE_BLUE_DYE,
                 F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
-                F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.FARM_BIG_BONES, F2pRoute.SELL_BONES, F2pRoute.BUY_BEADS, "quest-imp-catcher",
+                F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.FARM_BIG_BONES, F2pRoute.SELL_BONES, F2pRoute.BUY_BEADS,
+                F2pRoute.BUY_SANDWICH_ITEMS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, "quest-imp-catcher",
                 F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
-                F2pRoute.BUY_SANDWICH_ITEMS, "quest-below-ice-mountain", F2pRoute.BUY_KNIGHTS_SWORD_ITEMS,
+                "quest-below-ice-mountain",
                 "quest-the-knights-sword");
 
         for (int i = 1; i < trips.size(); i++) {

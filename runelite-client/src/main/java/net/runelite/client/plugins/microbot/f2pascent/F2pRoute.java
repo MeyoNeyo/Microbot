@@ -438,6 +438,15 @@ public final class F2pRoute {
                         anyOf(allOf(BEADS.stream().map(id -> itemOwned(id, 1, "Bead " + id)).toArray(Requirement[]::new)),
                                 questDone(Quest.IMP_CATCHER)),
                         List.of(canPay(BEAD_PRICES))),
+                // In the same visit (the user's wish), for Below Ice Mountain and The Knight's Sword (smelting iron
+                // needs Smithing 15). Each quest's items are a step of their own, so a finished quest never sends
+                // the route back to buy its items.
+                gather(BUY_SANDWICH_ITEMS, "Buy bread and a knife",
+                        anyOf(allOf(itemOwned(ItemID.BREAD, 1, "Bread"), itemOwned(ItemID.KNIFE, 1, "Knife")),
+                                questStarted(Quest.BELOW_ICE_MOUNTAIN))),
+                gather(BUY_KNIGHTS_SWORD_ITEMS, "Buy 2 iron bars and a redberry pie",
+                        anyOf(allOf(itemOwned(ItemID.IRON_BAR, 2, "Iron bar"), itemOwned(ItemID.REDBERRY_PIE, 1, "Redberry pie")),
+                                questStarted(Quest.THE_KNIGHTS_SWORD))),
                 quest(Quest.IMP_CATCHER),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
                 // Food again for Ithoi (level 34).
@@ -445,17 +454,7 @@ public final class F2pRoute {
                         anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"),
                                 questStarted(Quest.THE_CORSAIR_CURSE))),
                 quest(Quest.THE_CORSAIR_CURSE),
-                // The Grand Exchange sells to a new account as well (run of 2026-12-25). First what little
-                // coins are left can buy: Below Ice Mountain's bread and knife, whose reward is 2,000 coins, and
-                // The Knight's Sword's iron bars (smelting iron needs Smithing 15) and pie. Each quest's items
-                // are a step of their own, so a finished quest never sends the route back to buy its items.
-                gather(BUY_SANDWICH_ITEMS, "Buy bread and a knife",
-                        anyOf(allOf(itemOwned(ItemID.BREAD, 1, "Bread"), itemOwned(ItemID.KNIFE, 1, "Knife")),
-                                questStarted(Quest.BELOW_ICE_MOUNTAIN))),
                 quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
-                gather(BUY_KNIGHTS_SWORD_ITEMS, "Buy 2 iron bars and a redberry pie",
-                        anyOf(allOf(itemOwned(ItemID.IRON_BAR, 2, "Iron bar"), itemOwned(ItemID.REDBERRY_PIE, 1, "Redberry pie")),
-                                questStarted(Quest.THE_KNIGHTS_SWORD))),
                 quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
                 // No Quest Helper exists for it: last before Dragon Slayer I, so it holds up only that.
                 quest(Quest.MUDFOOTS_BIG_ADVENTURE),

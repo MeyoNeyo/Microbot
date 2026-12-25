@@ -2,6 +2,7 @@ package net.runelite.client.plugins.microbot.f2pascent;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 
@@ -24,6 +25,10 @@ public class FarmDropExecutor extends PenExecutor {
     private final int quantity;
     private final String dropName;
     private final int lootRadius;
+    /** The drop shows a moment after the animal is gone. */
+    private static final long DROP_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(1200);
+    /** When one was last seen falling; {@code null} once its drop was looked for. */
+    private Long fellAt;
 
     public FarmDropExecutor(WorldPoint pen, String animal, int dropId, int quantity, String dropName) {
         this(pen, animal, dropId, quantity, dropName, LOOT_RADIUS);
@@ -64,9 +69,16 @@ public class FarmDropExecutor extends PenExecutor {
         // Everything that lies there goes before the next fight, also what others left.
         Optional<Result> picked = loot(lootRadius, Map.of(dropId, dropName));
         if (picked.isPresent()) {
+            fellAt = null;
             return picked.get();
         }
-        return near(pen, PEN_RADIUS) && isDying(animal) ? waiting("Waiting for the " + animal.toLowerCase() + "'s drop")
-                : attack(pen, animal, dropName);
+        if (near(pen, PEN_RADIUS) && isDying(animal)) {
+            fellAt = now();
+        }
+        if (fellAt != null && now() - fellAt < DROP_GRACE_NANOS) {
+            return waiting("Waiting for the " + animal.toLowerCase() + "'s drop");
+        }
+        fellAt = null;
+        return attack(pen, animal, dropName);
     }
 }

@@ -163,6 +163,11 @@ public class FarmDropExecutorTest {
 
         assertEquals("Waiting for the chicken's drop", executor.status());
         verify(animal, never()).click(anyString());
+
+        // Gone, the drop not there yet (run 34 went on to the next frog in that moment).
+        when(npcQuery.nearestOnClientThread(Mockito.anyInt())).thenReturn(null);
+        executor.execute(step);
+        verify(animal, never()).click(anyString());
     }
 
     @Test

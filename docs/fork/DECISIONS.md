@@ -646,3 +646,6 @@ other place still rests below 6 hitpoints. Two frogs are killed before both drop
 
 Run 33 filled the first inventory in about eight minutes, also with bones other players left lying. While farming, all
 bones within 12 tiles now go before the next fight (the user's wish); the training keeps its rounds of two kills.
+
+Run 34 sold the 56 bones for 16,072 coins within half a minute and bought the four beads. The later quests' items are
+bought in that same visit from now on (the user's wish).
