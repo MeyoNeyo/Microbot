@@ -81,6 +81,8 @@ public final class F2pRoute {
     public static final String TRAIN_COOKING = "train-cooking";
     public static final String COOK_FOOD = "cook-food";
     public static final String FARM_BIG_BONES = "farm-big-bones";
+    public static final String BUY_MEAT = "buy-cooked-meat";
+    public static final String BUY_DRAGON_SLAYER_ITEMS = "buy-dragon-slayer-items";
     public static final String SELL_BONES = "sell-big-bones";
     public static final String BUY_GEAR = "buy-gear";
     public static final String COOK_BRUTUS_FOOD = "cook-brutus-food";
@@ -136,6 +138,14 @@ public final class F2pRoute {
             ItemID.BLACK_BEAD, 1030, ItemID.WHITE_BEAD, 1300);
     /** Two full inventories (the user's choice): the training packer leaves nothing else in them. */
     static final int BIG_BONES = 56;
+    /** For The Corsair Curse and Below Ice Mountain. */
+    static final int MEAT_TO_BUY = 20;
+    static final int MEAT_PRICE = 65;
+    static final int STEEL_NAILS = 90;
+    static final int PLANKS = 3;
+    /** The most each kind costs together, well above the live prices of 2026-12-25: some hardly trade. */
+    static final Map<Integer, Integer> DRAGON_SLAYER_PRICES = Map.of(ItemID.BOWL_UNFIRED, 500, ItemID.WIZARDS_MIND_BOMB, 200,
+            ItemID.LOBSTER_POT, 450, ItemID.SILK, 40, ItemID.WOODPLANK, PLANKS * 200, ItemID.NAILS, STEEL_NAILS * 30);
     /** Room to start a load with. */
     static final int BIG_BONES_LOAD = 15;
     /** Not among what a new account may not sell. */
@@ -447,6 +457,16 @@ public final class F2pRoute {
                 gather(BUY_KNIGHTS_SWORD_ITEMS, "Buy 2 iron bars and a redberry pie",
                         anyOf(allOf(itemOwned(ItemID.IRON_BAR, 2, "Iron bar"), itemOwned(ItemID.REDBERRY_PIE, 1, "Redberry pie")),
                                 questStarted(Quest.THE_KNIGHTS_SWORD))),
+                // Saves farming and cooking it; without the coins it is cooked after all (cook-food).
+                gather(BUY_MEAT, "Buy " + MEAT_TO_BUY + " cooked meat",
+                        anyOf(itemOwned(ItemID.COOKED_MEAT, MEAT_TO_BUY, "Cooked meat"), questStarted(Quest.THE_CORSAIR_CURSE),
+                                cannotBuyYet(Map.of(ItemID.COOKED_MEAT, MEAT_TO_BUY * MEAT_PRICE), 0, GEAR_LEVEL))),
+                gather(BUY_DRAGON_SLAYER_ITEMS, "Buy the items for Dragon Slayer I",
+                        anyOf(allOf(itemOwned(ItemID.BOWL_UNFIRED, 1, "Unfired bowl"),
+                                        itemOwned(ItemID.WIZARDS_MIND_BOMB, 1, "Wizard's mind bomb"),
+                                        itemOwned(ItemID.LOBSTER_POT, 1, "Lobster pot"), itemOwned(ItemID.SILK, 1, "Silk"),
+                                        itemOwned(ItemID.WOODPLANK, PLANKS, "Plank"), itemOwned(ItemID.NAILS, STEEL_NAILS, "Steel nails")),
+                                questStarted(Quest.DRAGON_SLAYER_I), cannotBuyYet(DRAGON_SLAYER_PRICES, 0, GEAR_LEVEL))),
                 quest(Quest.IMP_CATCHER),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
                 // Food again for Ithoi (level 34).

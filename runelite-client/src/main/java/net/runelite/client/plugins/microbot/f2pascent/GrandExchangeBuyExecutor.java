@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import lombok.AllArgsConstructor;
 import lombok.Value;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
@@ -30,15 +31,23 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
 
     /** An item to buy: its id to count, its exact name to search for, how many, and the most to pay for one. */
     @Value
+    @AllArgsConstructor
     public static class Purchase {
         int itemId;
         String name;
         int quantity;
         int maxPrice;
+        /** Hardly traded: the most is offered right away, the exchange takes the cheapest seller anyway. */
+        boolean thin;
+
+        public Purchase(int itemId, String name, int quantity, int maxPrice) {
+            this(itemId, name, quantity, maxPrice, false);
+        }
     }
 
     /** The exchange may hand over more than one of an item as a note, of no use until a bank changed it. */
-    private static final Map<Integer, Integer> NOTES = Map.of(ItemID.IRON_BAR, ItemID.Cert.IRON_BAR);
+    private static final Map<Integer, Integer> NOTES = Map.of(ItemID.IRON_BAR, ItemID.Cert.IRON_BAR,
+            ItemID.COOKED_MEAT, ItemID.Cert.COOKED_MEAT, ItemID.WOODPLANK, ItemID.Cert.WOODPLANK);
 
     private final List<Purchase> purchases;
     private final LongSupplier clock;
@@ -118,7 +127,7 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
     /** {@value #PAST_PRICE_PERCENT}% above what buyers pay now, so it fills soon; the most to pay when that is not known. */
     private static int price(Purchase item) {
         WikiPrice now = Rs2GrandExchange.getRealTimePrices(item.getItemId());
-        return now == null || now.buyPrice <= 0 ? item.getMaxPrice()
+        return item.isThin() || now == null || now.buyPrice <= 0 ? item.getMaxPrice()
                 : Math.min(item.getMaxPrice(), now.buyPrice + Math.max(1, now.buyPrice * PAST_PRICE_PERCENT / 100));
     }
 
@@ -145,7 +154,8 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
 
     /** Worn counts: {@link GearKeeper} puts new gear on before the next item is bought. */
     private static int owned(Purchase item) {
-        return Rs2Inventory.count(item.getItemId()) + notes(item) + (Rs2Equipment.isWearing(item.getItemId()) ? 1 : 0);
+        // The quantity too: a stack (steel nails) is one slot.
+        return Math.max(Rs2Inventory.count(item.getItemId()), Rs2Inventory.itemQuantity(item.getItemId())) + notes(item) + (Rs2Equipment.isWearing(item.getItemId()) ? 1 : 0);
     }
 
     @Override

@@ -545,7 +545,8 @@ public class F2pRouteTest {
                 F2pRoute.WEAR_BKF_DISGUISE, "quest-black-knights-fortress", F2pRoute.MAKE_BLUE_DYE,
                 F2pRoute.MAKE_ORANGE_DYE, "quest-goblin-diplomacy", "quest-demon-slayer", F2pRoute.BUY_EYE_OF_NEWT, "quest-witchs-potion",
                 F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.FARM_BIG_BONES, F2pRoute.SELL_BONES, F2pRoute.BUY_BEADS,
-                F2pRoute.BUY_SANDWICH_ITEMS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, "quest-imp-catcher",
+                F2pRoute.BUY_SANDWICH_ITEMS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS,
+                F2pRoute.BUY_MEAT, F2pRoute.BUY_DRAGON_SLAYER_ITEMS, "quest-imp-catcher",
                 F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
                 "quest-below-ice-mountain",
                 "quest-the-knights-sword");
@@ -616,6 +617,21 @@ public class F2pRouteTest {
                 started.questStages(Map.of(Quest.BLACK_KNIGHTS_FORTRESS, 2)).build()).getCheck());
         assertEquals(Check.MET, cabbage.getDone().check(
                 started.questStages(Map.of(Quest.BLACK_KNIGHTS_FORTRESS, 3)).build()).getCheck());
+    }
+
+    @Test
+    public void whatDragonSlayerNeedsIsBoughtAsSoonAsItCanBePaid() {
+        Requirement done = step(F2pRoute.BUY_DRAGON_SLAYER_ITEMS).getDone();
+        AccountState.AccountStateBuilder account = AccountState.builder().bankKnown(true).quests(new java.util.HashMap<>(
+                Map.of(Quest.DRAGON_SLAYER_I, QuestState.NOT_STARTED))).levels(allSkills(24));
+        Map<Integer, Integer> bought = new java.util.HashMap<>(Map.of(ItemID.COINS, 6000, ItemID.BOWL_UNFIRED, 1,
+                ItemID.WIZARDS_MIND_BOMB, 1, ItemID.LOBSTER_POT, 1, ItemID.SILK, 1, ItemID.WOODPLANK, 3, ItemID.NAILS, 90));
+
+        assertEquals("poor", Check.MET, done.check(account.inventory(Map.of(ItemID.COINS, 1000)).build()).getCheck());
+        assertEquals(Check.MISSING, done.check(account.inventory(Map.of(ItemID.COINS, 6000)).build()).getCheck());
+        assertEquals(Check.MET, done.check(account.inventory(bought).build()).getCheck());
+        bought.put(ItemID.NAILS, 30);
+        assertEquals("too few nails", Check.MISSING, done.check(account.inventory(bought).build()).getCheck());
     }
 
     @Test

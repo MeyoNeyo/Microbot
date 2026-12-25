@@ -118,6 +118,8 @@ public final class Ledger {
                     ItemID.COOKED_MEAT)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), uses(ItemID.CLAY, ItemID.COPPER_ORE, ItemID.IRON_ORE)),
             Map.entry(F2pRoute.FARM_BIG_BONES, gains(F2pRoute.FOR_SALE.keySet(), F2pRoute.BIG_BONES_LOAD)),
+            Map.entry(F2pRoute.BUY_MEAT, gains(Set.of(ItemID.COOKED_MEAT), F2pRoute.MEAT_TO_BUY)),
+            Map.entry(F2pRoute.BUY_DRAGON_SLAYER_ITEMS, gains(F2pRoute.DRAGON_SLAYER_PRICES.keySet(), 8)),
             Map.entry(F2pRoute.SELL_BONES, uses(ItemID.BIG_BONES)),
             Map.entry(F2pRoute.BUY_BEADS, gains(Set.copyOf(F2pRoute.BEADS), 4)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), uses(F2pRoute.BEADS.stream().mapToInt(i -> i).toArray())));
@@ -164,7 +166,7 @@ public final class Ledger {
                     .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
 
     /** Steps that pay: all coins in the bank are taken along. */
-    static final Set<String> PURCHASES = Set.of(F2pRoute.BUY_GEAR, F2pRoute.BUY_SPADE, F2pRoute.BUY_PINK_SKIRT, F2pRoute.BUY_POTS,
+    static final Set<String> PURCHASES = Set.of(F2pRoute.BUY_GEAR, F2pRoute.BUY_MEAT, F2pRoute.BUY_DRAGON_SLAYER_ITEMS, F2pRoute.BUY_SPADE, F2pRoute.BUY_PINK_SKIRT, F2pRoute.BUY_POTS,
             F2pRoute.BUY_BEERS, F2pRoute.BUY_ROPE, F2pRoute.BUY_BEADS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS,
             F2pRoute.BUY_SANDWICH_ITEMS, F2pRoute.BUY_HAMMER, F2pRoute.BUY_MED_HELM, F2pRoute.BUY_WOAD,
             F2pRoute.BUY_CHAINBODY, F2pRoute.BUY_EYE_OF_NEWT, F2pRoute.MAKE_YELLOW_DYE, F2pRoute.MAKE_RED_DYE,

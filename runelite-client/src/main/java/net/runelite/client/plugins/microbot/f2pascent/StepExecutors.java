@@ -89,6 +89,15 @@ public final class StepExecutors {
                 new GrandExchangeBuyExecutor.Purchase(ItemID.YELLOW_BEAD, "Yellow bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.YELLOW_BEAD)),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.BLACK_BEAD, "Black bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.BLACK_BEAD)),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.WHITE_BEAD, "White bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.WHITE_BEAD)))));
+        executors.put(F2pRoute.BUY_MEAT, new GrandExchangeBuyExecutor(List.of(
+                new GrandExchangeBuyExecutor.Purchase(ItemID.COOKED_MEAT, "Cooked meat", F2pRoute.MEAT_TO_BUY, F2pRoute.MEAT_PRICE, true))));
+        executors.put(F2pRoute.BUY_DRAGON_SLAYER_ITEMS, new GrandExchangeBuyExecutor(List.of(
+                new GrandExchangeBuyExecutor.Purchase(ItemID.BOWL_UNFIRED, "Unfired bowl", 1, 500, true),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.WIZARDS_MIND_BOMB, "Wizard's mind bomb", 1, 200, true),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.LOBSTER_POT, "Lobster pot", 1, 450, true),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.SILK, "Silk", 1, 40),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.WOODPLANK, "Plank", F2pRoute.PLANKS, 200),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.NAILS, "Steel nails", F2pRoute.STEEL_NAILS, 30))));
         executors.put(F2pRoute.BUY_KNIGHTS_SWORD_ITEMS, new GrandExchangeBuyExecutor(List.of(
                 new GrandExchangeBuyExecutor.Purchase(ItemID.IRON_BAR, "Iron bar", 2, IRON_BAR_MAX_PRICE),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.REDBERRY_PIE, "Redberry pie", 1, FOOD_MAX_PRICE))));

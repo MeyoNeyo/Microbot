@@ -648,4 +648,6 @@ Run 33 filled the first inventory in about eight minutes, also with bones other 
 bones within 12 tiles now go before the next fight (the user's wish); the training keeps its rounds of two kills.
 
 Run 34 sold the 56 bones for 16,072 coins within half a minute and bought the four beads. The later quests' items are
-bought in that same visit from now on (the user's wish).
+bought in that same visit from now on (the user's wish): bread, knife, iron bars, pie, 20 cooked meat instead of cooking
+it, and Dragon Slayer I's bowl, mind bomb, lobster pot, silk, planks and nails. What hardly trades (meat, bowl, mind
+bomb, lobster pot) is bid for at its ceiling at once. The quest's own kit, and the training its gate asks for, are still to be built.
