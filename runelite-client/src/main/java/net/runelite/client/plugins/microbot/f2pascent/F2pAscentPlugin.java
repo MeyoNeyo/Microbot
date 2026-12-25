@@ -57,6 +57,8 @@ public class F2pAscentPlugin extends Plugin {
     /** Where the player last stood outside an instance: the grave of a death inside one stands near its entrance. */
     private WorldPoint lastOutside;
 
+    private final Respawn respawn = new Respawn();
+
     private final BrutusDodger brutusDodger = new BrutusDodger();
 
     @Provides
@@ -82,6 +84,7 @@ public class F2pAscentPlugin extends Plugin {
     /** With new helpers each time, so what they gave up on is tried again after a restart. */
     private void startRunner() {
         runner.leaveDomainWith(new LiveDomainExit());
+        runner.waitForRespawn(respawn);
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
         runner.prepare(preps(playtime, deaths));
@@ -113,6 +116,7 @@ public class F2pAscentPlugin extends Plugin {
     public void onActorDeath(ActorDeath event) {
         Player local = client.getLocalPlayer();
         if (local != null && event.getActor() == local) {
+            respawn.died(local.getWorldLocation());
             boolean inInstance = client.getTopLevelWorldView().isInstance();
             deaths.record(inInstance && lastOutside != null ? lastOutside : local.getWorldLocation(), Instant.now());
             CompletableFuture.runAsync(deaths::save);

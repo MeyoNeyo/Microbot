@@ -10,9 +10,11 @@ import ch.qos.logback.core.read.ListAppender;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
+import net.runelite.api.coords.WorldPoint;
 import org.junit.Test;
 import org.slf4j.LoggerFactory;
 
@@ -245,6 +247,29 @@ public class F2pAscentRunnerTest {
 
         assertEquals(0, room.makes);
         assertEquals(1, bank.calls);
+    }
+
+    /** Run 2026-12-25T22-15-10: the walk to Death began before the respawn, from the spot of the death. */
+    @Test
+    public void nothingIsDoneBetweenADeathAndTheRespawn() {
+        FixedExecutor bank = new FixedExecutor(StepExecutor.Result.WORKING);
+        F2pAscentRunner runner = new F2pAscentRunner(new F2pAscentScript(), () -> Map.of(F2pRoute.BANK_SNAPSHOT, bank));
+        FakeRoom grave = new FakeRoom();
+        grave.due = true;
+        runner.prepare(grave);
+        WorldPoint swamp = new WorldPoint(3192, 3180, 0);
+        AtomicReference<WorldPoint> here = new AtomicReference<>(swamp);
+        Respawn respawn = new Respawn(() -> 0, () -> 25, here::get);
+        runner.waitForRespawn(respawn);
+        respawn.died(swamp);
+
+        runner.act(snapshot(false));
+
+        assertEquals("the grave waits too", 0, grave.makes);
+        assertEquals(0, bank.calls);
+        here.set(new WorldPoint(3221, 3220, 0));
+        runner.act(snapshot(false));
+        assertEquals(1, grave.makes);
     }
 
     @Test

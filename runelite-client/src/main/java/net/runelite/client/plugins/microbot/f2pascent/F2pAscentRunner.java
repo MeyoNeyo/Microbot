@@ -75,6 +75,9 @@ public class F2pAscentRunner extends Script {
     /** Out of Death's Domain; none until the plugin hands it over. */
     private volatile DomainExit domainExit;
 
+    /** Known from the game's death event; none until the plugin hands it over. */
+    private volatile Respawn respawn;
+
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
         this(reader, StepExecutors::create);
@@ -94,6 +97,11 @@ public class F2pAscentRunner extends Script {
     /** Leaves Death's Domain before anything else is done, also after a failed step. */
     void leaveDomainWith(DomainExit domainExit) {
         this.domainExit = domainExit;
+    }
+
+    /** Does nothing between a death and the respawn. */
+    void waitForRespawn(Respawn respawn) {
+        this.respawn = respawn;
     }
 
     /** Eats when health runs low, before anything else, even in the middle of a quest's fight. */
@@ -156,6 +164,10 @@ public class F2pAscentRunner extends Script {
      */
     void act(Optional<F2pAscentScript.Snapshot> snapshot, BooleanSupplier ready) {
         quick = false;
+        Respawn back = respawn;
+        if (back != null && back.pending()) {
+            return;
+        }
         DomainExit exit = domainExit;
         if (exit != null && snapshot.isPresent() && exit.inside()) {
             stopActive();
