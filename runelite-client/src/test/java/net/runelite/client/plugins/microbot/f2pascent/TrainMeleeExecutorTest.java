@@ -404,6 +404,43 @@ public class TrainMeleeExecutorTest {
         covered.forEach(item -> Mockito.verify(item, times(1)).click("Take"));
     }
 
+    /** Run 2026-12-25T23-14-07: twice in two minutes; on its own tile a drop is in the middle of the view. */
+    @Test
+    public void lootBehindAPanelIsWalkedUpToAndTakenFromItsOwnTile() {
+        WorldPoint at = TrainMeleeExecutor.CHICKEN_PEN.dx(2);
+        Rs2TileItemModel covered = drop(ItemID.FEATHER, at);
+        Mockito.doAnswer(i -> {
+            if (here.equals(at)) {
+                ground.remove(covered);
+                carried.merge(ItemID.FEATHER, 1, Integer::sum);
+            }
+            return here.equals(at);
+        }).when(covered).click("Take");
+        walker.when(() -> Rs2Walker.walkTo(at, 0)).thenAnswer(i -> {
+            here = at;
+            return true;
+        });
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        assertEquals("Walked up to the feathers that could not be clicked", executor.status());
+        assertFalse(executor.missed());
+        tick();
+
+        assertEquals(1, (int) carried.get(ItemID.FEATHER));
+    }
+
+    @Test
+    public void lootBehindAPanelThatCannotBeWalkedToIsLeft() {
+        Rs2TileItemModel covered = drop(ItemID.FEATHER, TrainMeleeExecutor.CHICKEN_PEN.dx(2));
+        Mockito.doReturn(false).when(covered).click("Take");
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        assertEquals("Leaving the feathers, they cannot be clicked", executor.status());
+        tick();
+
+        Mockito.verify(covered, times(1)).click("Take");
+    }
+
     /** The camera has turned or the player moved by then: it may well be in view. */
     @Test
     public void lootThatWasCoveredIsTriedAgainInTheNextRound() {

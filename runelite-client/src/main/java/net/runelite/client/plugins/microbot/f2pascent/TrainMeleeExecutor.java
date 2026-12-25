@@ -26,6 +26,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tabs.Rs2Tab;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
+import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import net.runelite.client.plugins.microbot.util.widget.Rs2Widget;
 
 /**
@@ -335,7 +336,13 @@ public class TrainMeleeExecutor extends PenExecutor {
                 () -> Rs2Inventory.itemQuantity(id) > before,
                 () -> Microbot.getRs2TileItemCache().getStream().noneMatch(other -> other.getTileItem() == item),
                 pickUpTimeout(drop));
-        // Behind the chatbox or a side panel: left lying, no reason to give the step up.
+        WorldPoint at = drop.getWorldLocation();
+        if (!clicked && !near(at, 0) && Rs2Walker.walkTo(at, 0)) {
+            // Behind the chatbox or a side panel, but in the middle of the view from its own tile: one more try.
+            tried.remove(item);
+            return waiting("Walked up to the " + name + " that could not be clicked");
+        }
+        // Still behind them: left lying, no reason to give the step up.
         return waiting(clicked ? doing : "Leaving the " + name + ", they cannot be clicked");
     }
 
