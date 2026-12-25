@@ -109,6 +109,21 @@ public class GrandExchangeSellExecutorTest {
         assertEquals(0, bankedRubies);
     }
 
+    /** Five loads of one item: read as one id, but each takes a slot. */
+    @Test
+    public void noMoreOffersThanSlotsAreOpen() {
+        buyers = false;
+        bank.when(() -> Rs2Bank.withdrawAll(ItemID.UNCUT_RUBY)).thenAnswer(i -> {
+            carried.put(ItemID.UNCUT_RUBY, 28); // the bank never runs out
+            return true;
+        });
+        bankedRubies = 1;
+
+        run(60);
+
+        ge.verify(() -> Rs2GrandExchange.sellItem(anyString(), anyInt(), anyInt()), Mockito.times(3));
+    }
+
     @Test
     public void whatNobodyBuysEndsTheStepAfterThePatience() {
         buyers = false;

@@ -16,6 +16,7 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.Microbot;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
+import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
@@ -235,6 +236,17 @@ abstract class PenExecutor extends AttemptExecutor {
         WorldPoint here = Rs2Player.getWorldLocation();
         WorldPoint there = drop.getWorldLocation();
         return here == null || there == null ? TIMEOUT_MS : TIMEOUT_MS + 600 * Math.min(PEN_RADIUS, here.distanceTo(there));
+    }
+
+    /** One action towards all of an item in the nearest bank. */
+    protected final Result bankAll(int itemId, String name) {
+        int carried = Rs2Inventory.count(itemId);
+        if (!Rs2Bank.isOpen()) {
+            return Rs2Bank.walkToBankAndUseBank() && Rs2Bank.isOpen() ? working("Bank opened for " + carried + " " + name)
+                    : failedAttempt("Could not reach a bank for the " + name);
+        }
+        return Rs2Bank.depositAll(itemId) && sleepUntil(() -> Rs2Inventory.count(itemId) == 0, TIMEOUT_MS)
+                ? working("Banked " + carried + " " + name) : failedAttempt("Could not bank the " + name);
     }
 
     protected final Result attack(WorldPoint pen, String animal, String purpose) {

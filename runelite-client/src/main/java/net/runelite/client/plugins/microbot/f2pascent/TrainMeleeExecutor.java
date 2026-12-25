@@ -94,16 +94,18 @@ public class TrainMeleeExecutor extends PenExecutor {
         /** Rests below this; 0 fights on until death, which costs nothing with all else in the bank. */
         int restBelow;
         int respawnPatienceSeconds;
+        /** The bones to save go to the bank before any is buried; otherwise they are saved once Prayer is there. */
+        boolean saveFirst;
     }
 
     static final Place CHICKENS = new Place(CHICKEN_PEN, ANIMAL, ItemID.BONES, LOOT, KILLS_PER_ROUND, LOOT_RADIUS,
-            PRAYER_TARGET, REST_BELOW_HITPOINTS, 0);
+            PRAYER_TARGET, REST_BELOW_HITPOINTS, 0, false);
     /**
      * Seven times a chicken's hitpoints, so a hard hit is not wasted, and big bones every time (the user's choice).
      * Eight of them, back 30 seconds after they fall. They stand far apart: two are killed, then both drops are taken (the user's wish). Dragon Slayer I asks for Prayer 31.
      */
     static final Place GIANT_FROGS = new Place(F2pRoute.GIANT_FROGS, "Giant frog", ItemID.BIG_BONES,
-            Map.of(ItemID.BIG_BONES, "big bones"), 2, PEN_RADIUS, 31, 0, 90);
+            Map.of(ItemID.BIG_BONES, "big bones"), 2, PEN_RADIUS, 31, 0, 90, true);
 
     private final Place place;
     private final Map<Skill, Integer> targets;
@@ -139,7 +141,11 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     TrainMeleeExecutor(Place place, int level) {
-        this(place, Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level), 0, System::nanoTime,
+        this(place, level, 0);
+    }
+
+    TrainMeleeExecutor(Place place, int level, int bonesToSave) {
+        this(place, Map.of(Skill.STRENGTH, level, Skill.ATTACK, level, Skill.DEFENCE, level), bonesToSave, System::nanoTime,
                 (lastKill, target) -> PenSight.read(place.getAnimal(), READ, lastKill, target));
     }
 
@@ -198,6 +204,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         int level = sight.getLevels().get(skill);
         return watchFight(name(skill) + " " + level + "/" + goal(skill, level))
                 .or(() -> trainsPrayer() || bonesToSave > 0 ? lootRound() : Optional.empty())
+                .or(this::bankBones)
                 .or(this::bury)
                 .or(() -> setStyle(skill))
                 .or(this::getReady)
@@ -276,7 +283,27 @@ public class TrainMeleeExecutor extends PenExecutor {
     }
 
     private boolean trainsPrayer() {
-        return sight.getLevels().get(Skill.PRAYER) < place.getPrayerTarget();
+        return sight.getLevels().get(Skill.PRAYER) < place.getPrayerTarget() && !isSavingFirst();
+    }
+
+    private boolean isSavingFirst() {
+        return place.isSaveFirst() && Rs2Bank.count(place.getBones()) < bonesToSave;
+    }
+
+    /** A full inventory of the bones to save, or the last of them; empty when there is nothing to bank. */
+    private Optional<Result> bankBones() {
+        if (!place.isSaveFirst() || bonesToSave == 0) {
+            return Optional.empty();
+        }
+        int carried = Rs2Inventory.count(place.getBones());
+        if (carried > 0 && isSavingFirst()
+                && (Rs2Inventory.isFull() || carried + Rs2Bank.count(place.getBones()) >= bonesToSave)) {
+            return Optional.of(slowly(bankAll(place.getBones(), place.getLoot().get(place.getBones()))));
+        }
+        if (Rs2Bank.isOpen()) {
+            Rs2Bank.closeBank();
+        }
+        return Optional.empty();
     }
 
     /** With a full inventory only what stacks on what is carried. */

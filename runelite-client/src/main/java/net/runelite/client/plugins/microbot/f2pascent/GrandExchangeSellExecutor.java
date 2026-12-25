@@ -28,6 +28,8 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
     private final Supplier<Set<Integer>> offers;
     /** The last offer placed or collected. */
     private long offerSince = NOT_WAITING;
+    /** Offers placed since the last coins were collected. */
+    private int placed;
 
     public GrandExchangeSellExecutor(Map<Integer, String> items) {
         this(items, System::currentTimeMillis, AccountStateReader::sellOffers);
@@ -55,14 +57,12 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
         }
         if (next.isEmpty() && offered.isEmpty()) {
             offerSince = NOT_WAITING;
+            placed = 0;
             return close("Sold everything there was to sell");
         }
         Optional<Result> opening = open("to sell");
         if (opening.isPresent()) {
             return opening.get();
-        }
-        if (next.isPresent() && offered.size() < SLOTS) {
-            return offer(next.get());
         }
         if (Rs2GrandExchange.hasSoldOffer()) {
             int before = Rs2Inventory.itemQuantity(ItemID.COINS);
@@ -71,8 +71,13 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
                 return failedAttempt("Could not collect the coins");
             }
             sleepUntil(() -> !Rs2GrandExchange.hasSoldOffer(), COLLECT_TIMEOUT_MS);
+            placed = 0;
             offerSince = clock.getAsLong();
             return working("Collected " + (Rs2Inventory.itemQuantity(ItemID.COINS) - before) + " coins");
+        }
+        // Counted, not only read: several offers of one item are one id.
+        if (next.isPresent() && Math.max(offered.size(), placed) < SLOTS) {
+            return offer(next.get());
         }
         if (offerSince == NOT_WAITING) {
             offerSince = clock.getAsLong();
@@ -111,6 +116,7 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
                 || !sleepUntil(() -> offers.get().contains(id) && Rs2Inventory.count(id) == 0, COLLECT_TIMEOUT_MS)) {
             return failedAttempt("Could not offer the " + name + " for sale");
         }
+        placed++;
         offerSince = clock.getAsLong();
         return working("Offered " + quantity + " " + name + " for " + price + " gp each");
     }

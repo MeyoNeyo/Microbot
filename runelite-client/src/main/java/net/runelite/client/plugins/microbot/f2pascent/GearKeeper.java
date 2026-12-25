@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
@@ -26,6 +27,9 @@ final class GearKeeper implements Prep {
     /** All that is ever dropped; Silverlight goes to the bank ({@link Ledger#BANK_AFTER}). */
     private static final Set<Integer> STARTER = F2pRoute.STARTER_LOADOUT.getWear().stream()
             .flatMap(wear -> wear.getItemIds().stream()).collect(Collectors.toUnmodifiableSet());
+
+    private static final Set<EquipmentInventorySlot> ARMOUR = Set.of(EquipmentInventorySlot.HEAD, EquipmentInventorySlot.BODY,
+            EquipmentInventorySlot.LEGS);
 
     private final Loadout gear;
     private int failedAttempts;
@@ -119,8 +123,10 @@ final class GearKeeper implements Prep {
     /** What would improve the slot, best first: everything when it is empty, nothing when the loadout does not know what is on. */
     private static int[] better(Loadout.Wear wear) {
         List<Integer> ids = wear.getItemIds();
+        // Armour this route does not know is a disguise's (Black Knights' Fortress) and worse; a strange weapon is someone's choice.
+        int unknown = ARMOUR.contains(wear.getSlot()) ? ids.size() : 0;
         long count = !Rs2Equipment.isWearing(wear.getSlot()) ? ids.size()
-                : ids.stream().filter(Rs2Equipment::isWearing).findFirst().map(ids::indexOf).orElse(0);
+                : ids.stream().filter(Rs2Equipment::isWearing).findFirst().map(ids::indexOf).orElse(unknown);
         return ids.stream().limit(count).mapToInt(Integer::intValue).toArray();
     }
 }

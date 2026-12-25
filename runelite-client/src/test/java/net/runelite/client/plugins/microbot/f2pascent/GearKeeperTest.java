@@ -78,7 +78,8 @@ public class GearKeeperTest {
     public void aBetterSwordReplacesTheLesserOne() {
         GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
         weaponWorn = true;
-        int[] better = {ItemID.MITHRIL_SCIMITAR, ItemID.SILVERLIGHT};
+        int[] better = {ItemID.RUNE_SWORD, ItemID.ADAMANT_SCIMITAR, ItemID.MITHRIL_SCIMITAR,
+                ItemID.SILVERLIGHT};
         boolean[] scimitarWorn = new boolean[1];
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenAnswer(i -> !scimitarWorn[0]);
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenAnswer(i -> scimitarWorn[0]);
@@ -102,13 +103,26 @@ public class GearKeeperTest {
         GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
         weaponWorn = true;
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenReturn(true);
-        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.MITHRIL_SCIMITAR, ItemID.SILVERLIGHT})).thenReturn(true);
+        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.RUNE_SWORD, ItemID.ADAMANT_SCIMITAR, ItemID.MITHRIL_SCIMITAR,
+                ItemID.SILVERLIGHT})).thenReturn(true);
         assertTrue(upgrading.due(step, account));
 
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenReturn(false);
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenReturn(true);
         inventory.when(() -> Rs2Inventory.count(ItemID.SILVERLIGHT)).thenReturn(1);
         assertFalse(upgrading.due(step, account));
+    }
+
+    /** The iron chainbody of the Black Knights' Fortress must not keep the adamant platebody off. */
+    @Test
+    public void adamantReplacesADisguisesArmour() {
+        GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
+        weaponWorn = true;
+        equipment.when(() -> Rs2Equipment.isWearing(EquipmentInventorySlot.BODY)).thenReturn(true);
+        assertFalse(upgrading.due(step, account));
+
+        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.ADAMANT_PLATEBODY})).thenReturn(true);
+        assertTrue(upgrading.due(step, account));
     }
 
     @Test

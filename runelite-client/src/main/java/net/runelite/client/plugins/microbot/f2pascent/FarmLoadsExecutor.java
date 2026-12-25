@@ -1,7 +1,5 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
-import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
-
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
@@ -28,7 +26,7 @@ public class FarmLoadsExecutor extends FarmDropExecutor {
         int carried = Rs2Inventory.count(dropId);
         int wanted = total - Rs2Bank.count(dropId);
         if (carried < wanted && carried > 0 && Rs2Inventory.isFull()) {
-            return store(carried);
+            return bankAll(dropId, dropName);
         }
         if (Rs2Bank.isOpen()) {
             Rs2Bank.closeBank();
@@ -45,16 +43,5 @@ public class FarmLoadsExecutor extends FarmDropExecutor {
     @Override
     protected int respawnPatienceSeconds() {
         return TrainMeleeExecutor.GIANT_FROGS.getRespawnPatienceSeconds();
-    }
-
-    private Result store(int carried) {
-        if (!Rs2Bank.isOpen()) {
-            return Rs2Bank.walkToBankAndUseBank() && Rs2Bank.isOpen()
-                    ? working("Bank opened for " + carried + " " + dropName)
-                    : failedAttempt("Could not reach a bank for the " + dropName);
-        }
-        return Rs2Bank.depositAll(dropId) && sleepUntil(() -> Rs2Inventory.count(dropId) == 0, TIMEOUT_MS)
-                ? working("Banked " + carried + " " + dropName)
-                : failedAttempt("Could not bank the " + dropName);
     }
 }

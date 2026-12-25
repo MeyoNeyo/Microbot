@@ -70,7 +70,7 @@ final class GraveCollector implements Prep {
     /** Instances are built from here on; the walker cannot come there, and the grave stands outside. */
     private static final String BRING = "Bring my items here now";
     private static final int INSTANCES_FROM_X = 6400;
-    private static final Set<String> TRAINING = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30);
+    private static final Set<String> TRAINING = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30, F2pRoute.MELEE_40);
     private static final int FREE_ITEMS_ONLY = 0;
     /** Close enough that the nearest grave is the player's own. */
     private static final int AT_THE_SPOT = 5;

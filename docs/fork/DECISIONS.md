@@ -651,3 +651,11 @@ Run 34 sold the 56 bones for 16,072 coins within half a minute and bought the fo
 bought in that same visit from now on (the user's wish): bread, knife, iron bars, pie, 20 cooked meat instead of cooking
 it, and Dragon Slayer I's bowl, mind bomb, lobster pot, silk, planks and nails. What hardly trades (meat, bowl, mind
 bomb, lobster pot) is bid for at its ceiling at once. The quest's own kit, and the training its gate asks for, are still to be built.
+
+## 2026-12-25: gear for Elvarg, paid with the training's bones
+
+The user's plan. The training to 30 saves its first 140 big bones (five inventories, about 40,000 coins) and buries the
+rest; at 30 they are sold for an adamant scimitar, helm, platebody and platelegs. The training to 40 buries all its
+bones up to Prayer 31. At 40 the route buys a rune shortsword (Elvarg defends worst against stabs, and it costs less than the
+scimitar), 20 lobsters and a strength potion, and leaves 12,000 coins for the ship and Wormbrain's map piece. The fight
+itself, Smithing 34 and Crafting 8 are still to be built.

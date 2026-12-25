@@ -26,7 +26,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 @Slf4j
 final class TrainingPacker implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
-    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30, F2pRoute.FARM_BIG_BONES);
+    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30, F2pRoute.MELEE_40, F2pRoute.FARM_BIG_BONES);
     private static final int BANK_TIMEOUT_MS = 3000;
 
     private final Loadout gear;

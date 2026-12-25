@@ -47,7 +47,8 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
 
     /** The exchange may hand over more than one of an item as a note, of no use until a bank changed it. */
     private static final Map<Integer, Integer> NOTES = Map.of(ItemID.IRON_BAR, ItemID.Cert.IRON_BAR,
-            ItemID.COOKED_MEAT, ItemID.Cert.COOKED_MEAT, ItemID.WOODPLANK, ItemID.Cert.WOODPLANK);
+            ItemID.COOKED_MEAT, ItemID.Cert.COOKED_MEAT, ItemID.WOODPLANK, ItemID.Cert.WOODPLANK,
+            ItemID.LOBSTER, ItemID.Cert.LOBSTER);
 
     private final List<Purchase> purchases;
     private final LongSupplier clock;

@@ -202,6 +202,45 @@ public class TrainMeleeExecutorTest {
         return executor.status();
     }
 
+    /** The user's plan for the giant frogs: the first bones are for sale, only then Prayer. */
+    @Test
+    public void bonesToSellAreBankedBeforeAnyIsBuried() {
+        TrainMeleeExecutor saver = new TrainMeleeExecutor(new TrainMeleeExecutor.Place(TrainMeleeExecutor.CHICKEN_PEN, "Chicken",
+                ItemID.BONES, TrainMeleeExecutor.LOOT, 2, 5, 31, 0, 0, true), Map.of(Skill.STRENGTH, 20), 5, () -> this.nanos, this::look);
+        style = 1;
+        boolean[] open = new boolean[1];
+        int[] banked = {0};
+        bank.when(Rs2Bank::isOpen).thenAnswer(i -> open[0]);
+        bank.when(Rs2Bank::closeBank).thenAnswer(i -> !(open[0] = false));
+        bank.when(Rs2Bank::walkToBankAndUseBank).thenAnswer(i -> open[0] = true);
+        bank.when(() -> Rs2Bank.count(ItemID.BONES)).thenAnswer(i -> banked[0]);
+        bank.when(() -> Rs2Bank.depositAll(ItemID.BONES)).thenAnswer(i -> {
+            banked[0] += carried.remove(ItemID.BONES);
+            return true;
+        });
+
+        carried.put(ItemID.BONES, 4);
+        saver.execute(step);
+        assertEquals("not a load yet, and not buried", 4, (int) carried.get(ItemID.BONES));
+
+        fighting = false;
+        carried.put(ItemID.BONES, 5);
+        for (int tick = 0; tick < 4 && banked[0] == 0; tick++) {
+            pass(4000);
+            saver.execute(step);
+        }
+        assertEquals(5, banked[0]);
+        assertEquals(0, prayerXp);
+
+        carried.put(ItemID.BONES, 1);
+        for (int tick = 0; tick < 4 && prayerXp == 0; tick++) {
+            pass(4000);
+            fighting = false;
+            saver.execute(step);
+        }
+        assertEquals("the next ones are for Prayer", 4, prayerXp);
+    }
+
     @Test
     public void trainsInRoundsOfFiveStrengthFirst() {
         levels.putAll(Map.of(Skill.STRENGTH, 1, Skill.ATTACK, 1, Skill.DEFENCE, 1));
