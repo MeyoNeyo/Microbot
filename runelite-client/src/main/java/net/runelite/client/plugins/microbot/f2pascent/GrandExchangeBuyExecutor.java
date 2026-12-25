@@ -81,6 +81,14 @@ public class GrandExchangeBuyExecutor extends ExchangeExecutor {
             offerSince = NOT_WAITING;
             return close("Bought all " + purchases.size() + " kinds of item");
         }
+        // The bank remembered from the last session can miss what was banked just before it ended.
+        if (Rs2Bank.getBankLiveEpoch() == 0) {
+            return Rs2Bank.walkToBankAndUseBank() ? working("Looked in the bank before buying")
+                    : failedAttempt("Could not look in the bank before buying");
+        }
+        if (Rs2Bank.isOpen()) {
+            Rs2Bank.closeBank();
+        }
         Optional<Result> opening = open("for a " + missing.get(0).getName());
         if (opening.isPresent()) {
             return opening.get();

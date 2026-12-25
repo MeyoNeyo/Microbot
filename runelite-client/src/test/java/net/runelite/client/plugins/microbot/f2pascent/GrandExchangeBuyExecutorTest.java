@@ -73,6 +73,7 @@ public class GrandExchangeBuyExecutorTest {
             return true;
         });
         bank = Mockito.mockStatic(Rs2Bank.class);
+        bank.when(Rs2Bank::getBankLiveEpoch).thenReturn(1);
         equipment = Mockito.mockStatic(Rs2Equipment.class);
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
@@ -133,6 +134,23 @@ public class GrandExchangeBuyExecutorTest {
         ge.verify(() -> Rs2GrandExchange.buyItem("Red bead", 1000, 1), times(1));
         ge.verify(() -> Rs2GrandExchange.buyItem("Yellow bead", 1000, 1), times(1));
         ge.verify(() -> Rs2GrandExchange.buyItem("Iron bar", 400, 2), times(1));
+    }
+
+    /** Run 2026-12-25T00-40-20: the bank remembered from the last run missed the planks bought in it. */
+    @Test
+    public void nothingIsBoughtOnARememberedBankAlone() {
+        int[] epoch = new int[1];
+        bank.when(Rs2Bank::getBankLiveEpoch).thenAnswer(i -> epoch[0]);
+        bank.when(Rs2Bank::walkToBankAndUseBank).thenAnswer(i -> {
+            epoch[0] = 1;
+            IDS.values().forEach(id -> carried.put(id, 2)); // stands for what the real bank holds
+            return true;
+        });
+
+        assertEquals(StepExecutor.Result.DONE, run(10));
+
+        bank.verify(Rs2Bank::walkToBankAndUseBank, times(1));
+        ge.verify(() -> Rs2GrandExchange.buyItem(anyString(), anyInt(), anyInt()), never());
     }
 
     @Test
