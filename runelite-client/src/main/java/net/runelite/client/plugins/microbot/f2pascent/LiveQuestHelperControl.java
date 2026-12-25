@@ -46,6 +46,8 @@ final class LiveQuestHelperControl implements QuestHelperControl {
      * stands still for good (run of 2026-12-24: a ladder 3 tiles off in the Black Knights' Fortress).
      */
     static final int WALLED_OFF_RANGE = 4;
+    /** Each door on the way can end one. */
+    private static final int MAX_WALKS = 4;
     static final String TALK = "Talk-to";
     static final String TAKE = "Take";
     static final String ATTACK = "Attack";
@@ -174,7 +176,13 @@ final class LiveQuestHelperControl implements QuestHelperControl {
 
     @Override
     public boolean walkTo(WorldPoint tile) {
-        return Rs2Walker.walkTo(tile, 0);
+        // A door on the way that the walker walks up to clears its target, which ends the walk half way.
+        for (int walk = 0; walk < MAX_WALKS && !Thread.currentThread().isInterrupted(); walk++) {
+            if (Rs2Walker.walkTo(tile, 0)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

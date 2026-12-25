@@ -151,6 +151,18 @@ public class LiveQuestHelperControlTest {
         }
     }
 
+    /** Run 2026-12-25T00-44-56: two doors in the Wizards' Tower, and each ended the walk that opened it. */
+    @Test
+    public void aWalkEndedByADoorItOpenedGoesOn() {
+        WorldPoint inside = new WorldPoint(3103, 3161, 0);
+        walker.when(() -> Rs2Walker.walkTo(inside, 0)).thenReturn(false, false, true);
+
+        assertTrue(control.walkTo(inside));
+
+        walker.when(() -> Rs2Walker.walkTo(inside, 0)).thenReturn(false);
+        assertFalse("not for ever", control.walkTo(inside));
+    }
+
     @Test
     public void startSelectsTheQuestBeforeTurningTheHelperOnWithoutBuying() {
         List<String> calls = new ArrayList<>();
