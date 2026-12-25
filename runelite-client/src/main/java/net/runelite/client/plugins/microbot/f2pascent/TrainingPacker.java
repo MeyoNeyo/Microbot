@@ -124,13 +124,13 @@ final class TrainingPacker implements Prep {
 
     private boolean staysCarried(Rs2ItemModel item, AccountState account) {
         int id = item.getId();
-        return TrainMeleeExecutor.LOOT.containsKey(id) || id == ItemID.BIG_BONES || isGearForEmptySlot(id)
+        return TrainMeleeExecutor.LOOT.containsKey(id) || id == ItemID.BIG_BONES || isGearForEmptySlot(id, account)
                 || !item.isTradeable() && account.getQuests().containsValue(QuestState.IN_PROGRESS);
     }
 
     /** Still carried although {@link GearKeeper} ran first: just taken out, or it would not go on. */
-    private boolean isGearForEmptySlot(int id) {
-        return gear.getWear().stream()
+    private boolean isGearForEmptySlot(int id, AccountState account) {
+        return GearKeeper.isWearable(id, account) && gear.getWear().stream()
                 .anyMatch(wear -> wear.getItemIds().contains(id) && !Rs2Equipment.isWearing(wear.getSlot()));
     }
 

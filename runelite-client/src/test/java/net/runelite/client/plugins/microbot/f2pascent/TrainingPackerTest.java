@@ -147,6 +147,33 @@ public class TrainingPackerTest {
         assertFalse(upgrading.due(melee, high));
     }
 
+    /**
+     * Run 2026-12-25T22-22-38: the adamant armour stayed carried for its empty slots at Defence 25, and as it is
+     * worth more than the sword and shield, a death took those instead.
+     */
+    @Test
+    public void gearTheLevelsDoNotAllowYetIsBankedAlthoughItsSlotIsEmpty() {
+        TrainingPacker upgrading = new TrainingPacker(F2pRoute.GEAR);
+        carried.addAll(Set.of(ItemID.ADAMANT_PLATEBODY, ItemID.ADAMANT_PLATELEGS, ItemID.ADAMANT_FULL_HELM));
+        AccountState low = AccountState.builder().levels(Map.of(net.runelite.api.Skill.DEFENCE, 29)).build();
+
+        for (int tick = 0; tick < 5 && upgrading.due(melee, low); tick++) {
+            upgrading.make(melee, low);
+        }
+
+        assertEquals(Set.of(), carried);
+        assertFalse(bankOpen);
+    }
+
+    @Test
+    public void gearTheLevelsAllowStaysCarriedForItsEmptySlot() {
+        TrainingPacker upgrading = new TrainingPacker(F2pRoute.GEAR);
+        carried.add(ItemID.ADAMANT_PLATEBODY);
+        AccountState high = AccountState.builder().levels(Map.of(net.runelite.api.Skill.DEFENCE, 30)).build();
+
+        assertFalse(upgrading.due(melee, high));
+    }
+
     /** In the plugin's order: gear first, then the bank; as the runner does, until neither is due. */
     private void prepare(Step step) {
         for (int tick = 0; tick < 30; tick++) {
