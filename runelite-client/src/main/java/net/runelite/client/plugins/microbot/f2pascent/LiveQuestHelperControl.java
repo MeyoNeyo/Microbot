@@ -31,6 +31,7 @@ import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
+import net.runelite.client.plugins.microbot.util.walker.Rs2PathApi;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
 /**
@@ -148,6 +149,9 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         // the wall or door; the full walker opens the way to it.
         return besideArea(area).stream()
                 .filter(Rs2Tile::isWalkable)
+                // The walker refuses a tile its own map calls blocked, whatever the scene says (run
+                // 2026-12-25T00-28-01: the tile south of the Wizards' Tower staircase).
+                .filter(tile -> Rs2PathApi.hasWalkableTileWithin(tile, 0))
                 .filter(tile -> !Rs2Tile.isTileReachable(tile))
                 .min(Comparator.comparingInt(here::distanceTo));
     }

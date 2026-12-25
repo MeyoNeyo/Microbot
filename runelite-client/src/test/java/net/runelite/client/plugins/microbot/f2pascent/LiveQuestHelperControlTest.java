@@ -39,9 +39,12 @@ import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.managers.QuestManager;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
+import net.runelite.client.plugins.microbot.shortestpath.pathfinder.CollisionMap;
+import net.runelite.client.plugins.microbot.shortestpath.pathfinder.SplitFlagMap;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
 import net.runelite.client.plugins.microbot.util.player.Rs2Player;
 import net.runelite.client.plugins.microbot.util.tile.Rs2Tile;
+import net.runelite.client.plugins.microbot.util.walker.Rs2PathApi;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 import org.junit.After;
 import org.junit.Before;
@@ -115,6 +118,36 @@ public class LiveQuestHelperControlTest {
             dialogue.when(Rs2Dialogue::isInDialogue).thenReturn(true);
 
             assertFalse(control.walledOffEntry().isPresent());
+        }
+    }
+
+    /** Run 2026-12-25T00-28-01: the walker refused the blocked tile south of the staircase, three times over. */
+    @Test
+    public void aWalledOffStaircaseIsEnteredByATileTheWalkerCanWalkTo() {
+        WorldPoint here = new WorldPoint(3102, 3159, 0);
+        CollisionMap map = new CollisionMap(SplitFlagMap.fromResources());
+        TileObject staircase = mock(TileObject.class);
+        when(clientThread.runOnClientThreadOptional(Mockito.any())).thenReturn(Optional.of(staircase));
+        try (MockedStatic<Rs2Player> player = Mockito.mockStatic(Rs2Player.class);
+                MockedStatic<Rs2Dialogue> dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+                MockedStatic<Rs2Tile> tile = Mockito.mockStatic(Rs2Tile.class);
+                MockedStatic<Rs2PathApi> path = Mockito.mockStatic(Rs2PathApi.class);
+                MockedConstruction<Rs2TileObjectModel> model = Mockito.mockConstruction(Rs2TileObjectModel.class,
+                        (mocked, context) -> when(mocked.getWorldArea())
+                                .thenReturn(new WorldArea(new WorldPoint(3103, 3159, 0), 2, 2)))) {
+            player.when(Rs2Player::getWorldLocation).thenReturn(here);
+            tile.when(() -> Rs2Tile.isWalkable(Mockito.any(WorldPoint.class))).thenReturn(true);
+            // West of the staircase is outside the tower, where the player stands.
+            tile.when(() -> Rs2Tile.isTileReachable(Mockito.any(WorldPoint.class)))
+                    .thenAnswer(i -> i.<WorldPoint>getArgument(0).getX() <= 3102);
+            path.when(() -> Rs2PathApi.hasWalkableTileWithin(Mockito.any(), eq(0))).thenAnswer(i -> {
+                WorldPoint t = i.getArgument(0);
+                return !map.isBlocked(t.getX(), t.getY(), t.getPlane());
+            });
+
+            WorldPoint entry = control.walledOffEntry().orElseThrow();
+
+            assertEquals("the north side, inside the tower", new WorldPoint(3103, 3161, 0), entry);
         }
     }
 
