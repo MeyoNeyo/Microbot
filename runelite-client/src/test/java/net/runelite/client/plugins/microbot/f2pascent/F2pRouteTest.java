@@ -547,9 +547,9 @@ public class F2pRouteTest {
                 F2pRoute.COOK_BRUTUS_FOOD, "quest-the-ides-of-milk", F2pRoute.FARM_BIG_BONES, F2pRoute.SELL_BONES, F2pRoute.BUY_BEADS,
                 F2pRoute.BUY_SANDWICH_ITEMS, F2pRoute.BUY_KNIGHTS_SWORD_ITEMS,
                 F2pRoute.BUY_MEAT, F2pRoute.BUY_DRAGON_SLAYER_ITEMS, "quest-imp-catcher",
-                F2pRoute.MELEE_30, F2pRoute.SELL_TRAINING_BONES, F2pRoute.BUY_ADAMANT, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
+                F2pRoute.SAVE_BONES, F2pRoute.SELL_TRAINING_BONES, F2pRoute.BUY_FIGHT_GEAR, F2pRoute.MELEE_30, F2pRoute.COOK_FOOD, "quest-the-corsair-curse",
                 "quest-below-ice-mountain",
-                "quest-the-knights-sword", F2pRoute.MELEE_40, F2pRoute.BUY_ELVARG_GEAR);
+                "quest-the-knights-sword", F2pRoute.MELEE_40);
 
         for (int i = 1; i < trips.size(); i++) {
             assertTrue(trips.get(i - 1) + " before " + trips.get(i),
@@ -634,26 +634,34 @@ public class F2pRouteTest {
         assertEquals("too few nails", Check.MISSING, done.check(account.inventory(bought).build()).getCheck());
     }
 
-    /** The training to 40 carries a few bones to bury: no reason to walk to the exchange again. */
+    /** The training after it carries a few bones to bury: no reason to walk to the exchange again. */
     @Test
-    public void theTrainingsBonesAreSoldOnceAndAFewCarriedDoNotCount() {
+    public void theSavedBonesAreSoldOnceAndPayForAllTheGear() {
+        Requirement saved = step(F2pRoute.SAVE_BONES).getDone();
         Requirement sold = step(F2pRoute.SELL_TRAINING_BONES).getDone();
-        AccountState.AccountStateBuilder at30 = AccountState.builder().bankKnown(true).levels(allSkills(30));
+        AccountState.AccountStateBuilder at = AccountState.builder().bankKnown(true).levels(allSkills(25)).quests(finished());
 
-        assertEquals(Check.MISSING, sold.check(at30.bank(Map.of(ItemID.BIG_BONES, 140)).build()).getCheck());
-        assertEquals(Check.MISSING, sold.check(at30.bank(Map.of()).sellOffers(Set.of(ItemID.BIG_BONES)).build()).getCheck());
-        assertEquals(Check.MET, sold.check(at30.sellOffers(Set.of()).inventory(Map.of(ItemID.BIG_BONES, 3)).build()).getCheck());
-        assertEquals("still training", Check.MISSING, sold.check(at30.levels(allSkills(29)).build()).getCheck());
-    }
+        assertEquals(Check.MISSING, saved.check(at.bank(Map.of(ItemID.BIG_BONES, 100, ItemID.COINS, 9000)).build()).getCheck());
+        assertEquals(Check.MISSING, sold.check(at.build()).getCheck());
+        assertEquals(Check.MET, saved.check(at.bank(Map.of(ItemID.BIG_BONES, 140)).build()).getCheck());
+        assertEquals(Check.MISSING, sold.check(at.build()).getCheck());
+        AccountState asNotes = at.bank(Map.of()).inventory(Map.of(ItemID.Cert.BIG_BONES, 140)).build();
+        assertEquals("on the way to the exchange", Check.MET, saved.check(asNotes).getCheck());
+        assertEquals(Check.MISSING, sold.check(asNotes).getCheck());
+        AccountState offered = at.inventory(Map.of()).sellOffers(Set.of(ItemID.BIG_BONES)).build();
+        assertEquals(Check.MET, saved.check(offered).getCheck());
+        assertEquals(Check.MISSING, sold.check(offered).getCheck());
+        AccountState paid = at.sellOffers(Set.of()).inventory(Map.of(ItemID.COINS, 45000, ItemID.BIG_BONES, 3)).build();
+        assertEquals(Check.MET, saved.check(paid).getCheck());
+        assertEquals(Check.MET, sold.check(paid).getCheck());
+        assertEquals("before level 30", Check.MISSING, step(F2pRoute.BUY_FIGHT_GEAR).getDone().check(paid).getCheck());
 
-    @Test
-    public void adamantWaitsForLevelThirtyAndItsCoins() {
-        Requirement done = step(F2pRoute.BUY_ADAMANT).getDone();
-        AccountState.AccountStateBuilder rich = AccountState.builder().bankKnown(true).inventory(Map.of(ItemID.COINS, 40000));
-
-        assertEquals(Check.MET, done.check(rich.levels(allSkills(29)).build()).getCheck());
-        assertEquals(Check.MISSING, done.check(rich.levels(allSkills(30)).build()).getCheck());
-        assertEquals(Check.MET, done.check(rich.inventory(Map.of(ItemID.COINS, 9000)).build()).getCheck());
+        Map<Integer, Integer> bought = new java.util.HashMap<>();
+        F2pRoute.FIGHT_GEAR_PRICES.keySet().forEach(id -> bought.put(id, id == ItemID.LOBSTER ? F2pRoute.LOBSTERS : 1));
+        AccountState spent = at.inventory(Map.of(ItemID.COINS, 200)).bank(bought).build();
+        for (String id : List.of(F2pRoute.SAVE_BONES, F2pRoute.SELL_TRAINING_BONES, F2pRoute.BUY_FIGHT_GEAR)) {
+            assertEquals("the coins are spent: " + id, Check.MET, step(id).getDone().check(spent).getCheck());
+        }
     }
 
     @Test

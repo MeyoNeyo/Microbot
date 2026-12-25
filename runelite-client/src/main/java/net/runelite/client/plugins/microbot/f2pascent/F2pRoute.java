@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Quest;
 import net.runelite.api.Skill;
@@ -85,9 +86,9 @@ public final class F2pRoute {
     public static final String BUY_MEAT = "buy-cooked-meat";
     public static final String BUY_DRAGON_SLAYER_ITEMS = "buy-dragon-slayer-items";
     public static final String SELL_TRAINING_BONES = "sell-training-bones";
-    public static final String BUY_ADAMANT = "buy-adamant";
+    public static final String SAVE_BONES = "train-and-save-bones";
+    public static final String BUY_FIGHT_GEAR = "buy-fight-gear";
     public static final String MELEE_40 = "melee-40";
-    public static final String BUY_ELVARG_GEAR = "buy-elvarg-gear";
     public static final String SELL_BONES = "sell-big-bones";
     public static final String BUY_GEAR = "buy-gear";
     public static final String COOK_BRUTUS_FOOD = "cook-brutus-food";
@@ -155,16 +156,16 @@ public final class F2pRoute {
     static final int TRAINING_BONES = 5 * 28;
     /** Fewer than this is what the training is about to bury, no load to sell. */
     static final int LOAD = 28;
-    /** The most to pay for each: about 10% above the live prices of 2026-12-25. */
-    static final Map<Integer, Integer> ADAMANT_PRICES = Map.of(ItemID.ADAMANT_SCIMITAR, 1750, ItemID.ADAMANT_FULL_HELM, 2100,
-            ItemID.ADAMANT_PLATEBODY, 10300, ItemID.ADAMANT_PLATELEGS, 3800);
     static final int LOBSTERS = 20;
     static final int LOBSTER_PRICE = 95;
-    /** The rune shortsword stabs, which Elvarg defends worst against, and costs less than the scimitar. */
-    static final Map<Integer, Integer> ELVARG_PRICES = Map.of(ItemID.RUNE_SWORD, 13600, ItemID.LOBSTER, LOBSTERS * LOBSTER_PRICE,
-            ItemID.STRENGTH4, 150);
-    /** The ship and Wormbrain's piece of the map. */
-    static final int DRAGON_SLAYER_COINS = 12000;
+    /**
+     * All that is needed up to Elvarg, bought in one visit and worn from the bank as the levels come (the user's plan):
+     * the most to pay for each, about 10% above the live prices of 2026-12-25. The rune shortsword stabs, which Elvarg
+     * defends worst against, and costs less than the scimitar.
+     */
+    static final Map<Integer, Integer> FIGHT_GEAR_PRICES = Map.of(ItemID.ADAMANT_SCIMITAR, 1750, ItemID.ADAMANT_FULL_HELM, 2100,
+            ItemID.ADAMANT_PLATEBODY, 10300, ItemID.ADAMANT_PLATELEGS, 3800, ItemID.RUNE_SWORD, 13600,
+            ItemID.LOBSTER, LOBSTERS * LOBSTER_PRICE, ItemID.STRENGTH4, 150);
     /** Room to start a load with. */
     static final int BIG_BONES_LOAD = 15;
     /** Not among what a new account may not sell. */
@@ -245,8 +246,8 @@ public final class F2pRoute {
 
     /**
      * What is worn from {@link #BUY_GEAR} on; until then the starter gear, and Silverlight once Demon
-     * Slayer gave it. Its three pieces are the three items a death never takes. From {@link #BUY_ADAMANT} on there
-     * is more than that: Death gives it back for free. Bought only at the level that can wear it.
+     * Slayer gave it. Its three pieces are the three items a death never takes. From {@link #BUY_FIGHT_GEAR} on
+     * there is more than that: Death gives it back for free. What the levels do not allow yet stays in the bank.
      */
     public static final Loadout GEAR = new Loadout(
             List.of(new Loadout.Wear(EquipmentInventorySlot.WEAPON, List.of(ItemID.RUNE_SWORD, ItemID.ADAMANT_SCIMITAR, ItemID.MITHRIL_SCIMITAR,
@@ -269,6 +270,12 @@ public final class F2pRoute {
     static final int BRUTUS_BEATEN = 20;
 
     private F2pRoute() {
+    }
+
+    /** Also once they are sold: then the coins are there, or the gear. At 40 the training for it is over. */
+    private static Requirement bonesSaved() {
+        return anyOf(itemsOwned(Set.of(ItemID.BIG_BONES, ItemID.Cert.BIG_BONES), TRAINING_BONES, "Big bones"),
+                forSale(ItemID.BIG_BONES), canPay(FIGHT_GEAR_PRICES), melee(40), questDone(Quest.DRAGON_SLAYER_I));
     }
 
     private static Requirement bonesFarmed() {
@@ -490,13 +497,18 @@ public final class F2pRoute {
                                         itemOwned(ItemID.WOODPLANK, PLANKS, "Plank"), itemOwned(ItemID.NAILS, STEEL_NAILS, "Steel nails")),
                                 questStarted(Quest.DRAGON_SLAYER_I), cannotBuyYet(DRAGON_SLAYER_PRICES, 0, GEAR_LEVEL))),
                 quest(Quest.IMP_CATCHER),
-                // Its first bones pay for better gear, the rest are buried (the user's plan).
-                train(MELEE_30, "Melee 30/30/30", melee(30)),
+                // The first bones of the training pay for all gear up to Elvarg, bought in one visit; the bones after
+                // that are buried.
+                train(SAVE_BONES, "Train until " + TRAINING_BONES + " big bones are saved", bonesSaved()),
                 gather(SELL_TRAINING_BONES, "Sell the big bones of the training",
-                        allOf(melee(30), soldDownTo(ItemID.BIG_BONES, LOAD - 1))),
-                gather(BUY_ADAMANT, "Buy an adamant scimitar, helm, platebody and platelegs",
-                        anyOf(allOf(ADAMANT_PRICES.keySet().stream().map(F2pRoute::ownedOrWorn).toArray(Requirement[]::new)),
-                                inInstance(), cannotBuyYet(ADAMANT_PRICES, 0, 30))),
+                        allOf(bonesSaved(), soldDownTo(Set.of(ItemID.BIG_BONES, ItemID.Cert.BIG_BONES), LOAD - 1))),
+                gather(BUY_FIGHT_GEAR, "Buy the adamant gear, a rune shortsword, " + LOBSTERS + " lobsters and a strength potion",
+                        anyOf(allOf(Stream.concat(Stream.of(itemOwned(ItemID.LOBSTER, LOBSTERS, "Lobster"),
+                                                itemOwned(ItemID.STRENGTH4, 1, "Strength potion")),
+                                        FIGHT_GEAR_PRICES.keySet().stream().filter(id -> id != ItemID.LOBSTER && id != ItemID.STRENGTH4)
+                                                .map(F2pRoute::ownedOrWorn)).toArray(Requirement[]::new)),
+                                inInstance(), questDone(Quest.DRAGON_SLAYER_I), cannotBuyYet(FIGHT_GEAR_PRICES, 0, GEAR_LEVEL))),
+                train(MELEE_30, "Melee 30/30/30", melee(30)),
                 // Food again for Ithoi (level 34).
                 train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for The Corsair Curse",
                         anyOf(itemOwned(ItemID.COOKED_MEAT, CORSAIR_FOOD, "Cooked meat"),
@@ -505,10 +517,6 @@ public final class F2pRoute {
                 quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
                 quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
                 train(MELEE_40, "Melee 40/40/40", anyOf(melee(40), questDone(Quest.DRAGON_SLAYER_I))),
-                gather(BUY_ELVARG_GEAR, "Buy a rune shortsword, " + LOBSTERS + " lobsters and a strength potion",
-                        anyOf(allOf(ownedOrWorn(ItemID.RUNE_SWORD), itemOwned(ItemID.LOBSTER, LOBSTERS, "Lobster"),
-                                        itemOwned(ItemID.STRENGTH4, 1, "Strength potion")),
-                                questDone(Quest.DRAGON_SLAYER_I), cannotBuyYet(ELVARG_PRICES, DRAGON_SLAYER_COINS, 40))),
                 // No Quest Helper exists for it: last before Dragon Slayer I, so it holds up only that.
                 quest(Quest.MUDFOOTS_BIG_ADVENTURE),
                 // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an

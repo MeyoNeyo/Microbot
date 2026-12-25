@@ -25,8 +25,8 @@ public final class StepExecutors {
      * The words that stay the same however the option is punctuated: sources differ on "Can you make
      * dyes for me(,) please?". Either opening leads to the question about the colour.
      */
-    private static GrandExchangeBuyExecutor.Purchase adamant(int itemId, String name) {
-        return new GrandExchangeBuyExecutor.Purchase(itemId, name, 1, F2pRoute.ADAMANT_PRICES.get(itemId));
+    private static GrandExchangeBuyExecutor.Purchase fightGear(int itemId, String name) {
+        return new GrandExchangeBuyExecutor.Purchase(itemId, name, 1, F2pRoute.FIGHT_GEAR_PRICES.get(itemId));
     }
 
     private static TalkBuyExecutor aggieDye(String colour, int dyeId, int quantity, Map<Integer, Integer> perDye) {
@@ -94,13 +94,11 @@ public final class StepExecutors {
                 new GrandExchangeBuyExecutor.Purchase(ItemID.BLACK_BEAD, "Black bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.BLACK_BEAD)),
                 new GrandExchangeBuyExecutor.Purchase(ItemID.WHITE_BEAD, "White bead", 1, F2pRoute.BEAD_PRICES.get(ItemID.WHITE_BEAD)))));
         executors.put(F2pRoute.SELL_TRAINING_BONES, new GrandExchangeSellExecutor(F2pRoute.FOR_SALE));
-        executors.put(F2pRoute.BUY_ADAMANT, new GrandExchangeBuyExecutor(List.of(
-                adamant(ItemID.ADAMANT_SCIMITAR, "Adamant scimitar"), adamant(ItemID.ADAMANT_PLATEBODY, "Adamant platebody"),
-                adamant(ItemID.ADAMANT_PLATELEGS, "Adamant platelegs"), adamant(ItemID.ADAMANT_FULL_HELM, "Adamant full helm"))));
-        executors.put(F2pRoute.BUY_ELVARG_GEAR, new GrandExchangeBuyExecutor(List.of(
-                new GrandExchangeBuyExecutor.Purchase(ItemID.RUNE_SWORD, "Rune shortsword", 1, F2pRoute.ELVARG_PRICES.get(ItemID.RUNE_SWORD)),
-                new GrandExchangeBuyExecutor.Purchase(ItemID.LOBSTER, "Lobster", F2pRoute.LOBSTERS, F2pRoute.LOBSTER_PRICE),
-                new GrandExchangeBuyExecutor.Purchase(ItemID.STRENGTH4, "Strength potion(4)", 1, 150))));
+        executors.put(F2pRoute.BUY_FIGHT_GEAR, new GrandExchangeBuyExecutor(List.of(
+                fightGear(ItemID.ADAMANT_SCIMITAR, "Adamant scimitar"), fightGear(ItemID.ADAMANT_PLATEBODY, "Adamant platebody"),
+                fightGear(ItemID.ADAMANT_PLATELEGS, "Adamant platelegs"), fightGear(ItemID.ADAMANT_FULL_HELM, "Adamant full helm"),
+                fightGear(ItemID.RUNE_SWORD, "Rune shortsword"), fightGear(ItemID.STRENGTH4, "Strength potion(4)"),
+                new GrandExchangeBuyExecutor.Purchase(ItemID.LOBSTER, "Lobster", F2pRoute.LOBSTERS, F2pRoute.LOBSTER_PRICE))));
         executors.put(F2pRoute.BUY_MEAT, new GrandExchangeBuyExecutor(List.of(
                 new GrandExchangeBuyExecutor.Purchase(ItemID.COOKED_MEAT, "Cooked meat", F2pRoute.MEAT_TO_BUY, F2pRoute.MEAT_PRICE, true))));
         executors.put(F2pRoute.BUY_DRAGON_SLAYER_ITEMS, new GrandExchangeBuyExecutor(List.of(
@@ -148,7 +146,9 @@ public final class StepExecutors {
                 new ShopBuyExecutor(F2pRoute.BETTY, "Betty", ItemID.EYE_OF_NEWT, "eye of newt"));
         // Demon Slayer comes after this training: from Prayer 20 its bones are saved up on the way.
         executors.put(F2pRoute.MELEE_20, new TrainMeleeExecutor(F2pRoute.MELEE_20_TARGETS, F2pRoute.BONES));
-        executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 30, F2pRoute.TRAINING_BONES));
+        executors.put(F2pRoute.MELEE_30, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 30));
+        // Up to 40: it is over when the bones are there, at whatever level.
+        executors.put(F2pRoute.SAVE_BONES, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 40, F2pRoute.TRAINING_BONES));
         executors.put(F2pRoute.MELEE_40, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 40));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())

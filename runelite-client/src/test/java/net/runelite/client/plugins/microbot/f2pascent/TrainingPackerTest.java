@@ -119,6 +119,34 @@ public class TrainingPackerTest {
         inventory.close();
     }
 
+    /** Bought before it can be worn: it waits in the bank for the level, then the old sword goes there. */
+    @Test
+    public void gearInTheBankIsFetchedAtItsLevel() {
+        TrainingPacker upgrading = new TrainingPacker(F2pRoute.GEAR);
+        worn.addAll(EnumSet.allOf(EquipmentInventorySlot.class));
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenReturn(true);
+        banked.add(ItemID.ADAMANT_SCIMITAR);
+        AccountState low = AccountState.builder().levels(java.util.Map.of(net.runelite.api.Skill.ATTACK, 29)).build();
+        AccountState high = AccountState.builder().levels(java.util.Map.of(net.runelite.api.Skill.ATTACK, 30)).build();
+
+        assertFalse(upgrading.due(melee, low));
+        assertTrue(upgrading.due(melee, high));
+        upgrading.make(melee, high);
+        upgrading.make(melee, high);
+        assertTrue(carried.contains(ItemID.ADAMANT_SCIMITAR));
+
+        // GearKeeper puts it on; the old one is banked and the bank closed.
+        carried.remove(ItemID.ADAMANT_SCIMITAR);
+        carried.add(ItemID.MITHRIL_SCIMITAR);
+        equipment.when(() -> Rs2Equipment.isWearing(ItemID.ADAMANT_SCIMITAR)).thenReturn(true);
+        for (int tick = 0; tick < 5 && upgrading.due(melee, high); tick++) {
+            upgrading.make(melee, high);
+        }
+        assertTrue(banked.contains(ItemID.MITHRIL_SCIMITAR));
+        assertFalse(bankOpen);
+        assertFalse(upgrading.due(melee, high));
+    }
+
     /** In the plugin's order: gear first, then the bank; as the runner does, until neither is due. */
     private void prepare(Step step) {
         for (int tick = 0; tick < 30; tick++) {

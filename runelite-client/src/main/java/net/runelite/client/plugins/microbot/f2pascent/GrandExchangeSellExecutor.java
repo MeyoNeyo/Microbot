@@ -22,6 +22,8 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 public class GrandExchangeSellExecutor extends ExchangeExecutor {
     private static final long NOT_WAITING = -1;
 
+    private static final Map<Integer, Integer> NOTES = Map.of(ItemID.BIG_BONES, ItemID.Cert.BIG_BONES);
+
     /** Item id to its exact name. */
     private final Map<Integer, String> items;
     private final LongSupplier clock;
@@ -45,7 +47,7 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
     @Override
     public Result execute(Step step) {
         Set<Integer> offered = offers.get();
-        Optional<Integer> next = items.keySet().stream().sorted().filter(id -> Rs2Inventory.count(id) > 0).findFirst();
+        Optional<Integer> next = items.keySet().stream().sorted().filter(id -> carried(id) > 0).findFirst();
         if (next.isEmpty()) {
             Optional<Integer> banked = items.keySet().stream().sorted().filter(id -> Rs2Bank.count(id) > 0).findFirst();
             if (banked.isPresent()) {
@@ -87,7 +89,12 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
                 : waiting("Waiting for buyers (" + waited / 1000 + " s)");
     }
 
-    /** As many as fit; the rest once these are offered. */
+    private static int carried(int id) {
+        Integer note = NOTES.get(id);
+        return Rs2Inventory.count(id) + (note == null ? 0 : Rs2Inventory.itemQuantity(note));
+    }
+
+    /** All as notes, else as many as fit; the rest once these are offered. */
     private Result takeOut(int id) {
         String name = items.get(id);
         if (!Rs2Bank.isOpen()) {
@@ -97,9 +104,17 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
             return Rs2Bank.walkToBankAndUseBank() && Rs2Bank.isOpen() ? working("Bank opened for the " + name)
                     : failedAttempt("Could not reach a bank for the " + name);
         }
+        // As notes all of them make one offer, whatever the number.
+        if (NOTES.containsKey(id) && !Rs2Bank.setWithdrawAsNote()) {
+            return failedAttempt("Could not set the bank to notes");
+        }
         Rs2Bank.withdrawAll(id);
-        return sleepUntil(() -> Rs2Inventory.count(id) > 0, COLLECT_TIMEOUT_MS)
-                ? working("Took " + Rs2Inventory.count(id) + " " + name + " out of the bank")
+        boolean taken = sleepUntil(() -> carried(id) > 0, COLLECT_TIMEOUT_MS);
+        if (NOTES.containsKey(id)) {
+            Rs2Bank.setWithdrawAsItem();
+        }
+        return taken
+                ? working("Took " + carried(id) + " " + name + " out of the bank")
                 : failedAttempt("Could not take the " + name + " out of the bank");
     }
 
@@ -110,10 +125,10 @@ public class GrandExchangeSellExecutor extends ExchangeExecutor {
             return failedAttempt("No live price for the " + name);
         }
         int price = Math.max(1, now.sellPrice - now.sellPrice * PAST_PRICE_PERCENT / 100);
-        int quantity = Rs2Inventory.count(id);
+        int quantity = carried(id);
         // Seen in its slot before anything else, as when buying.
         if (!Rs2GrandExchange.sellItem(name, quantity, price)
-                || !sleepUntil(() -> offers.get().contains(id) && Rs2Inventory.count(id) == 0, COLLECT_TIMEOUT_MS)) {
+                || !sleepUntil(() -> offers.get().contains(id) && carried(id) == 0, COLLECT_TIMEOUT_MS)) {
             return failedAttempt("Could not offer the " + name + " for sale");
         }
         placed++;

@@ -3,11 +3,14 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.Skill;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
 import net.runelite.client.plugins.microbot.util.equipment.Rs2Equipment;
 import net.runelite.client.plugins.microbot.util.grandexchange.Rs2GrandExchange;
@@ -31,6 +34,10 @@ final class GearKeeper implements Prep {
     private static final Set<EquipmentInventorySlot> ARMOUR = Set.of(EquipmentInventorySlot.HEAD, EquipmentInventorySlot.BODY,
             EquipmentInventorySlot.LEGS);
 
+    private static final Map<Integer, Integer> ATTACK_NEEDED = Map.of(ItemID.ADAMANT_SCIMITAR, 30, ItemID.RUNE_SWORD, 40);
+    private static final Map<Integer, Integer> DEFENCE_NEEDED = Map.of(ItemID.ADAMANT_FULL_HELM, 30,
+            ItemID.ADAMANT_PLATEBODY, 30, ItemID.ADAMANT_PLATELEGS, 30);
+
     private final Loadout gear;
     private int failedAttempts;
     private String failedStepId;
@@ -42,13 +49,13 @@ final class GearKeeper implements Prep {
 
     @Override
     public boolean due(Step step, AccountState account) {
-        return !step.getId().equals(failedStepId) && (next().isPresent() || surplus().isPresent());
+        return !step.getId().equals(failedStepId) && (next(account).isPresent() || surplus().isPresent());
     }
 
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
-        Optional<Loadout.Wear> next = next();
+        Optional<Loadout.Wear> next = next(account);
         if (Rs2GrandExchange.isOpen()) {
             // Its own inventory only offers items for sale.
             Rs2GrandExchange.closeExchange();
@@ -60,9 +67,9 @@ final class GearKeeper implements Prep {
         if (Rs2Bank.isOpen()) {
             Rs2Bank.closeBank();
         }
-        int[] better = better(wear);
+        int[] better = better(wear, account);
         boolean worn = Rs2Inventory.wield(better)
-                && sleepUntil(() -> Rs2Equipment.isWearing(wear.getSlot()) && !Rs2Inventory.hasItem(better(wear)), TIMEOUT_MS);
+                && sleepUntil(() -> Rs2Equipment.isWearing(wear.getSlot()) && !Rs2Inventory.hasItem(better(wear, account)), TIMEOUT_MS);
         log.info(F2paLog.format("gear", "step", step.getId(), "item", wear.getName(), "worn", worn));
         if (worn) {
             failedAttempts = 0;
@@ -114,19 +121,26 @@ final class GearKeeper implements Prep {
     }
 
     /** The first empty slot whose gear is carried. */
-    private Optional<Loadout.Wear> next() {
+    private Optional<Loadout.Wear> next(AccountState account) {
         return gear.getWear().stream()
-                .filter(wear -> better(wear).length > 0 && Rs2Inventory.hasItem(better(wear)))
+                .filter(wear -> better(wear, account).length > 0 && Rs2Inventory.hasItem(better(wear, account)))
                 .findFirst();
     }
 
     /** What would improve the slot, best first: everything when it is empty, nothing when the loadout does not know what is on. */
-    private static int[] better(Loadout.Wear wear) {
+    static int[] better(Loadout.Wear wear, AccountState account) {
         List<Integer> ids = wear.getItemIds();
         // Armour this route does not know is a disguise's (Black Knights' Fortress) and worse; a strange weapon is someone's choice.
         int unknown = ARMOUR.contains(wear.getSlot()) ? ids.size() : 0;
         long count = !Rs2Equipment.isWearing(wear.getSlot()) ? ids.size()
                 : ids.stream().filter(Rs2Equipment::isWearing).findFirst().map(ids::indexOf).orElse(unknown);
-        return ids.stream().limit(count).mapToInt(Integer::intValue).toArray();
+        return ids.stream().limit(count).filter(id -> isWearable(id, account)).mapToInt(Integer::intValue).toArray();
+    }
+
+    /** Bought before the levels are there; what is not listed was bought or found at its level. */
+    static boolean isWearable(int itemId, AccountState account) {
+        Skill skill = ATTACK_NEEDED.containsKey(itemId) ? Skill.ATTACK : Skill.DEFENCE;
+        Integer needed = ATTACK_NEEDED.getOrDefault(itemId, DEFENCE_NEEDED.get(itemId));
+        return needed == null || account.getLevels().getOrDefault(skill, 0) >= needed;
     }
 }

@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.Skill;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.Global;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
@@ -78,8 +80,7 @@ public class GearKeeperTest {
     public void aBetterSwordReplacesTheLesserOne() {
         GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
         weaponWorn = true;
-        int[] better = {ItemID.RUNE_SWORD, ItemID.ADAMANT_SCIMITAR, ItemID.MITHRIL_SCIMITAR,
-                ItemID.SILVERLIGHT};
+        int[] better = {ItemID.MITHRIL_SCIMITAR, ItemID.SILVERLIGHT};
         boolean[] scimitarWorn = new boolean[1];
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenAnswer(i -> !scimitarWorn[0]);
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.MITHRIL_SCIMITAR)).thenAnswer(i -> scimitarWorn[0]);
@@ -103,8 +104,7 @@ public class GearKeeperTest {
         GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
         weaponWorn = true;
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenReturn(true);
-        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.RUNE_SWORD, ItemID.ADAMANT_SCIMITAR, ItemID.MITHRIL_SCIMITAR,
-                ItemID.SILVERLIGHT})).thenReturn(true);
+        inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.MITHRIL_SCIMITAR, ItemID.SILVERLIGHT})).thenReturn(true);
         assertTrue(upgrading.due(step, account));
 
         equipment.when(() -> Rs2Equipment.isWearing(ItemID.BRONZE_SWORD)).thenReturn(false);
@@ -115,14 +115,14 @@ public class GearKeeperTest {
 
     /** The iron chainbody of the Black Knights' Fortress must not keep the adamant platebody off. */
     @Test
-    public void adamantReplacesADisguisesArmour() {
+    public void adamantReplacesADisguisesArmourOnceTheLevelIsThere() {
         GearKeeper upgrading = new GearKeeper(F2pRoute.GEAR);
         weaponWorn = true;
         equipment.when(() -> Rs2Equipment.isWearing(EquipmentInventorySlot.BODY)).thenReturn(true);
-        assertFalse(upgrading.due(step, account));
-
         inventory.when(() -> Rs2Inventory.hasItem(new int[] {ItemID.ADAMANT_PLATEBODY})).thenReturn(true);
-        assertTrue(upgrading.due(step, account));
+
+        assertFalse(upgrading.due(step, AccountState.builder().levels(Map.of(Skill.DEFENCE, 29)).build()));
+        assertTrue(upgrading.due(step, AccountState.builder().levels(Map.of(Skill.DEFENCE, 30)).build()));
     }
 
     @Test

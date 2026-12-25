@@ -130,7 +130,7 @@ public class BoneBurierTest {
     public void onlyTheTrainingBeforeDemonSlayerSavesBones() {
         assertEquals(F2pRoute.BONES, ((TrainMeleeExecutor) StepExecutors.create().get(F2pRoute.MELEE_20)).bonesToSave);
         assertEquals("big bones, to sell", F2pRoute.TRAINING_BONES,
-                ((TrainMeleeExecutor) StepExecutors.create().get(F2pRoute.MELEE_30)).bonesToSave);
+                ((TrainMeleeExecutor) StepExecutors.create().get(F2pRoute.SAVE_BONES)).bonesToSave);
     }
 
     @Test

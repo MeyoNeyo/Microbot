@@ -5,6 +5,7 @@ import static net.runelite.client.plugins.microbot.util.Global.sleepUntil;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.QuestState;
 import net.runelite.api.gameval.ItemID;
@@ -26,13 +27,15 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 @Slf4j
 final class TrainingPacker implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
-    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30, F2pRoute.MELEE_40, F2pRoute.FARM_BIG_BONES);
+    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.SAVE_BONES, F2pRoute.MELEE_30, F2pRoute.MELEE_40, F2pRoute.FARM_BIG_BONES);
     private static final int BANK_TIMEOUT_MS = 3000;
 
     private final Loadout gear;
     private final Set<String> settled = new HashSet<>();
     /** Steps whose deposit was given up; their gear is still taken out. */
     private final Set<String> depositGivenUp = new HashSet<>();
+    /** Gear taken out: one that would not go on must not send the training to the bank again and again. */
+    private final Set<Integer> tried = new HashSet<>();
     private boolean bankOpenedHere;
     private int failedAttempts;
     private boolean missed;
@@ -50,9 +53,13 @@ final class TrainingPacker implements Prep {
             return false;
         }
         if (settled.contains(step.getId())) {
-            return false;
+            // A level gained in the training may allow gear that waits in the bank.
+            if (gearInBank(account).isEmpty()) {
+                return false;
+            }
+            settled.remove(step.getId());
         }
-        boolean due = depositDue(step, account) || gearInBank().isPresent();
+        boolean due = depositDue(step, account) || gearInBank(account).isPresent();
         if (!due) {
             settled.add(step.getId());
         }
@@ -68,7 +75,7 @@ final class TrainingPacker implements Prep {
     public String make(Step step, AccountState account) {
         missed = false;
         boolean toBank = STEPS.contains(step.getId()) && depositDue(step, account);
-        Optional<Integer> toWear = STEPS.contains(step.getId()) ? gearInBank() : Optional.empty();
+        Optional<Integer> toWear = STEPS.contains(step.getId()) ? gearInBank(account) : Optional.empty();
         if (!toBank && toWear.isEmpty()) {
             closeBank();
             return "Packed for " + step.getTitle();
@@ -101,6 +108,7 @@ final class TrainingPacker implements Prep {
         if (!Rs2Bank.withdrawOne(id) || !sleepUntil(() -> Rs2Inventory.hasItem(id), BANK_TIMEOUT_MS)) {
             return failed(step, "Could not take gear " + id + " out of the bank");
         }
+        tried.add(id);
         log.info(F2paLog.format("pack", "step", step.getId(), "gear", id));
         failedAttempts = 0;
         return "Took gear " + id + " out of the bank";
@@ -126,12 +134,13 @@ final class TrainingPacker implements Prep {
                 .anyMatch(wear -> wear.getItemIds().contains(id) && !Rs2Equipment.isWearing(wear.getSlot()));
     }
 
-    /** The best banked item for the first empty slot that no carried item can fill. */
-    private Optional<Integer> gearInBank() {
+    /** The best banked item that improves a slot and no carried item does already; each is tried once. */
+    private Optional<Integer> gearInBank(AccountState account) {
         return gear.getWear().stream()
-                .filter(wear -> !Rs2Equipment.isWearing(wear.getSlot()))
-                .filter(wear -> wear.getItemIds().stream().noneMatch(id -> Rs2Inventory.hasItem(id)))
-                .flatMap(wear -> wear.getItemIds().stream().filter(id -> Rs2Bank.count(id) > 0))
+                .filter(wear -> wear.getItemIds().stream().anyMatch(id -> !tried.contains(id) && Rs2Bank.count(id) > 0))
+                .map(wear -> GearKeeper.better(wear, account))
+                .filter(better -> IntStream.of(better).noneMatch(id -> Rs2Inventory.hasItem(id)))
+                .flatMap(better -> IntStream.of(better).boxed().filter(id -> !tried.contains(id) && Rs2Bank.count(id) > 0))
                 .findFirst();
     }
 

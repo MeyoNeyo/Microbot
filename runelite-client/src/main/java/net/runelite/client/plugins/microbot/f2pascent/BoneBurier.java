@@ -26,7 +26,7 @@ final class BoneBurier implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
     private static final int TIMEOUT_MS = 3000;
     /** The training decides for itself what it buries; Demon Slayer collects bones for Traiborn. */
-    private static final Set<String> KEEPS_BONES = Set.of(F2pRoute.MELEE_20, F2pRoute.MELEE_30, F2pRoute.MELEE_40,
+    private static final Set<String> KEEPS_BONES = Set.of(F2pRoute.MELEE_20, F2pRoute.SAVE_BONES, F2pRoute.MELEE_30, F2pRoute.MELEE_40,
             F2pRoute.questId(Quest.DEMON_SLAYER));
 
     private int failedAttempts;

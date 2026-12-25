@@ -654,8 +654,9 @@ bomb, lobster pot) is bid for at its ceiling at once. The quest's own kit, and t
 
 ## 2026-12-25: gear for Elvarg, paid with the training's bones
 
-The user's plan. The training to 30 saves its first 140 big bones (five inventories, about 40,000 coins) and buries the
-rest; at 30 they are sold for an adamant scimitar, helm, platebody and platelegs. The training to 40 buries all its
-bones up to Prayer 31. At 40 the route buys a rune shortsword (Elvarg defends worst against stabs, and it costs less than the
-scimitar), 20 lobsters and a strength potion, and leaves 12,000 coins for the ship and Wormbrain's map piece. The fight
-itself, Smithing 34 and Crafting 8 are still to be built.
+The user's plan. The training saves its first 140 big bones (five inventories, about 40,000 coins), sells them as one
+offer of notes and buys everything up to Elvarg in that one visit: adamant scimitar, helm, platebody and platelegs, a rune
+shortsword (Elvarg defends worst against stabs, and it costs less than the scimitar), 20 lobsters and a strength potion.
+What the levels do not allow yet waits in the bank; the training fetches it at Attack 30, Defence 30 and Attack 40 and
+banks the old piece. Bones after the first 140 are buried up to Prayer 31. The fight itself, Smithing 34 and Crafting 8
+are still to be built.

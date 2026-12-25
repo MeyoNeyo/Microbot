@@ -61,6 +61,7 @@ public class StepExecutorsTest {
         Map<String, StepExecutor> executors = StepExecutors.create();
         Map<String, Class<?>> trainers = Map.of(F2pRoute.MELEE_20, TrainMeleeExecutor.class,
                 F2pRoute.MELEE_30, TrainMeleeExecutor.class, F2pRoute.MELEE_40, TrainMeleeExecutor.class,
+                F2pRoute.SAVE_BONES, TrainMeleeExecutor.class,
                 F2pRoute.TRAIN_COOKING, CookingTrainer.class,
                 F2pRoute.COOK_FOOD, CookingTrainer.class, F2pRoute.COOK_BRUTUS_FOOD, CookingTrainer.class,
                 F2pRoute.TRAIN_MINING, MiningTrainer.class);

@@ -115,8 +115,8 @@ public final class Requirements {
     }
 
     /** At most this many left in inventory and bank, and none for sale any more. */
-    public static Requirement soldDownTo(int itemId, int left) {
-        return new SoldDownTo(itemId, left);
+    public static Requirement soldDownTo(Set<Integer> itemIds, int left) {
+        return new SoldDownTo(Set.copyOf(itemIds), left);
     }
 
     /** None left in inventory or bank, and none for sale any more. */
@@ -201,17 +201,17 @@ public final class Requirements {
 
     @Value
     public static class SoldDownTo implements Requirement {
-        int itemId;
+        Set<Integer> itemIds;
         int left;
 
         @Override
         public Outcome check(AccountState state) {
-            int owned = state.getInventory().getOrDefault(itemId, 0) + state.getBank().getOrDefault(itemId, 0);
+            int owned = sum(state.getInventory(), itemIds) + sum(state.getBank(), itemIds);
             String detail = "To sell " + owned;
             if (!state.isBankKnown()) {
                 return new Outcome(Check.UNKNOWN, detail + " (bank not loaded yet)");
             }
-            return new Outcome(Check.of(owned <= left && !state.getSellOffers().contains(itemId)), detail);
+            return new Outcome(Check.of(owned <= left && itemIds.stream().noneMatch(state.getSellOffers()::contains)), detail);
         }
     }
 
