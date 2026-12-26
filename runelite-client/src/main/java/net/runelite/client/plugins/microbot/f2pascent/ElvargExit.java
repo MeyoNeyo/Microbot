@@ -17,7 +17,8 @@ import net.runelite.client.plugins.microbot.util.player.Rs2Player;
  * Leaves Crandor's dungeon once Elvarg is dead: over the wall of her lair, then through the secret door to the
  * Karamja volcano, from where the walker knows the way. It knows neither, and the Quest Helper leaves the way to
  * Oziach to it (run 2026-12-26T18-58-09: stood in the lair until it was stopped). While the home teleport can be
- * cast the walker gets {@value #TELEPORT_MS} ms to use it: that saves the walk past the demons.
+ * cast the walker gets {@value #TELEPORT_MS} ms to use it in the lair: that saves the walk past the demons. Outside
+ * the lair skeletons and demons break off the cast, so there it goes on at once. A login puts the player there.
  */
 @Slf4j
 final class ElvargExit implements Prep {
@@ -73,7 +74,7 @@ final class ElvargExit implements Prep {
             insideSince = clock.getAsLong();
         }
         return failedAttempts < MAX_FAILED_ATTEMPTS
-                && (clock.getAsLong() - insideSince >= TELEPORT_MS || !teleportReady.getAsBoolean());
+                && (!in(LAIR) || clock.getAsLong() - insideSince >= TELEPORT_MS || !teleportReady.getAsBoolean());
     }
 
     @Override

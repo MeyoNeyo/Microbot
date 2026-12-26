@@ -742,5 +742,5 @@ it does not replace a shield the route does not know.
 ## 2026-12-26: the way out of Elvarg's lair
 
 The walker knows neither the lair's wall nor the secret door to the Karamja volcano, so the player stood still beside
-the dead dragon. `ElvargExit` takes both. While the home teleport is ready the walker gets a minute to cast it first,
-which avoids the skeletons and demons. The fight itself was close: 18 of 19 lobsters at 40/40/40 with 40 Hitpoints.
+the dead dragon. `ElvargExit` takes both. While the home teleport is ready the walker gets a minute in the lair to
+cast it first; outside it the monsters break off the cast (seen by the user), so there it goes on at once. The fight itself was close: 18 of 19 lobsters at 40/40/40 with 40 Hitpoints.

@@ -81,6 +81,14 @@ public class ElvargExitTest {
         assertTrue(exit.due(quest, account));
     }
 
+    /** Run 2026-12-26T19-10-14: a skeleton kept the player from casting for a minute, and the last lobster went. */
+    @Test
+    public void outsideTheLairItDoesNotWaitForATeleportThatMonstersBreakOff() {
+        teleportReady = true;
+        here = OVER_THE_WALL;
+        assertTrue(exit.due(quest, account));
+    }
+
     @Test
     public void clicksThatDoNotMoveThePlayerAreGivenUp() {
         clicksLand = false;
