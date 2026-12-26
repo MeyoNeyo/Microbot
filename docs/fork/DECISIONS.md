@@ -732,3 +732,9 @@ stood still. `QuestAnswers.RENUMBERED` teaches a step the new id by the object's
 The quest helper pauses at "Use the three map parts together" for the player to do it. `CrandorMap` uses one piece on
 another. The player stands in the ship's hull then, and the walker's data has neither her ladder nor her gangplank, so
 `ShipExit` takes both once the map is there. From quest stage 7 on (Ned is the captain) the player stays aboard.
+
+## 2026-12-26: the anti-dragon shield is worn everywhere on Crandor
+
+The user's wish. The quest helper puts it on at the jump into Elvarg's lair only, and never looks again in the fight.
+`DragonShield` puts it on as soon as the player is on Crandor, and again whenever it is off. `GearKeeper` leaves it on:
+it does not replace a shield the route does not know.

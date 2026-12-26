@@ -99,7 +99,7 @@ public class F2pAscentPlugin extends Plugin {
      */
     static Prep[] preps(Playtime playtime, DeathLog deaths) {
         return new Prep[] {new OneWayDoors(), new NoGoZones(), new CutsceneWatcher(), new FortressExit(), new ThalzarExit(),
-            new CrandorMap(), new ShipExit(),
+            new CrandorMap(), new ShipExit(), new DragonShield(),
             new GearKeeper(F2pRoute.GEAR),
             new GraveCollector(deaths), new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.GEAR),
             new NearBanks(new RoomMaker(F2pRoute.build())), new NearBanks(new KitFetcher()), new NearBanks(new ElvargFood())};
