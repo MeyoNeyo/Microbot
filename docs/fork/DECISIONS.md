@@ -660,3 +660,13 @@ shortsword (Elvarg defends worst against stabs, and it costs less than the scimi
 What the levels do not allow yet waits in the bank; the training fetches it at Attack 30, Defence 30 and Attack 40 and
 banks the old piece. Bones after the first 140 are buried up to Prayer 31. The fight itself, Smithing 34 and Crafting 8
 are still to be built.
+
+## 2026-12-26: Dragon Slayer I no longer waits for Mudfoot or the shield
+
+The run ended at Mudfoot's Big Adventure (no Quest Helper), with a gate behind it that could never be met. The user:
+always fix such blockers. Mudfoot is now the very last step. The readiness gate no longer asks for the anti-dragon
+shield: Duke Horacio gives it only during the quest, and the Quest Helper fetches and wears it before Elvarg. Smithing
+34 and Crafting 8 only serve to make the steel nails and the unfired bowl; owning those (they were bought) is enough.
+Hitpoints was 39 after Melee 40/40/40, so `hitpoints-40` trains on at the giant frogs.
+Once the quest has begun, neither the gate nor `buy-fight-gear` opens again: eating one lobster in Melzar's Maze would
+have sent the player to the Grand Exchange.

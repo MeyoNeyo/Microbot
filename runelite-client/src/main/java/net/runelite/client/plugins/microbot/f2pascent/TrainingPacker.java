@@ -28,7 +28,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 @Slf4j
 final class TrainingPacker implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
-    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.SAVE_BONES, F2pRoute.MELEE_30, F2pRoute.MELEE_40, F2pRoute.FARM_BIG_BONES);
+    static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.SAVE_BONES, F2pRoute.MELEE_30, F2pRoute.MELEE_40, F2pRoute.HITPOINTS_40, F2pRoute.FARM_BIG_BONES);
     /** Quests with a fight that come after a training: its last level may allow gear that is still in the bank. */
     static final Set<String> FIGHTS = Set.of(F2pRoute.questId(Quest.THE_CORSAIR_CURSE), F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN),
             F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), F2pRoute.questId(Quest.DRAGON_SLAYER_I));

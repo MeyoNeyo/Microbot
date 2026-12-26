@@ -61,6 +61,7 @@ public class StepExecutorsTest {
         Map<String, StepExecutor> executors = StepExecutors.create();
         Map<String, Class<?>> trainers = Map.of(F2pRoute.MELEE_20, TrainMeleeExecutor.class,
                 F2pRoute.MELEE_30, TrainMeleeExecutor.class, F2pRoute.MELEE_40, TrainMeleeExecutor.class,
+                F2pRoute.HITPOINTS_40, TrainMeleeExecutor.class,
                 F2pRoute.SAVE_BONES, TrainMeleeExecutor.class,
                 F2pRoute.TRAIN_COOKING, CookingTrainer.class,
                 F2pRoute.COOK_FOOD, CookingTrainer.class, F2pRoute.COOK_BRUTUS_FOOD, CookingTrainer.class,
@@ -74,8 +75,8 @@ public class StepExecutorsTest {
     }
 
     /**
-     * Past Prince Ali every step runs by itself up to the Dragon Slayer readiness gate, except
-     * Mudfoot's Big Adventure, which has no Quest Helper.
+     * Past Prince Ali every step runs by itself up to the Dragon Slayer readiness gate, and Dragon Slayer
+     * too. Only Mudfoot's Big Adventure, after it, has no Quest Helper.
      */
     @Test
     public void everyStepAfterPrinceAliHasAnExecutor() {
@@ -83,9 +84,8 @@ public class StepExecutorsTest {
         List<Step> route = F2pRoute.build();
         List<String> ids = route.stream().map(Step::getId).collect(java.util.stream.Collectors.toList());
         for (Step step : route.subList(ids.indexOf("quest-prince-ali-rescue"), ids.indexOf("ds1-readiness"))) {
-            if (!step.getId().equals("quest-mudfoots-big-adventure")) {
-                assertTrue(step.getId(), executors.containsKey(step.getId()));
-            }
+            assertTrue(step.getId(), executors.containsKey(step.getId()));
         }
+        assertTrue(executors.containsKey("quest-dragon-slayer-i"));
     }
 }

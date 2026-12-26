@@ -122,6 +122,7 @@ public final class Ledger {
                     ItemID.COOKED_MEAT)),
             Map.entry(F2pRoute.questId(Quest.DORICS_QUEST), uses(ItemID.CLAY, ItemID.COPPER_ORE, ItemID.IRON_ORE)),
             Map.entry(F2pRoute.FARM_BIG_BONES, gains(F2pRoute.FOR_SALE.keySet(), F2pRoute.BIG_BONES_LOAD)),
+            Map.entry(F2pRoute.HITPOINTS_40, gains(TrainMeleeExecutor.GIANT_FROGS.getLoot().keySet(), 3)),
             Map.entry(F2pRoute.MELEE_40, gains(TrainMeleeExecutor.GIANT_FROGS.getLoot().keySet(), 3)),
             Map.entry(F2pRoute.SELL_TRAINING_BONES, uses(ItemID.BIG_BONES)),
             Map.entry(F2pRoute.SAVE_BONES, gains(TrainMeleeExecutor.GIANT_FROGS.getLoot().keySet(), 3)),

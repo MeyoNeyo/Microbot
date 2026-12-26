@@ -150,19 +150,24 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void readinessGateNeedsAnAntiDragonShieldOnceLevelsAreMet() {
+    public void readinessGateAsksNoShieldAndTakesBoughtNailsAndBowlForTheirSkills() {
         Quest[] beforeDs1 = route.stream()
                 .filter(s -> s.getKind() == Step.Kind.QUEST && !s.getId().equals("quest-dragon-slayer-i"))
                 .map(s -> ((Requirements.QuestDone) s.getDone()).getQuest())
                 .toArray(Quest[]::new);
-        AccountState state = AccountState.builder().quests(finished(beforeDs1)).levels(allSkills(40))
-                .questPoints(43).bankKnown(true).build();
+        Map<Skill, Integer> levels = allSkills(40);
+        levels.put(Skill.SMITHING, 29);
+        levels.put(Skill.CRAFTING, 5);
+        AccountState.AccountStateBuilder account = AccountState.builder().quests(finished(beforeDs1)).levels(levels)
+                .questPoints(43).bankKnown(true);
 
-        Plan.Current current = Planner.plan(route, state).getCurrent().orElseThrow();
-
-        assertEquals("ds1-readiness", current.getStep().getId());
-        assertEquals(Check.MISSING, current.getProgress().getCheck());
-        assertTrue(current.getProgress().getDetail(), current.getProgress().getDetail().contains("Anti-dragon shield"));
+        // Duke Horacio only gives the anti-dragon shield once the quest has begun.
+        assertEquals(Check.MET, step("ds1-readiness").getDone()
+                .check(account.bank(Map.of(ItemID.NAILS, 90, ItemID.BOWL_UNFIRED, 1)).build()).getCheck());
+        assertEquals("too few nails", Check.MISSING, step("ds1-readiness").getDone()
+                .check(account.bank(Map.of(ItemID.NAILS, 89, ItemID.BOWL_UNFIRED, 1)).build()).getCheck());
+        assertEquals("no bowl", Check.MISSING, step("ds1-readiness").getDone()
+                .check(account.bank(Map.of(ItemID.NAILS, 90)).build()).getCheck());
     }
 
     private static AccountState.AccountStateBuilder freshFromTutorial() {
@@ -530,10 +535,42 @@ public class F2pRouteTest {
     }
 
     @Test
-    public void mudfootWithoutAQuestHelperComesLastBeforeDragonSlayer() {
+    public void mudfootWithoutAQuestHelperComesLastSoItHoldsUpNothing() {
         List<String> ids = ids();
 
-        assertEquals(ids.indexOf("ds1-readiness") - 1, ids.indexOf("quest-mudfoots-big-adventure"));
+        assertEquals(ids.size() - 1, ids.indexOf("quest-mudfoots-big-adventure"));
+        assertEquals(ids.size() - 2, ids.indexOf("quest-dragon-slayer-i"));
+    }
+
+    /** Run 2026-12-26: Hitpoints was 39 after Melee 40/40/40, and nothing trained the last level the gate asks for. */
+    @Test
+    public void hitpointsAreTrainedToWhatTheReadinessGateAsks() {
+        List<String> ids = ids();
+        Map<Skill, Integer> levels = allSkills(40);
+        levels.put(Skill.HITPOINTS, 39);
+        Requirement done = step(F2pRoute.HITPOINTS_40).getDone();
+
+        assertEquals(ids.indexOf("ds1-readiness") - 1, ids.indexOf(F2pRoute.HITPOINTS_40));
+        assertEquals(Check.MISSING, done.check(AccountState.builder().quests(finished()).levels(levels).build()).getCheck());
+        assertEquals(Check.MET, done.check(AccountState.builder().quests(finished()).levels(allSkills(40)).build()).getCheck());
+    }
+
+    /** Nails, bowl and lobsters are used up along the way: that must not call the player out of Melzar's Maze. */
+    @Test
+    public void dragonSlayerUnderWayIsNotLeftForTheSuppliesItUsesUp() {
+        Quest[] others = route.stream()
+                .filter(s -> s.getKind() == Step.Kind.QUEST && !s.getId().equals("quest-dragon-slayer-i"))
+                .map(s -> ((Requirements.QuestDone) s.getDone()).getQuest())
+                .toArray(Quest[]::new);
+        Map<Quest, QuestState> quests = finished(others);
+        quests.put(Quest.DRAGON_SLAYER_I, QuestState.IN_PROGRESS);
+        Map<Skill, Integer> levels = allSkills(40);
+        levels.put(Skill.SMITHING, 29);
+        AccountState state = AccountState.builder().quests(quests).levels(levels).questPoints(43).bankKnown(true)
+                .inventory(Map.of(ItemID.COINS, 12_000)).build();
+
+        assertEquals(Check.MET, step(F2pRoute.BUY_FIGHT_GEAR).getDone().check(state).getCheck());
+        assertEquals(Check.MET, step("ds1-readiness").getDone().check(state).getCheck());
     }
 
     @Test

@@ -89,6 +89,7 @@ public final class F2pRoute {
     public static final String SAVE_BONES = "train-and-save-bones";
     public static final String BUY_FIGHT_GEAR = "buy-fight-gear";
     public static final String MELEE_40 = "melee-40";
+    public static final String HITPOINTS_40 = "hitpoints-40";
     public static final String SELL_BONES = "sell-big-bones";
     public static final String BUY_GEAR = "buy-gear";
     public static final String COOK_BRUTUS_FOOD = "cook-brutus-food";
@@ -509,7 +510,8 @@ public final class F2pRoute {
                                                 itemOwned(ItemID.STRENGTH4, 1, "Strength potion")),
                                         FIGHT_GEAR_PRICES.keySet().stream().filter(id -> id != ItemID.LOBSTER && id != ItemID.STRENGTH4)
                                                 .map(F2pRoute::ownedOrWorn)).toArray(Requirement[]::new)),
-                                inInstance(), questDone(Quest.DRAGON_SLAYER_I), cannotBuyYet(FIGHT_GEAR_PRICES, 0, GEAR_LEVEL))),
+                                // Started, not done: a lobster eaten in Melzar's Maze must not call the player to the exchange.
+                                inInstance(), questStarted(Quest.DRAGON_SLAYER_I), cannotBuyYet(FIGHT_GEAR_PRICES, 0, GEAR_LEVEL))),
                 train(MELEE_30, "Melee 30/30/30", melee(30)),
                 // Food again for Ithoi (level 34).
                 train(COOK_FOOD, CORSAIR_FOOD + " cooked meat for The Corsair Curse",
@@ -519,21 +521,23 @@ public final class F2pRoute {
                 quest(Quest.BELOW_ICE_MOUNTAIN, questPointsAtLeast(16)),
                 quest(Quest.THE_KNIGHTS_SWORD, skillAtLeast(Skill.MINING, 10), skillAtLeast(Skill.COOKING, 10)),
                 train(MELEE_40, "Melee 40/40/40", anyOf(melee(40), questDone(Quest.DRAGON_SLAYER_I))),
-                // No Quest Helper exists for it: last before Dragon Slayer I, so it holds up only that.
-                quest(Quest.MUDFOOTS_BIG_ADVENTURE),
-                // Phase 6. The gate also counts as passed once Dragon Slayer I is done, so an
-                // account that did the quest below these levels does not stall here.
+                // The levels above leave Hitpoints just below what the gate asks.
+                train(HITPOINTS_40, "Hitpoints 40", anyOf(skillAtLeast(Skill.HITPOINTS, 40), questStarted(Quest.DRAGON_SLAYER_I))),
+                // Phase 6. Passed for good once Dragon Slayer I has begun: it uses the nails and the bowl up. No
+                // anti-dragon shield here: Duke Horacio gives it during the quest, and the Quest Helper fetches and
+                // wears it. Smithing and Crafting only serve to make the nails and the bowl, which are bought.
                 new Step("ds1-readiness", "Dragon Slayer I readiness", Step.Kind.GATE,
                         anyOf(allOf(melee(40),
                                         skillAtLeast(Skill.HITPOINTS, 40),
                                         skillAtLeast(Skill.PRAYER, 31),
-                                        skillAtLeast(Skill.SMITHING, 34),
-                                        skillAtLeast(Skill.CRAFTING, 8),
-                                        questPointsAtLeast(32),
-                                        itemOwned(ItemID.ANTIDRAGONBREATHSHIELD, 1, "Anti-dragon shield")),
-                                questDone(Quest.DRAGON_SLAYER_I)),
+                                        anyOf(skillAtLeast(Skill.SMITHING, 34), itemOwned(ItemID.NAILS, STEEL_NAILS, "Steel nails")),
+                                        anyOf(skillAtLeast(Skill.CRAFTING, 8), itemOwned(ItemID.BOWL_UNFIRED, 1, "Unfired bowl")),
+                                        questPointsAtLeast(32)),
+                                questStarted(Quest.DRAGON_SLAYER_I)),
                         List.of()),
-                quest(Quest.DRAGON_SLAYER_I));
+                quest(Quest.DRAGON_SLAYER_I),
+                // No Quest Helper exists for it: last, so it holds up nothing.
+                quest(Quest.MUDFOOTS_BIG_ADVENTURE));
     }
 
     private static Step quest(Quest quest, Requirement... requires) {

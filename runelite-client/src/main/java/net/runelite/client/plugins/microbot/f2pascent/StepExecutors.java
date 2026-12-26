@@ -150,6 +150,8 @@ public final class StepExecutors {
         // Up to 40: it is over when the bones are there, at whatever level.
         executors.put(F2pRoute.SAVE_BONES, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 40, F2pRoute.TRAINING_BONES));
         executors.put(F2pRoute.MELEE_40, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 40));
+        // Over when Hitpoints is there, long before 45.
+        executors.put(F2pRoute.HITPOINTS_40, new TrainMeleeExecutor(TrainMeleeExecutor.GIANT_FROGS, 45));
         for (Step step : F2pRoute.build()) {
             questOf(step).filter(quest -> QuestHelpers.of(quest).isPresent())
                     .ifPresent(quest -> executors.put(step.getId(), new QuestHelperExecutor(quest)));
