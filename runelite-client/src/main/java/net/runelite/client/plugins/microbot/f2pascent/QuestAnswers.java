@@ -3,9 +3,11 @@ package net.runelite.client.plugins.microbot.f2pascent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import net.runelite.api.Quest;
+import net.runelite.api.gameval.ItemID;
 
 /**
  * Dialogue options the Quest Helper does not know, because the game reworded them since its steps
@@ -64,6 +66,13 @@ final class QuestAnswers {
     private static final List<String> MISLEADING = List.of(
             ", or kill him with ranged/mage and telegrab it with level 33 magic");
 
+    /**
+     * The drop a kill step is for, by its text, where the step does not ask for it: the helper only picks up
+     * what a step asks for. It left the zombie rats' keys in Melzar's Maze (run 2026-12-26T17-54-22).
+     */
+    private static final Map<String, Integer> FORGOTTEN_DROPS = Map.of(
+            "Kill the marked zombie rat for a key.", ItemID.REDKEY);
+
     private QuestAnswers() {
     }
 
@@ -71,6 +80,11 @@ final class QuestAnswers {
     static List<String> reworded(List<String> known) {
         return known.stream().map(REWORDED::get).filter(now -> now != null && !known.contains(now))
                 .distinct().collect(Collectors.toUnmodifiableList());
+    }
+
+    /** The item id of the drop a step with this text forgot to ask for. */
+    static Optional<Integer> forgottenDrop(List<String> text) {
+        return text.stream().map(FORGOTTEN_DROPS::get).filter(Objects::nonNull).findFirst();
     }
 
     /** A step's text without the misleading words. */

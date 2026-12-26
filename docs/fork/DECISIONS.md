@@ -684,3 +684,9 @@ The quest helper's script attacks at any step whose text has the word "kill". Wo
 with ranged/mage", so it clicked Attack through the bars of his cell for two minutes. F2P Ascent now takes that
 half of the sentence out of the step's text at run time (`QuestAnswers.MISLEADING`), next to the reworded dialogue
 options, so the upstream helper stays untouched.
+
+## 2026-12-26: the zombie rat's key
+
+The quest helper only picks up drops a step asks for, and "Kill the marked zombie rat for a key" does not ask for the
+key (the maze's other kill steps do). The bot killed rat after rat with keys on the floor. F2P Ascent adds that
+requirement at run time (`QuestAnswers.FORGOTTEN_DROPS`).

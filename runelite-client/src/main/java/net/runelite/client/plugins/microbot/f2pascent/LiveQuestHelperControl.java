@@ -339,6 +339,10 @@ final class LiveQuestHelperControl implements QuestHelperControl {
             if (text != null && !QuestAnswers.withoutMisleading(text).equals(text)) {
                 step.setText(new ArrayList<>(QuestAnswers.withoutMisleading(text)));
             }
+            if (text != null && step instanceof NpcStep && ((NpcStep) step).getRequirements().isEmpty()) {
+                QuestAnswers.forgottenDrop(text)
+                        .ifPresent(id -> ((NpcStep) step).addRequirement(new ItemRequirement("Key", id)));
+            }
             List<String> reworded = QuestAnswers.reworded(step.getChoices().getChoices().stream()
                     .map(WidgetChoiceStep::getChoice).filter(Objects::nonNull).collect(Collectors.toList()));
             if (!reworded.isEmpty()) {

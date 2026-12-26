@@ -204,6 +204,21 @@ public class LiveQuestHelperControlTest {
                 step.getText());
     }
 
+    /** Run 2026-12-26T17-54-22: the rats' keys were left on the floor and the helper went on killing rats. */
+    @Test
+    public void theZombieRatsKeyIsAskedForOnceSoThatItIsPickedUp() {
+        NpcStep step = new NpcStep(null, NpcID.DRAGONSLAYER_GIANTRAT_1_KEY, "Kill the marked zombie rat for a key.");
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+
+        control.correctActiveStep();
+        control.correctActiveStep();
+
+        assertEquals(1, step.getRequirements().size());
+        assertTrue(((ItemRequirement) step.getRequirements().get(0)).getAllIds().contains(ItemID.REDKEY));
+    }
+
     @Test
     public void startSelectsTheQuestBeforeTurningTheHelperOnWithoutBuying() {
         List<String> calls = new ArrayList<>();
