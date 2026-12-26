@@ -108,14 +108,20 @@ final class TrainingPacker implements Prep {
             failedAttempts = 0;
             return "Banked what the training does not use";
         }
-        int id = toWear.get();
-        if (!Rs2Bank.withdrawOne(id) || !sleepUntil(() -> Rs2Inventory.hasItem(id), BANK_TIMEOUT_MS)) {
-            return failed(step, "Could not take gear " + id + " out of the bank");
+        // All of it in this one call: GearKeeper gets the next turn, and closes the bank to put on what is carried.
+        int taken = 0;
+        while (toWear.isPresent() && !Thread.currentThread().isInterrupted()) {
+            int id = toWear.get();
+            if (!Rs2Bank.withdrawOne(id) || !sleepUntil(() -> Rs2Inventory.hasItem(id), BANK_TIMEOUT_MS)) {
+                return failed(step, "Could not take gear " + id + " out of the bank");
+            }
+            tried.add(id);
+            taken++;
+            log.info(F2paLog.format("pack", "step", step.getId(), "gear", id));
+            failedAttempts = 0;
+            toWear = gearInBank(account);
         }
-        tried.add(id);
-        log.info(F2paLog.format("pack", "step", step.getId(), "gear", id));
-        failedAttempts = 0;
-        return "Took gear " + id + " out of the bank";
+        return "Took " + taken + " pieces of gear out of the bank";
     }
 
     private static boolean wearsGear(Step step) {

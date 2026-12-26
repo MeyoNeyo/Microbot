@@ -264,6 +264,25 @@ public class TrainingPackerTest {
         assertFalse(bankOpen);
     }
 
+    /**
+     * Seen by the user in run 2026-12-26T00-26-36: the bank was opened again for each of the three pieces, as
+     * GearKeeper puts on what is carried first and closes the bank for it.
+     */
+    @Test
+    public void allGearComesOutOfTheBankBeforeAnyIsPutOn() {
+        TrainingPacker upgrading = new TrainingPacker(F2pRoute.GEAR);
+        Set<Integer> armour = Set.of(ItemID.ADAMANT_FULL_HELM, ItemID.ADAMANT_PLATEBODY, ItemID.ADAMANT_PLATELEGS);
+        banked.addAll(armour);
+        AccountState high = AccountState.builder().levels(Map.of(net.runelite.api.Skill.DEFENCE, 30)).build();
+
+        assertTrue(upgrading.due(melee, high));
+        upgrading.make(melee, high);
+        upgrading.make(melee, high);
+
+        assertEquals("in one go, so GearKeeper does not come in between", armour, carried);
+        assertEquals(1, bankVisits);
+    }
+
     @Test
     public void otherStepsAreLeftAlone() {
         carried.add(ItemID.SPADE);
