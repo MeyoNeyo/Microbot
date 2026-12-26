@@ -57,6 +57,13 @@ final class QuestAnswers {
             "How can I find the route to Crandor?", "Where can I find a map to Crandor?",
             "I believe you've got a piece of a map that I need.", "I believe you've got a piece of map that I need.");
 
+    /**
+     * Words in a step's text that make the helper do the wrong thing: any "kill" makes it attack. It attacked
+     * Wormbrain through the bars of his cell instead of paying him (run 2026-12-26T17-45-33).
+     */
+    private static final List<String> MISLEADING = List.of(
+            ", or kill him with ranged/mage and telegrab it with level 33 magic");
+
     private QuestAnswers() {
     }
 
@@ -64,6 +71,13 @@ final class QuestAnswers {
     static List<String> reworded(List<String> known) {
         return known.stream().map(REWORDED::get).filter(now -> now != null && !known.contains(now))
                 .distinct().collect(Collectors.toUnmodifiableList());
+    }
+
+    /** A step's text without the misleading words. */
+    static List<String> withoutMisleading(List<String> text) {
+        return text.stream()
+                .map(line -> MISLEADING.stream().reduce(line, (left, words) -> left.replace(words, "")))
+                .collect(Collectors.toUnmodifiableList());
     }
 
     /**

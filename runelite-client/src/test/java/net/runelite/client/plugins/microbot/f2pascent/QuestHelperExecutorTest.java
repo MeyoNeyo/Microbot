@@ -78,7 +78,7 @@ public class QuestHelperExecutorTest {
         }
 
         @Override
-        public void learnRewordedOptions() {
+        public void correctActiveStep() {
             lessons++;
         }
 

@@ -111,7 +111,7 @@ public class QuestHelperExecutor implements StepExecutor {
             return Result.WORKING;
         }
         offTicks = 0;
-        control.learnRewordedOptions();
+        control.correctActiveStep();
         Optional<WorldPoint> entry = control.walledOffEntry();
         if (entry.isEmpty()) {
             walledTicks = 0;

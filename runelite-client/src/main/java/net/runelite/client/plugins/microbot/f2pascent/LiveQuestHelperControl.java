@@ -333,8 +333,12 @@ final class LiveQuestHelperControl implements QuestHelperControl {
 
     /** On the client thread, which goes through the same list when a menu opens. */
     @Override
-    public void learnRewordedOptions() {
+    public void correctActiveStep() {
         Microbot.getClientThread().invokeLater(() -> activeStep().ifPresent(step -> {
+            List<String> text = step.getText();
+            if (text != null && !QuestAnswers.withoutMisleading(text).equals(text)) {
+                step.setText(new ArrayList<>(QuestAnswers.withoutMisleading(text)));
+            }
             List<String> reworded = QuestAnswers.reworded(step.getChoices().getChoices().stream()
                     .map(WidgetChoiceStep::getChoice).filter(Objects::nonNull).collect(Collectors.toList()));
             if (!reworded.isEmpty()) {

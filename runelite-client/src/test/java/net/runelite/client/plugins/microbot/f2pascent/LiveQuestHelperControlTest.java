@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.NpcID;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
@@ -180,12 +181,27 @@ public class LiveQuestHelperControlTest {
         when(helper.getCurrentStep()).thenReturn(step);
         when(plugin.getSelectedQuest()).thenReturn(helper);
 
-        control.learnRewordedOptions();
-        control.learnRewordedOptions();
+        control.correctActiveStep();
+        control.correctActiveStep();
 
         verify(step, Mockito.times(1)).addDialogStep(anyString());
         verify(step).addDialogStep("What kind of ship do I need?");
         verify(step, Mockito.times(1)).highlightChoice();
+    }
+
+    /** Run 2026-12-26T17-45-33: "or kill him" made the helper attack Wormbrain through his bars instead of paying him. */
+    @Test
+    public void wormbrainIsPaidAndNotAttacked() {
+        NpcStep step = new NpcStep(null, NpcID.WORMBRAIN, "Go to Port Sarim Jail. You can either pay Wormbrain there 10,000 coins "
+                + "for Lozar's map piece, or kill him with ranged/mage and telegrab it with level 33 magic.");
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+
+        control.correctActiveStep();
+
+        assertEquals(List.of("Go to Port Sarim Jail. You can either pay Wormbrain there 10,000 coins for Lozar's map piece."),
+                step.getText());
     }
 
     @Test

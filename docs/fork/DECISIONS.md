@@ -677,3 +677,10 @@ With Thalzar's map piece in hand the player stood still: the walker does not kno
 the nearest corner. `ThalzarExit` opens the door and steps out, as `FortressExit` does for the Black Knights' Fortress;
 the walker's data belongs to upstream and stays untouched. Not fixed: the chest took about seven tries (2.5 minutes),
 because it often shut again before the quest helper searched it. The quest needs it once.
+
+## 2026-12-26: the helper pays Wormbrain instead of attacking him
+
+The quest helper's script attacks at any step whose text has the word "kill". Wormbrain's says "pay him ... or kill him
+with ranged/mage", so it clicked Attack through the bars of his cell for two minutes. F2P Ascent now takes that
+half of the sentence out of the step's text at run time (`QuestAnswers.MISLEADING`), next to the reworded dialogue
+options, so the upstream helper stays untouched.
