@@ -1,7 +1,6 @@
 package net.runelite.client.plugins.microbot.f2pascent;
 
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.plugins.microbot.AlwaysOnPlugins;
@@ -12,13 +11,13 @@ public class F2pAscentEnabledByDefaultTest {
 
     /** With no stored on/off value, PluginManager.isPluginEnabled falls back to enabledByDefault. */
     @Test
-    public void pluginStartsWhenNoChoiceIsStored() {
-        assertTrue(DESCRIPTOR.enabledByDefault());
+    public void pluginStaysOffUntilTheUserSwitchesItOn() {
+        assertFalse(DESCRIPTOR.enabledByDefault());
     }
 
-    /** Not locked, so the plugin list shows an on/off switch and the stored choice is honoured. */
+    /** Not locked, so the plugin list shows an on/off switch and a stored choice is honoured. */
     @Test
-    public void pluginCanBeSwitchedOff() {
+    public void pluginCanBeSwitchedOn() {
         assertFalse(AlwaysOnPlugins.isLocked(DESCRIPTOR));
     }
 }

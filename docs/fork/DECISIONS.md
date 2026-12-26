@@ -750,3 +750,9 @@ cast it first; outside it the monsters break off the cast (seen by the user), so
 The user's choice: it is not needed, and not available to an account that said it is an experienced player. Dragon
 Slayer I is the last step now. The harness stops the run at "route complete"; before, only a step without an
 executor ended it, so a finished route would have stood idle until the time limit.
+
+## 2026-12-26: F2P Ascent is off by default
+
+The user's wish: the route is finished for this account and the plugin is parked. Replaces the choice of 2026-12-21.
+To test again, for example with a new account, switch F2P Ascent on in the plugin list first: the harness only
+starts the client, and with the plugin off nothing logs the player out before it closes the client.
