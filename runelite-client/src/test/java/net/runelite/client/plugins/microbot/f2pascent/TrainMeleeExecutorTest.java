@@ -310,6 +310,32 @@ public class TrainMeleeExecutorTest {
         assertEquals("the last one is buried: the next action at once", ATTACKING, tick());
     }
 
+    /** Runs of 2026-12-26: a click that reached the game within a tick of the last burial was ignored, three seconds each. */
+    @Test
+    public void theNextBoneIsNotClickedWhileTheGameStillIgnoresIt() {
+        style = 1;
+        List<Long> clickedAt = new ArrayList<>();
+        inventory.when(() -> Rs2Inventory.interact(ItemID.BONES, "Bury")).thenAnswer(i -> {
+            clickedAt.add(TimeUnit.NANOSECONDS.toMillis(nanos));
+            prayerXp += xpPerBone;
+            return carried.merge(ItemID.BONES, -1, Integer::sum) >= 0;
+        });
+        global.when(() -> Global.sleepUntil(any(BooleanSupplier.class), anyInt())).thenAnswer(i -> {
+            BooleanSupplier until = i.getArgument(0);
+            for (int waited = 0; waited < i.<Integer>getArgument(1) && !until.getAsBoolean(); waited += 10) {
+                pass(10);
+            }
+            return until.getAsBoolean();
+        });
+
+        carried.put(ItemID.BONES, 2); // after the stubs: making them runs the old answer once
+        tick();
+        assertEquals("nothing was buried yet: no wait", 0L, (long) clickedAt.get(0));
+        tick();
+
+        assertEquals(List.of(0L, 250L), clickedAt);
+    }
+
     /** Rs2Player.isInCombat stays true for ten seconds after the last hit; the next chicken need not wait for that. */
     @Test
     public void theNextAnimalIsAttackedAsSoonAsTheLastOneIsGone() {

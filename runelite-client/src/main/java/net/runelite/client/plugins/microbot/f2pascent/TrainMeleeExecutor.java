@@ -71,6 +71,11 @@ public class TrainMeleeExecutor extends PenExecutor {
     static final long DROP_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(800);
     /** Longer than the walk to an animal across the pen: facing one this long without a hit is no fight. */
     static final long NO_HIT_NANOS = TimeUnit.SECONDS.toNanos(12);
+    /**
+     * From a burial to the next click. The game ignores a bone that reaches it within a tick (600 ms) of the
+     * experience and takes one on the tick after that; the click itself takes another 440 to 590 ms.
+     */
+    static final int BURY_GAP_MS = 250;
     /** Picked up around the player: bones to bury, feathers (stackable) to keep. */
     static final Map<Integer, String> LOOT = Map.of(ItemID.BONES, "bones", ItemID.FEATHER, "feathers");
     /** Levels per round; within a round the skills come in {@link #SKILLS} order. */
@@ -130,6 +135,8 @@ public class TrainMeleeExecutor extends PenExecutor {
     /** When the animal killed last was still seen falling: its drop comes right after. */
     private long fallingAt;
     private int picks;
+    /** When the last bone was seen buried. */
+    private long buriedAt;
     /**
      * What this round was tried once already: the item cache may show an item for a moment after it was
      * taken, and one behind the chatbox cannot be clicked however often it is tried.
@@ -168,6 +175,7 @@ public class TrainMeleeExecutor extends PenExecutor {
         this.targets = Map.copyOf(targets);
         this.bonesToSave = bonesToSave;
         this.look = look;
+        this.buriedAt = now() - TimeUnit.MILLISECONDS.toNanos(BURY_GAP_MS);
     }
 
     /** The skill to train now: the first below the current round's level; empty when all reached their target. */
@@ -361,8 +369,19 @@ public class TrainMeleeExecutor extends PenExecutor {
         }
         int before = sight.getPrayerXp();
         return Optional.of(begin("Burying the bones", "bury the bones",
-                () -> Rs2Inventory.interact(place.getBones(), "Bury"),
-                () -> sight.getPrayerXp() > before, () -> false, TIMEOUT_MS));
+                () -> {
+                    sleepUntil(() -> now() - buriedAt >= TimeUnit.MILLISECONDS.toNanos(BURY_GAP_MS), 2 * BURY_GAP_MS);
+                    return Rs2Inventory.interact(place.getBones(), "Bury");
+                },
+                () -> isBuried(before), () -> false, TIMEOUT_MS));
+    }
+
+    private boolean isBuried(int xpBefore) {
+        if (sight.getPrayerXp() <= xpBefore) {
+            return false;
+        }
+        buriedAt = now();
+        return true;
     }
 
     /** Waited for: it happens once every few levels. */
