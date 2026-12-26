@@ -726,3 +726,9 @@ map piece is not carried. Not seen live: this account has both pieces.
 
 Dragon Slayer I's helper looks for staircase 16671, the game has 56230 there, so the helper never saw it and the player
 stood still. `QuestAnswers.RENUMBERED` teaches a step the new id by the object's place, without an upstream patch.
+
+## 2026-12-26: the map of Crandor is joined, and the ship left, by F2P Ascent
+
+The quest helper pauses at "Use the three map parts together" for the player to do it. `CrandorMap` uses one piece on
+another. The player stands in the ship's hull then, and the walker's data has neither her ladder nor her gangplank, so
+`ShipExit` takes both once the map is there. From quest stage 7 on (Ned is the captain) the player stays aboard.
