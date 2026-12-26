@@ -76,7 +76,7 @@ public class StepExecutorsTest {
 
     /**
      * Past Prince Ali every step runs by itself up to the Dragon Slayer readiness gate, and Dragon Slayer
-     * too. Only Mudfoot's Big Adventure, after it, has no Quest Helper.
+     * too, which is the end of the route.
      */
     @Test
     public void everyStepAfterPrinceAliHasAnExecutor() {

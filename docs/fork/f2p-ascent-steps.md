@@ -28,7 +28,7 @@ quest stages), `GATHER` an item for now or later, `FINISH` a quest.
 | 6 | Varrock (east) | Rune Mysteries: Aubury. START Demon Slayer, do its Varrock steps. Refill bucket of water |
 | 7 | Varrock (south) + Barbarian Village | Romeo & Juliet → FINISH. GATHER **≥5 redberries** (bushes west of SE Varrock mine), **cooked meat** (Barbarian Village pub), **7 clay** (SW Varrock mine: 6 Doric's, 1 soft clay), **pink skirt** (Thessalia). Blue Moon Inn: Vampyre Slayer and Pirate's Treasure stages |
 | 8 | Draynor village | The Restless Ghost and Prince Ali in parallel: skin paste (Aggie), wig (Ned, from wool), key print (Lady Keli), rope (Ned). GATHER **1 red dye, 2 yellow dye** from Aggie (redberries/onions + 5 gp each) |
-| 9 | Mudfoot's Big Adventure | Run via Account Starter *Quest only*. Lamps → Prayer |
+| 9 | (none) | Mudfoot's Big Adventure was here; it is not available to an experienced player's account |
 | 10 | Al Kharid | Prince Ali stages; START Misthalin Mystery between them. GATHER 5 copper + 1 tin, smelt **1 bronze bar** (Al Kharid furnace); bank spare copper for Doric's |
 | 11 | Misthalin Mystery | FINISH |
 | 12 | Wizards' Tower | (Imp Catcher moved to after The Corsair Curse: the 4 beads are bought on the Grand Exchange once trading unlocks; imps drop them too rarely for this account's damage.) Rune Mysteries → FINISH. GATHER ghost's skull (Restless Ghost), silverlight key part (Wizard Traiborn, needs 25 bones) |
@@ -122,8 +122,7 @@ never gets in a step, on a trip that passes the source anyway:
 | `buy-beads`, `buy-knights-sword-items`, `buy-sandwich-items` | Grand Exchange, need the trade unlock | Imp Catcher; 2 iron bars and a redberry pie; bread and a knife |
 
 `melee-20` and `melee-30` train on the Lumbridge chickens (in rounds of five levels, Strength first;
-bones are buried). Mudfoot's Big Adventure has no Quest Helper, so it sits last, after Dragon
-Slayer I. Before a step acts, `KitFetcher` takes its kit (`Ledger.KITS`) out of the bank, because
+bones are buried). The route ends with Dragon Slayer I. Before a step acts, `KitFetcher` takes its kit (`Ledger.KITS`) out of the bank, because
 the Quest Helper does not; before that `RoomMaker` makes inventory room. The two melee steps start
 with their gear on and the rest of the inventory in the bank (`GearKeeper`, then `TrainingPacker`).
 
@@ -139,7 +138,7 @@ them). Quest rewards the route does not use (gold bar, gold ring, emerald, air t
 for room like ledger items.
 
 Since 2026-12-21 every step from Prince Ali Rescue to the Dragon Slayer I gate has an executor
-(`StepExecutorsTest.everyStepAfterPrinceAliHasAnExecutor`), except Mudfoot's Big Adventure. None of
+(`StepExecutorsTest.everyStepAfterPrinceAliHasAnExecutor`). None of
 the steps after Prince Ali has run in the real client yet.
 
 ## 3. Inventory policy

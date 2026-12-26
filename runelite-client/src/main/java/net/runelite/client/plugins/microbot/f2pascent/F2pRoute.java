@@ -535,9 +535,7 @@ public final class F2pRoute {
                                         questPointsAtLeast(32)),
                                 questStarted(Quest.DRAGON_SLAYER_I)),
                         List.of()),
-                quest(Quest.DRAGON_SLAYER_I),
-                // No Quest Helper exists for it: last, so it holds up nothing.
-                quest(Quest.MUDFOOTS_BIG_ADVENTURE));
+                quest(Quest.DRAGON_SLAYER_I));
     }
 
     private static Step quest(Quest quest, Requirement... requires) {

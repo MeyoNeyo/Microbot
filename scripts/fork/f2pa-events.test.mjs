@@ -76,6 +76,14 @@ test("stops where the coded route ends: the first step without an executor", () 
   );
 });
 
+test("stops when the whole route is done, and not when the runner is idle for another reason", () => {
+  assert.equal(
+    stopReason(at("10:00:02", '[F2PA] event=runner state=IDLE from=WORKING step=- detail="route complete"')),
+    "route complete",
+  );
+  assert.equal(stopReason(at("10:00:02", '[F2PA] event=runner state=IDLE from=WORKING step=- detail=""')), null);
+});
+
 const death = at("10:00:01", '[F2PA] event=death at="WorldPoint(x=1, y=2, plane=0)"');
 const grave = (result) => at("10:01:00", `[F2PA] event=grave result=${result} step=melee-20`);
 const failed = at("10:00:02", "[F2PA] event=runner state=FAILED from=WORKING step=melee-20 detail=Stuck");

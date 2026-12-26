@@ -744,3 +744,9 @@ it does not replace a shield the route does not know.
 The walker knows neither the lair's wall nor the secret door to the Karamja volcano, so the player stood still beside
 the dead dragon. `ElvargExit` takes both. While the home teleport is ready the walker gets a minute in the lair to
 cast it first; outside it the monsters break off the cast (seen by the user), so there it goes on at once. The fight itself was close: 18 of 19 lobsters at 40/40/40 with 40 Hitpoints.
+
+## 2026-12-26: Mudfoot's Big Adventure is out of the route
+
+The user's choice: it is not needed, and not available to an account that said it is an experienced player. Dragon
+Slayer I is the last step now. The harness stops the run at "route complete"; before, only a step without an
+executor ended it, so a finished route would have stood idle until the time limit.

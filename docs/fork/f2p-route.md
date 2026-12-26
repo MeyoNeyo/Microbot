@@ -9,8 +9,8 @@ Account profile (2026-12-14):
 - Fresh free-to-play account, normal (not ironman, not hardcore), botted with Microbot plugins.
 - Tutorial Island is done; the account stands in Lumbridge with the tutorial starter kit.
 - **No Adventure Paths**: the account told the Gielinor Guide it is "experienced", so it can
-  never join. Account Starter's full run is out; its *Quest only* mode still does Mudfoot's
-  Big Adventure.
+  never join. Account Starter's full run is out, and so is Mudfoot's Big Adventure, which
+  such an account cannot do (the user, 2026-12-26).
 - Play style: **ironman-like**. Gather and make your own supplies; use the GE only to buy a few
   shortcuts (quest items, feathers, runes) and, after the trade unlock, to sell surplus.
 - "Max" means 99 in every F2P skill (15 skills, total 1493) where practical; Prayer 99 is the
@@ -61,19 +61,18 @@ jewellery). Gathering for profit (ore, logs, fish) only pays after the unlock.
 | Phase | Goal | Exit condition |
 |---|---|---|
 | 2 | Quest block A: safe, no-combat quests | 13 QP, essence mine open |
-| 3 | Training block 1 + Mudfoot | Melee ~20, food supply, Mudfoot's Big Adventure done |
+| 3 | Training block 1 | Melee ~20, food supply |
 | 4 | Quest block B: combat and skill quests | All F2P quests except Shield of Arrav and Dragon Slayer I |
 | 5 | Trade unlock | 20 h played + 10 QP + total 100 (comes during phases 2-4) |
 | 6 | Dragon Slayer I prep and quest | DS1 done; Corsair Cove open |
 | 7 | Long tail to 99 | Per-skill methods in section 6 |
 
-Phases 0 and 1 (Adventure Paths) do not apply to this account. Mudfoot is done with Account
-Starter's **Quest only** mode in phase 3.
+Phases 0 and 1 (Adventure Paths) do not apply to this account.
 
 Speed rule (decision 1): within the safe, self-sufficient options, always pick the **fastest
 XP** method, not the most AFK one.
 
-## 3. Phases 2-3: from Lumbridge to Mudfoot
+## 3. Phases 2-3: from Lumbridge to melee 20
 
 **Phase 2 – quest block A** (no skill or combat requirements; all near Lumbridge, Draynor,
 Varrock and Port Sarim):
@@ -92,18 +91,14 @@ Varrock and Port Sarim):
 Learning the Ropes (Tutorial Island) may also count as 1 QP; the pages read disagree on this,
 so the totals here ignore it.
 
-**Phase 3 – training block 1 + Mudfoot** (all free, own supplies):
+**Phase 3 – training block 1** (all free, own supplies):
 
 | Skill | Target | Where | Why |
 |---|---|---|---|
-| Attack / Strength / Defence | 20 / 20 / 20 | Chickens and cows (Lumbridge) → giant frogs (Lumbridge Swamp, from ~20) | Vampyre Slayer, Mudfoot, quest bosses |
+| Attack / Strength / Defence | 20 / 20 / 20 | Chickens and cows (Lumbridge) → giant frogs (Lumbridge Swamp, from ~20) | Vampyre Slayer, quest bosses |
 | Fishing / Cooking | 15 / 15 | Shrimp and anchovies at Draynor or Lumbridge Swamp; cook on a fire or the Lumbridge range | Food for every later fight; Cooking 10 for Knight's Sword |
 | Woodcutting / Firemaking | 15 / 15 | Normal trees, burn the logs | Fires for cooking |
 | Prayer | bury everything | Bones from chickens, cows and frogs (big bones) | Prayer for DS1 later |
-| Ranged / Magic | a few levels each | Starter bow/arrows and runes; Wind Strike on chickens | Mudfoot's mage and warrior fights need Ranged and Magic XP |
-
-Then **Mudfoot's Big Adventure** (1 QP → 14): Account Starter with *Quest only* on. Reward:
-bow, arrows, staff, runes, 500 coins, 4 × 500 XP lamps.
 
 ## 4. Phase 4: quest block B
 
@@ -135,10 +130,10 @@ Training inside this phase, in the gaps between quests:
   for trout before Corsair Curse.
 - Melee to ~30 (giant frogs, Al Kharid warriors) before Corsair Curse.
 
-**Lamp policy (decided): every lamp goes to Prayer.** About 8,600 XP in free lamps (X Marks,
-Romeo & Juliet, Mudfoot ×4, Ernest, Black Knights ×2, Demon Slayer ×2; Ides of Milk's combat
-lamp can also go to Prayer). With The Restless Ghost's 1,125 that is roughly 9,700 Prayer XP:
-about **Prayer 27** from quests alone (level 27 = 9,730 XP, level 31 = 14,833 XP, standard XP
+**Lamp policy (decided): every lamp goes to Prayer.** About 6,600 XP in free lamps (X Marks,
+Romeo & Juliet, Ernest, Black Knights ×2, Demon Slayer ×2; Ides of Milk's combat
+lamp can also go to Prayer). With The Restless Ghost's 1,125 that is roughly 7,700 Prayer XP:
+about **Prayer 24** from quests alone (level 24 = 7,028 XP, level 31 = 14,833 XP, standard XP
 table). The rest to 43-45 comes from burying own bones (big bones from giant frogs and hill
 giants).
 
@@ -214,7 +209,6 @@ in game yet.**
 
 | Route step | Existing plugin | Gap to check |
 |---|---|---|
-| Mudfoot's Big Adventure | Account Starter, *Quest only* mode | The built-in Quest Helper has no Mudfoot helper (quest is from Nov 2026) |
 | All other quests | Built-in Microbot Quest Helper (`microbot/questhelper`, `QuestScript`), "Obtain Missing Items" | Which F2P quests it completes unattended; its item fetching must stay self-sufficient (gather, not buy) |
 | Melee/Ranged training | AIO Fighter | Spot list, food/banking, safespots |
 | Magic | AIO Magic, Jewellery Enchant | Splashing support |
@@ -283,8 +277,7 @@ steps first. That is what makes "start anywhere, continue where you were" work.
 
 ### Executors
 
-- Quests: the built-in Microbot Quest Helper (`microbot/questhelper/QuestScript`); Mudfoot via
-  Account Starter *Quest only*.
+- Quests: the built-in Microbot Quest Helper (`microbot/questhelper/QuestScript`).
 - Skilling and combat: existing Hub plugins, started and stopped with
   `Microbot.startPlugin(..)` / `Microbot.stopPlugin(..)` / `Microbot.isPluginEnabled(..)`,
   configured through their config group.

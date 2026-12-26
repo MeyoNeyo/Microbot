@@ -65,6 +65,7 @@ export function stopReason(line) {
   if (e?.event === "runner" && e.fields.state === "WAITING_FOR_EXECUTOR") {
     return `route reached ${e.fields.step}, which has no executor yet`;
   }
+  if (e?.event === "runner" && e.fields.state === "IDLE" && e.fields.detail === "route complete") return "route complete";
   if (e?.event === "error") return `F2PA error in ${e.fields.where}: ${e.fields.reason}`;
   return fatalReason(line);
 }

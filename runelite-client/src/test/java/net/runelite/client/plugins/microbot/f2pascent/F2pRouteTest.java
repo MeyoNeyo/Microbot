@@ -534,12 +534,13 @@ public class F2pRouteTest {
         assertEquals(princeAli - 1, ids.indexOf(F2pRoute.SMELT_BRONZE_BAR));
     }
 
+    /** The user's choice: an account that told the Gielinor Guide it is experienced cannot do Mudfoot's Big Adventure. */
     @Test
-    public void mudfootWithoutAQuestHelperComesLastSoItHoldsUpNothing() {
+    public void theRouteEndsWithDragonSlayerAndLeavesMudfootOut() {
         List<String> ids = ids();
 
-        assertEquals(ids.size() - 1, ids.indexOf("quest-mudfoots-big-adventure"));
-        assertEquals(ids.size() - 2, ids.indexOf("quest-dragon-slayer-i"));
+        assertEquals(-1, ids.indexOf("quest-mudfoots-big-adventure"));
+        assertEquals(ids.size() - 1, ids.indexOf("quest-dragon-slayer-i"));
     }
 
     /** Run 2026-12-26: Hitpoints was 39 after Melee 40/40/40, and nothing trained the last level the gate asks for. */
