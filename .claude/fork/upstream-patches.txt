@@ -1,3 +1,4 @@
 # Upstream-owned files the fork deliberately modifies, one path per line: <path>  # <reason>
 # verify-changed fails on any other modified upstream file. Keep this list short: every entry
 # is a potential merge conflict on the next upstream sync.
+runelite-client/src/main/java/net/runelite/client/plugins/microbot/questhelper/helpers/quests/dragonslayer/DragonSlayer.java  # demonRoom2 ended at x 2933 instead of 2938: beside the lesser demon the helper left Melzar's Maze
