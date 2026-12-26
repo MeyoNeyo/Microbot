@@ -670,3 +670,10 @@ shield: Duke Horacio gives it only during the quest, and the Quest Helper fetche
 Hitpoints was 39 after Melee 40/40/40, so `hitpoints-40` trains on at the giant frogs.
 Once the quest has begun, neither the gate nor `buy-fight-gear` opens again: eating one lobster in Melzar's Maze would
 have sent the player to the Grand Exchange.
+
+## 2026-12-26: a way out of Thalzar's chest room
+
+With Thalzar's map piece in hand the player stood still: the walker does not know the magic door and kept planning to
+the nearest corner. `ThalzarExit` opens the door and steps out, as `FortressExit` does for the Black Knights' Fortress;
+the walker's data belongs to upstream and stays untouched. Not fixed: the chest took about seven tries (2.5 minutes),
+because it often shut again before the quest helper searched it. The quest needs it once.

@@ -97,7 +97,7 @@ public class F2pAscentPlugin extends Plugin {
      * anything walks off to a bank.
      */
     static Prep[] preps(Playtime playtime, DeathLog deaths) {
-        return new Prep[] {new OneWayDoors(), new NoGoZones(), new CutsceneWatcher(), new FortressExit(),
+        return new Prep[] {new OneWayDoors(), new NoGoZones(), new CutsceneWatcher(), new FortressExit(), new ThalzarExit(),
             new GearKeeper(F2pRoute.GEAR),
             new GraveCollector(deaths), new PlaytimeReader(playtime), new BoneBurier(), new TrainingPacker(F2pRoute.GEAR),
             new RoomMaker(F2pRoute.build()), new KitFetcher()};
