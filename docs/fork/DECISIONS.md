@@ -708,3 +708,9 @@ until ten seconds after the last hit, logs out, and only then the harness closes
 it from outside. After three minutes without a logout the client is closed all the same, and the summary says so.
 The next start went to a bank and began the quest before it looked at the grave. `GraveCollector` now holds everything
 back from the first look at a grave it has no record of.
+
+## 2026-12-26: lobsters are bought again during Dragon Slayer I
+
+The kit's 13 lobsters and the bank's 7 are too few once a death lost some: the lesser demon takes about four and Elvarg
+comes after that. With fewer than 8 carried, outside the maze and Crandor, `ElvargFood` fills up to 15 on the Grand
+Exchange (at most 95 coins each), keeping back what Wormbrain and Klarense still have to be paid.

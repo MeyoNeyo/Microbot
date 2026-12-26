@@ -34,7 +34,7 @@ public class NearBanksTest {
     }
 
     @Test
-    public void bothPrepsThatGoToABankAreHeldBack() {
-        assertEquals(2, Arrays.stream(F2pAscentPlugin.preps(null, null)).filter(NearBanks.class::isInstance).count());
+    public void thePrepsThatGoToABankAreHeldBack() {
+        assertEquals(3, Arrays.stream(F2pAscentPlugin.preps(null, null)).filter(NearBanks.class::isInstance).count());
     }
 }
