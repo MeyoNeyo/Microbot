@@ -17,6 +17,8 @@ import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel
 import net.runelite.client.plugins.microbot.questhelper.requirements.item.ItemRequirement;
 import net.runelite.client.plugins.microbot.questhelper.steps.ItemStep;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.choice.DialogChoiceStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.choice.DialogChoiceSteps;
 import net.runelite.client.plugins.microbot.questhelper.steps.tools.DefinedPoint;
 import net.runelite.client.plugins.microbot.util.inventory.Rs2Inventory;
 import net.runelite.api.Client;
@@ -161,6 +163,29 @@ public class LiveQuestHelperControlTest {
 
         walker.when(() -> Rs2Walker.walkTo(inside, 0)).thenReturn(false);
         assertFalse("not for ever", control.walkTo(inside));
+    }
+
+    /** Run 2026-12-26: the Guildmaster's menu had new texts, and the helper paused at it until the run failed. */
+    @Test
+    public void aStepLearnsTheNewTextOfItsOwnOptionOnceAndNoOther() {
+        DialogChoiceSteps choices = new DialogChoiceSteps(new DialogChoiceStep(null, "About my quest to kill the dragon..."),
+                new DialogChoiceStep(null, "Where can I find the right ship?"));
+        QuestStep step = mock(QuestStep.class);
+        when(step.getChoices()).thenReturn(choices);
+        when(step.addDialogStep(anyString())).thenAnswer(i -> {
+            choices.addChoice(new DialogChoiceStep(null, i.<String>getArgument(0)));
+            return step;
+        });
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+
+        control.learnRewordedOptions();
+        control.learnRewordedOptions();
+
+        verify(step, Mockito.times(1)).addDialogStep(anyString());
+        verify(step).addDialogStep("What kind of ship do I need?");
+        verify(step, Mockito.times(1)).highlightChoice();
     }
 
     @Test

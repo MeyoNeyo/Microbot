@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import net.runelite.api.TileObject;
@@ -31,6 +32,7 @@ import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.questinfo.QuestHelperQuest;
 import net.runelite.client.plugins.microbot.questhelper.steps.QuestStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.choice.WidgetChoiceStep;
 import net.runelite.client.plugins.microbot.util.walker.Rs2PathApi;
 import net.runelite.client.plugins.microbot.util.walker.Rs2Walker;
 
@@ -327,6 +329,20 @@ final class LiveQuestHelperControl implements QuestHelperControl {
             tiles.add(new WorldPoint(maxX + 1, y, area.getPlane()));
         }
         return tiles;
+    }
+
+    /** On the client thread, which goes through the same list when a menu opens. */
+    @Override
+    public void learnRewordedOptions() {
+        Microbot.getClientThread().invokeLater(() -> activeStep().ifPresent(step -> {
+            List<String> reworded = QuestAnswers.reworded(step.getChoices().getChoices().stream()
+                    .map(WidgetChoiceStep::getChoice).filter(Objects::nonNull).collect(Collectors.toList()));
+            if (!reworded.isEmpty()) {
+                reworded.forEach(step::addDialogStep);
+                // The menu may be open already, and is only looked at as it opens.
+                step.highlightChoice();
+            }
+        }));
     }
 
     private static Optional<QuestStep> activeStep() {

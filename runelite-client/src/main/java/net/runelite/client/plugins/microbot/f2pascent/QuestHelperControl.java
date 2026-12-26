@@ -58,6 +58,9 @@ interface QuestHelperControl {
      */
     Optional<String> takeStepItem();
 
+    /** Teaches the active step the options the game reworded since the helper was written. */
+    void learnRewordedOptions();
+
     /** The options of the dialogue menu on screen; empty when none is open. */
     List<String> menuOptions();
 

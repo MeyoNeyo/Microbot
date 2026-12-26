@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import net.runelite.api.Quest;
 
 /**
@@ -46,7 +47,23 @@ final class QuestAnswers {
     private static final Map<Quest, List<String>> PAUSED_ANSWERS = Map.of(
             Quest.DEMON_SLAYER, List.of("Climb down"));
 
+    /**
+     * What a menu says now, by the text a helper's step still looks for. Unlike {@link #ANSWERS} these belong
+     * to one step: the Guildmaster's menu stays open for five questions, and only the step knows which is next
+     * (run of 2026-12-26). From the OSRS Wiki's transcript of Dragon Slayer I (read 2026-12-26).
+     */
+    private static final Map<String, String> REWORDED = Map.of(
+            "Where can I find the right ship?", "What kind of ship do I need?",
+            "How can I find the route to Crandor?", "Where can I find a map to Crandor?",
+            "I believe you've got a piece of a map that I need.", "I believe you've got a piece of map that I need.");
+
     private QuestAnswers() {
+    }
+
+    /** The new texts of the options a step knows, without those it knows already. */
+    static List<String> reworded(List<String> known) {
+        return known.stream().map(REWORDED::get).filter(now -> now != null && !known.contains(now))
+                .distinct().collect(Collectors.toUnmodifiableList());
     }
 
     /**

@@ -27,6 +27,7 @@ public class QuestHelperExecutorTest {
         /** The NPC the step talks to can be clicked, though the helper is still walking. */
         boolean npcInSight;
         int talks;
+        int lessons;
         /** The item on the ground the step asks for. */
         String onGround;
         int takes;
@@ -74,6 +75,11 @@ public class QuestHelperExecutorTest {
         @Override
         public String scriptStatus() {
             return scriptStatus;
+        }
+
+        @Override
+        public void learnRewordedOptions() {
+            lessons++;
         }
 
         @Override
@@ -159,6 +165,18 @@ public class QuestHelperExecutorTest {
         assertEquals("the helper is off while F2P Ascent walks", 1, control.stops);
         executor.execute(step);
         assertEquals("then the helper is started again", 2, control.starts);
+    }
+
+    /** The steps change within one talk, so each tick teaches the step of the moment; not before the helper runs. */
+    @Test
+    public void theActiveStepIsTaughtRewordedOptionsEveryTickTheHelperRuns() {
+        executor.execute(step);
+        assertEquals(0, control.lessons);
+
+        executor.execute(step);
+        executor.execute(step);
+
+        assertEquals(2, control.lessons);
     }
 
     /** Run 2026-12-24T21-11-07: the helper did not pick the bucket up for minutes. */
