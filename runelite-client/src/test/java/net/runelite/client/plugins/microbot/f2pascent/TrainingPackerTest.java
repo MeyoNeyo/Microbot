@@ -244,6 +244,26 @@ public class TrainingPackerTest {
         assertEquals(0, bankVisits);
     }
 
+    /**
+     * Run 2026-12-25T23-14-07: the last level of Melee 30 allowed the adamant armour, but the next steps are
+     * quests, so it stayed in the bank for Ithoi's fight.
+     */
+    @Test
+    public void aQuestWithAFightGetsItsGearOutOfTheBankAndKeepsWhatIsCarried() {
+        Step quest = step(F2pRoute.questId(Quest.THE_CORSAIR_CURSE));
+        TrainingPacker upgrading = new TrainingPacker(F2pRoute.GEAR);
+        banked.add(ItemID.ADAMANT_PLATEBODY);
+        carried.add(ItemID.SPADE);
+        AccountState high = AccountState.builder().levels(Map.of(net.runelite.api.Skill.DEFENCE, 30)).build();
+
+        for (int tick = 0; tick < 5 && upgrading.due(quest, high); tick++) {
+            upgrading.make(quest, high);
+        }
+
+        assertEquals(Set.of(ItemID.ADAMANT_PLATEBODY, ItemID.SPADE), carried);
+        assertFalse(bankOpen);
+    }
+
     @Test
     public void otherStepsAreLeftAlone() {
         carried.add(ItemID.SPADE);

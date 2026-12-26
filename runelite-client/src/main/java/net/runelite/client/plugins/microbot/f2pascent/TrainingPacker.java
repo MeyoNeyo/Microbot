@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.client.plugins.microbot.util.bank.Rs2Bank;
@@ -16,7 +17,7 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 
 /**
  * Packs for a melee training step before its first fight: everything the training does not use goes
- * into the bank, and gear for an empty slot comes out of it. {@link GearKeeper} runs before this, so
+ * into the bank, and gear for an empty slot comes out of it. A quest with a fight only gets the gear. {@link GearKeeper} runs before this, so
  * carried gear is worn first, and it puts on what this takes out.
  * <p>
  * Coins too: a death while training then costs nothing. The training's own loot stays carried, and so do untradeable items while any quest is in
@@ -28,6 +29,9 @@ import net.runelite.client.plugins.microbot.util.inventory.Rs2ItemModel;
 final class TrainingPacker implements Prep {
     static final int MAX_FAILED_ATTEMPTS = 3;
     static final Set<String> STEPS = Set.of(F2pRoute.MELEE_20, F2pRoute.SAVE_BONES, F2pRoute.MELEE_30, F2pRoute.MELEE_40, F2pRoute.FARM_BIG_BONES);
+    /** Quests with a fight that come after a training: its last level may allow gear that is still in the bank. */
+    static final Set<String> FIGHTS = Set.of(F2pRoute.questId(Quest.THE_CORSAIR_CURSE), F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN),
+            F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), F2pRoute.questId(Quest.DRAGON_SLAYER_I));
     private static final int BANK_TIMEOUT_MS = 3000;
 
     private final Loadout gear;
@@ -49,7 +53,7 @@ final class TrainingPacker implements Prep {
         if (bankOpenedHere) {
             return true;
         }
-        if (!STEPS.contains(step.getId())) {
+        if (!wearsGear(step)) {
             return false;
         }
         if (settled.contains(step.getId())) {
@@ -74,8 +78,8 @@ final class TrainingPacker implements Prep {
     @Override
     public String make(Step step, AccountState account) {
         missed = false;
-        boolean toBank = STEPS.contains(step.getId()) && depositDue(step, account);
-        Optional<Integer> toWear = STEPS.contains(step.getId()) ? gearInBank(account) : Optional.empty();
+        boolean toBank = depositDue(step, account);
+        Optional<Integer> toWear = wearsGear(step) ? gearInBank(account) : Optional.empty();
         if (!toBank && toWear.isEmpty()) {
             closeBank();
             return "Packed for " + step.getTitle();
@@ -114,8 +118,12 @@ final class TrainingPacker implements Prep {
         return "Took gear " + id + " out of the bank";
     }
 
+    private static boolean wearsGear(Step step) {
+        return STEPS.contains(step.getId()) || FIGHTS.contains(step.getId());
+    }
+
     private boolean depositDue(Step step, AccountState account) {
-        return !depositGivenUp.contains(step.getId()) && hasItemsToBank(account);
+        return STEPS.contains(step.getId()) && !depositGivenUp.contains(step.getId()) && hasItemsToBank(account);
     }
 
     private boolean hasItemsToBank(AccountState account) {
