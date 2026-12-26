@@ -30,6 +30,8 @@ public class QuestHelperExecutorTest {
         int lessons;
         /** The item on the ground the step asks for. */
         String onGround;
+        boolean chestOpen;
+        int searches;
         int takes;
         boolean walkSucceeds = true;
         private String question = "Select an option";
@@ -109,6 +111,14 @@ public class QuestHelperExecutorTest {
         }
 
         @Override
+        public Optional<String> searchOpenChest() {
+            if (chestOpen) {
+                searches++;
+            }
+            return chestOpen ? Optional.of("map piece") : Optional.empty();
+        }
+
+        @Override
         public java.util.List<String> menuOptions() {
             return menu;
         }
@@ -177,6 +187,17 @@ public class QuestHelperExecutorTest {
         executor.execute(step);
 
         assertEquals(2, control.lessons);
+    }
+
+    /** Run of 2026-12-26: Melzar's chest was opened and shut again before the helper looked at it. */
+    @Test
+    public void aQuestChestThatStandsOpenIsSearched() {
+        executor.execute(step);
+        control.chestOpen = true;
+
+        executor.execute(step);
+
+        assertEquals(1, control.searches);
     }
 
     /** Run 2026-12-24T21-11-07: the helper did not pick the bucket up for minutes. */

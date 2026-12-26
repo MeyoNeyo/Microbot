@@ -4,12 +4,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldArea;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.ObjectID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.plugins.microbot.api.npc.models.Rs2NpcModel;
 import net.runelite.client.plugins.microbot.api.tileobject.models.Rs2TileObjectModel;
@@ -53,6 +56,12 @@ final class LiveQuestHelperControl implements QuestHelperControl {
     static final String TALK = "Talk-to";
     static final String TAKE = "Take";
     static final String ATTACK = "Attack";
+    static final String SEARCH = "Search";
+    /** Chests that shut again by themselves, once open, by what is in them: Thalzar's and Melzar's map pieces. */
+    private static final Map<Integer, Integer> QUEST_CHESTS = Map.of(
+            ObjectID.ORACLECHESTOPEN, ItemID.MAPPART3, ObjectID.FUNCHESTOPEN, ItemID.MAPPART1);
+    /** Inside the chest's own room. */
+    private static final int CHEST_RADIUS = 4;
     /** How far from the step's spot its item may lie, as in the helper's own pickup. */
     private static final int ITEM_RADIUS = 10;
     static final String TURN_ON = "TurnOn";
@@ -246,6 +255,22 @@ final class LiveQuestHelperControl implements QuestHelperControl {
                 .map(Rs2TileItemModel::getName);
     }
 
+    @Override
+    public Optional<String> searchOpenChest() {
+        if (Rs2Dialogue.isInDialogue() || Rs2Inventory.contains(ItemID.DRAGONMAP)) {
+            return Optional.empty();
+        }
+        return QUEST_CHESTS.entrySet().stream()
+                .filter(chest -> !Rs2Inventory.contains(chest.getValue()))
+                .filter(chest -> {
+                    Rs2TileObjectModel open = Microbot.getRs2TileObjectCache().query()
+                            .withId(chest.getKey()).within(CHEST_RADIUS).nearestOnClientThread();
+                    return open != null && open.click(SEARCH);
+                })
+                .findFirst()
+                .map(chest -> "map piece " + chest.getValue());
+    }
+
     /** The nearest item on the ground that the active step asks for and the player lacks. */
     private static Optional<Rs2TileItemModel> stepItem() {
         QuestStep step = activeStep().orElse(null);
@@ -331,6 +356,9 @@ final class LiveQuestHelperControl implements QuestHelperControl {
         return tiles;
     }
 
+    /** The object step last looked at, so that its new id is added once; only used on the client thread. */
+    private QuestStep renumberedStep;
+
     /** On the client thread, which goes through the same list when a menu opens. */
     @Override
     public void correctActiveStep() {
@@ -342,6 +370,11 @@ final class LiveQuestHelperControl implements QuestHelperControl {
             if (text != null && step instanceof NpcStep && ((NpcStep) step).getRequirements().isEmpty()) {
                 QuestAnswers.forgottenDrop(text)
                         .ifPresent(id -> ((NpcStep) step).addRequirement(new ItemRequirement("Key", id)));
+            }
+            if (step instanceof ObjectStep && step != renumberedStep) {
+                renumberedStep = step;
+                QuestAnswers.renumberedObject(((ObjectStep) step).getDefinedPoint().getWorldPoint())
+                        .ifPresent(id -> ((ObjectStep) step).addAlternateObjects(id));
             }
             List<String> reworded = QuestAnswers.reworded(step.getChoices().getChoices().stream()
                     .map(WidgetChoiceStep::getChoice).filter(Objects::nonNull).collect(Collectors.toList()));

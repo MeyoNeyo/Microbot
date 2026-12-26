@@ -7,7 +7,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import net.runelite.api.Quest;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.ObjectID;
 
 /**
  * Dialogue options the Quest Helper does not know, because the game reworded them since its steps
@@ -73,6 +75,13 @@ final class QuestAnswers {
     private static final Map<String, Integer> FORGOTTEN_DROPS = Map.of(
             "Kill the marked zombie rat for a key.", ItemID.REDKEY);
 
+    /**
+     * The id an object has now, by its place, where a helper still looks for the old one: it never sees the
+     * object then. The bot stood still at Lumbridge Castle's south staircase (run 2026-12-26T18-23-54).
+     */
+    private static final Map<WorldPoint, Integer> RENUMBERED = Map.of(
+            new WorldPoint(3205, 3208, 0), ObjectID.SPIRALSTAIRSBOTTOM_3);
+
     private QuestAnswers() {
     }
 
@@ -85,6 +94,11 @@ final class QuestAnswers {
     /** The item id of the drop a step with this text forgot to ask for. */
     static Optional<Integer> forgottenDrop(List<String> text) {
         return text.stream().map(FORGOTTEN_DROPS::get).filter(Objects::nonNull).findFirst();
+    }
+
+    /** The id that the object at this place has now, when helpers may not know it. */
+    static Optional<Integer> renumberedObject(WorldPoint place) {
+        return Optional.ofNullable(place).map(RENUMBERED::get);
     }
 
     /** A step's text without the misleading words. */

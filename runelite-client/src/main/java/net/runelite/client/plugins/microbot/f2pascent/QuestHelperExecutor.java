@@ -156,7 +156,7 @@ public class QuestHelperExecutor implements StepExecutor {
             nextEarlyTalk = clock.getAsLong() + EARLY_TALK_COOLDOWN_MS;
         }
         if (clock.getAsLong() >= nextTake) {
-            Optional<String> taken = control.takeStepItem();
+            Optional<String> taken = control.searchOpenChest().or(control::takeStepItem);
             if (taken.isPresent()) {
                 nextTake = clock.getAsLong() + TAKE_COOLDOWN_MS;
                 log.info(F2paLog.format("take", "quest", quest.getName(), "item", taken.get()));

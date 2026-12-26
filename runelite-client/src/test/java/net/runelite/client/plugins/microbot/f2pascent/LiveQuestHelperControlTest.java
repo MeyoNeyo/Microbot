@@ -12,6 +12,9 @@ import static org.mockito.Mockito.when;
 
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.NpcID;
+import net.runelite.api.gameval.ObjectID;
+import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectCache;
+import net.runelite.client.plugins.microbot.api.tileobject.Rs2TileObjectQueryable;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemCache;
 import net.runelite.client.plugins.microbot.api.tileitem.Rs2TileItemQueryable;
 import net.runelite.client.plugins.microbot.api.tileitem.models.Rs2TileItemModel;
@@ -42,6 +45,7 @@ import net.runelite.client.plugins.microbot.questhelper.QuestHelperPlugin;
 import net.runelite.client.plugins.microbot.questhelper.managers.QuestManager;
 import net.runelite.client.plugins.microbot.questhelper.questhelpers.QuestHelper;
 import net.runelite.client.plugins.microbot.questhelper.steps.NpcStep;
+import net.runelite.client.plugins.microbot.questhelper.steps.ObjectStep;
 import net.runelite.client.plugins.microbot.shortestpath.pathfinder.CollisionMap;
 import net.runelite.client.plugins.microbot.shortestpath.pathfinder.SplitFlagMap;
 import net.runelite.client.plugins.microbot.util.dialogues.Rs2Dialogue;
@@ -202,6 +206,50 @@ public class LiveQuestHelperControlTest {
 
         assertEquals(List.of("Go to Port Sarim Jail. You can either pay Wormbrain there 10,000 coins for Lozar's map piece."),
                 step.getText());
+    }
+
+    /** Run of 2026-12-26: only "Open" was clicked, on Thalzar's chest and on Melzar's. */
+    @Test
+    public void anOpenChestIsSearchedUntilItsMapPieceIsCarried() {
+        Rs2TileObjectModel chest = mock(Rs2TileObjectModel.class);
+        when(chest.click("Search")).thenReturn(true);
+        Rs2TileObjectQueryable query = mock(Rs2TileObjectQueryable.class, Mockito.RETURNS_SELF);
+        Rs2TileObjectQueryable none = mock(Rs2TileObjectQueryable.class, Mockito.RETURNS_SELF);
+        Rs2TileObjectQueryable melzars = mock(Rs2TileObjectQueryable.class, Mockito.RETURNS_SELF);
+        Mockito.doReturn(none).when(query).withId(Mockito.anyInt());
+        Mockito.doReturn(melzars).when(query).withId(ObjectID.FUNCHESTOPEN);
+        Mockito.doReturn(null).when(none).nearestOnClientThread();
+        Mockito.doReturn(chest).when(melzars).nearestOnClientThread();
+        Rs2TileObjectCache cache = mock(Rs2TileObjectCache.class);
+        when(cache.query()).thenReturn(query);
+        microbot.when(Microbot::getRs2TileObjectCache).thenReturn(cache);
+        when(plugin.getSelectedQuest()).thenReturn(mock(QuestHelper.class));
+        try (MockedStatic<Rs2Dialogue> dialogue = Mockito.mockStatic(Rs2Dialogue.class);
+                MockedStatic<Rs2Inventory> inventory = Mockito.mockStatic(Rs2Inventory.class)) {
+            assertTrue(control.searchOpenChest().isPresent());
+
+            dialogue.when(Rs2Dialogue::isInDialogue).thenReturn(true);
+            assertFalse("the chest's text is read first", control.searchOpenChest().isPresent());
+
+            dialogue.when(Rs2Dialogue::isInDialogue).thenReturn(false);
+            inventory.when(() -> Rs2Inventory.contains(ItemID.MAPPART1)).thenReturn(true);
+            assertFalse("has it", control.searchOpenChest().isPresent());
+        }
+    }
+
+    /** Run 2026-12-26T18-23-54: the bot stood still before a staircase that has another id now. */
+    @Test
+    public void lumbridgeCastlesStaircaseIsKnownByItsNewId() {
+        ObjectStep step = Mockito.spy(new ObjectStep(null, ObjectID.SPIRALSTAIRS, new WorldPoint(3205, 3208, 0),
+                "Talk to Duke Horacio on the first floor of Lumbridge castle."));
+        QuestHelper helper = mock(QuestHelper.class);
+        when(helper.getCurrentStep()).thenReturn(step);
+        when(plugin.getSelectedQuest()).thenReturn(helper);
+
+        control.correctActiveStep();
+        control.correctActiveStep();
+
+        verify(step, Mockito.times(1)).addAlternateObjects(ObjectID.SPIRALSTAIRSBOTTOM_3);
     }
 
     /** Run 2026-12-26T17-54-22: the rats' keys were left on the floor and the helper went on killing rats. */

@@ -64,6 +64,13 @@ interface QuestHelperControl {
      */
     void correctActiveStep();
 
+    /**
+     * Searches a quest chest that stands open, for what is in it; its piece's name when it was clicked. The helper
+     * only opens it, and looks again when it has shut (run of 2026-12-26: Thalzar's took seven tries, Melzar's was
+     * searched by the user).
+     */
+    Optional<String> searchOpenChest();
+
     /** The options of the dialogue menu on screen; empty when none is open. */
     List<String> menuOptions();
 

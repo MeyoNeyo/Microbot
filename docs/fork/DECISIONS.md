@@ -675,8 +675,8 @@ have sent the player to the Grand Exchange.
 
 With Thalzar's map piece in hand the player stood still: the walker does not know the magic door and kept planning to
 the nearest corner. `ThalzarExit` opens the door and steps out, as `FortressExit` does for the Black Knights' Fortress;
-the walker's data belongs to upstream and stays untouched. Not fixed: the chest took about seven tries (2.5 minutes),
-because it often shut again before the quest helper searched it. The quest needs it once.
+the walker's data belongs to upstream and stays untouched. The chest took about seven tries (2.5 minutes),
+because it often shut again before the quest helper searched it; fixed later, see "open map chests are searched".
 
 ## 2026-12-26: the helper pays Wormbrain instead of attacking him
 
@@ -715,3 +715,14 @@ The user's wish: twice as many as the route's 20, so 40, as a reserve for a deat
 `ElvargFood` works outside the maze and Crandor: with fewer than 8 carried before the maze, 14 after it or 18 for the
 voyage it fills the inventory from the bank, and when the bank cannot, it buys the stock back up to 40 on the Grand
 Exchange (at most 95 coins each), keeping back what Wormbrain and Klarense still have to be paid.
+
+## 2026-12-26: open map chests are searched
+
+Thalzar's and Melzar's chests shut again by themselves. The helper has no step for Melzar's open chest, so it only kept
+opening it, and the user searched it by hand. F2P Ascent now clicks Search on either chest while it stands open and its
+map piece is not carried. Not seen live: this account has both pieces.
+
+## 2026-12-26: the new id of Lumbridge Castle's staircase
+
+Dragon Slayer I's helper looks for staircase 16671, the game has 56230 there, so the helper never saw it and the player
+stood still. `QuestAnswers.RENUMBERED` teaches a step the new id by the object's place, without an upstream patch.
