@@ -429,6 +429,31 @@ public class TrainMeleeExecutorTest {
         assertEquals(1, (int) carried.get(ItemID.FEATHER));
     }
 
+    /** Run 2026-12-26T00-47-19: the walk took 14 seconds, the round was over and the bones were left behind. */
+    @Test
+    public void theWalkUpToLootDoesNotUseUpTheRound() {
+        WorldPoint at = TrainMeleeExecutor.CHICKEN_PEN.dx(4);
+        Rs2TileItemModel covered = drop(ItemID.FEATHER, at);
+        Mockito.doAnswer(i -> {
+            if (here.equals(at)) {
+                ground.remove(covered);
+                carried.merge(ItemID.FEATHER, 1, Integer::sum);
+            }
+            return here.equals(at);
+        }).when(covered).click("Take");
+        walker.when(() -> Rs2Walker.walkTo(at, TrainMeleeExecutor.IN_VIEW)).thenAnswer(i -> {
+            here = at;
+            nanos += TimeUnit.SECONDS.toNanos(TrainMeleeExecutor.ROUND_SECONDS + 4);
+            return true;
+        });
+
+        kill(TrainMeleeExecutor.KILLS_PER_ROUND);
+        assertEquals("Walked up to the feathers that could not be clicked", executor.status());
+        tick();
+
+        assertEquals(1, (int) carried.getOrDefault(ItemID.FEATHER, 0));
+    }
+
     @Test
     public void lootBehindAPanelThatCannotBeWalkedToIsLeft() {
         Rs2TileItemModel covered = drop(ItemID.FEATHER, TrainMeleeExecutor.CHICKEN_PEN.dx(2));

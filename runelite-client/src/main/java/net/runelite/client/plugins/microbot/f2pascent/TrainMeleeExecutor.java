@@ -60,6 +60,8 @@ public class TrainMeleeExecutor extends PenExecutor {
     /** Bones and feathers of each kill; drops others left must not keep the training waiting. */
     static final int MAX_PICKS = 2 * KILLS_PER_ROUND;
     static final int ROUND_SECONDS = 10;
+    /** This close to a drop it mostly lies clear of the chatbox and the panels; if not, its own tile is next. */
+    static final int IN_VIEW = 2;
     private static final int LOOT_RADIUS = 5;
     /** How far from the last kill its drop may lie, wherever the picking has led the player. */
     private static final int DROP_DISTANCE = 2;
@@ -337,9 +339,12 @@ public class TrainMeleeExecutor extends PenExecutor {
                 () -> Microbot.getRs2TileItemCache().getStream().noneMatch(other -> other.getTileItem() == item),
                 pickUpTimeout(drop));
         WorldPoint at = drop.getWorldLocation();
-        if (!clicked && !near(at, 0) && Rs2Walker.walkTo(at, 0)) {
-            // Behind the chatbox or a side panel, but in the middle of the view from its own tile: one more try.
+        long walkedFrom = now();
+        if (!clicked && !near(at, 0) && Rs2Walker.walkTo(at, near(at, IN_VIEW) ? 0 : IN_VIEW)) {
+            // Behind the chatbox or a side panel, but in the middle of the view from close by: one more try.
             tried.remove(item);
+            // The walk is no picking time: it can take longer than the whole round.
+            fallingAt += now() - walkedFrom;
             return waiting("Walked up to the " + name + " that could not be clicked");
         }
         // Still behind them: left lying, no reason to give the step up.
