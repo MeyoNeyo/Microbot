@@ -102,23 +102,23 @@ so the totals here ignore it.
 
 ## 4. Phase 4: quest block B
 
-Order follows the wiki's F2P ironman guide. Running QP assumes phases 2-3 (14 QP).
+Order follows the wiki's F2P ironman guide. Running QP assumes phases 2-3 (13 QP).
 
 | # | Quest | QP (total) | XP reward | Before you start |
 |---|---|---|---|---|
-| 1 | Prince Ali Rescue | 3 (17) | Crafting 500, Smithing 500 | Wool, soft clay, bronze bar (mine + smelt), pink skirt, onions, redberries, ashes, flour, bucket of water, beers; 700 coins reward |
-| 2 | Imp Catcher | 1 (18) | Magic 875 | 4 beads: kill imps or buy them on the GE (buying is allowed) |
-| 3 | Ernest the Chicken | 4 (22) | 500 XP lamp | 300 coins |
-| 4 | Vampyre Slayer | 3 (25) | Attack 4,825 | Count Draynor lvl 34: melee 20 + food, or safespot |
-| 5 | Doric's Quest | 1 (26) | Mining 1,300 | Mine 6 clay, 4 copper, 2 iron ore; 180 coins |
-| 6 | Goblin Diplomacy | 5 (31) | Crafting 200 | Orange and blue dye (make your own or buy) |
-| 7 | Black Knights' Fortress | 3 (34) | 2 × 1,000 lamp | Bronze med helm, iron chainbody, cabbage; 2,500 coins |
-| 8 | Demon Slayer | 3 (37) | 2 × 1,000 lamp | Delrith lvl 27: armour and food |
-| 9 | Below Ice Mountain | 1 (38) | Mining 1,200 | Bread, cooked meat, knife; 2,000 coins; opens Camdozaal |
-| 10 | The Knight's Sword | 1 (39) | Smithing 12,725 | **Mining 10, Cooking 10**; iron bars (mine + smelt) |
-| 11 | Witch's Potion | 1 (40) | Magic 325 | Onion, eye of newt, burnt meat |
-| 12 | The Ides of Milk | 1 (41) | 1,000 combat lamp | Bull lvl 30; opens Brutus |
-| 13 | The Corsair Curse | 2 (43) | Firemaking 1,200 | Ithoi lvl 35: melee ~30 and trout first |
+| 1 | Prince Ali Rescue | 3 (16) | Crafting 500, Smithing 500 | Wool, soft clay, bronze bar (mine + smelt), pink skirt, onions, redberries, ashes, flour, bucket of water, beers; 700 coins reward |
+| 2 | Imp Catcher | 1 (17) | Magic 875 | 4 beads: kill imps or buy them on the GE (buying is allowed) |
+| 3 | Ernest the Chicken | 4 (21) | 500 XP lamp | 300 coins |
+| 4 | Vampyre Slayer | 3 (24) | Attack 4,825 | Count Draynor lvl 34: melee 20 + food, or safespot |
+| 5 | Doric's Quest | 1 (25) | Mining 1,300 | Mine 6 clay, 4 copper, 2 iron ore; 180 coins |
+| 6 | Goblin Diplomacy | 5 (30) | Crafting 200 | Orange and blue dye (make your own or buy) |
+| 7 | Black Knights' Fortress | 3 (33) | 2 × 1,000 lamp | Bronze med helm, iron chainbody, cabbage; 2,500 coins |
+| 8 | Demon Slayer | 3 (36) | 2 × 1,000 lamp | Delrith lvl 27: armour and food |
+| 9 | Below Ice Mountain | 1 (37) | Mining 1,200 | Bread, cooked meat, knife; 2,000 coins; opens Camdozaal |
+| 10 | The Knight's Sword | 1 (38) | Smithing 12,725 | **Mining 10, Cooking 10**; iron bars (mine + smelt) |
+| 11 | Witch's Potion | 1 (39) | Magic 325 | Onion, eye of newt, burnt meat |
+| 12 | The Ides of Milk | 1 (40) | 1,000 combat lamp | Bull lvl 30; opens Brutus |
+| 13 | The Corsair Curse | 2 (42) | Firemaking 1,200 | Ithoi lvl 35: melee ~30 and trout first |
 
 Skipped: **Shield of Arrav** (needs a second player in the other gang; general game knowledge,
 not from the pages read). Dragon Slayer I follows in phase 6.
