@@ -738,3 +738,9 @@ another. The player stands in the ship's hull then, and the walker's data has ne
 The user's wish. The quest helper puts it on at the jump into Elvarg's lair only, and never looks again in the fight.
 `DragonShield` puts it on as soon as the player is on Crandor, and again whenever it is off. `GearKeeper` leaves it on:
 it does not replace a shield the route does not know.
+
+## 2026-12-26: the way out of Elvarg's lair
+
+The walker knows neither the lair's wall nor the secret door to the Karamja volcano, so the player stood still beside
+the dead dragon. `ElvargExit` takes both. While the home teleport is ready the walker gets a minute to cast it first,
+which avoids the skeletons and demons. The fight itself was close: 18 of 19 lobsters at 40/40/40 with 40 Hitpoints.
