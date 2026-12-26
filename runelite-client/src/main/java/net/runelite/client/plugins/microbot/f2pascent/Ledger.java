@@ -25,6 +25,8 @@ public final class Ledger {
     static final int FIGHT_FOOD = 6;
     /** For the Black Knights' Fortress: twice past knights that hit harder than one piece heals. */
     static final int FORTRESS_FOOD = 12;
+    static final int ICE_CAVE_FOOD = 10;
+    static final int MAZE_FOOD = 13;
 
     /** What a step puts in the inventory ({@code slots} of {@code products}) and what it uses. */
     @Value
@@ -106,7 +108,9 @@ public final class Ledger {
             Map.entry(F2pRoute.BUY_SANDWICH_ITEMS, gains(Set.of(ItemID.BREAD, ItemID.KNIFE), 2)),
             Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), uses(ItemID.COOKED_MEAT, ItemID.BREAD, ItemID.KNIFE)),
             Map.entry(F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), uses(ItemID.IRON_BAR, ItemID.REDBERRY_PIE,
-                    ItemID.BRONZE_PICKAXE)),
+                    ItemID.BRONZE_PICKAXE, ItemID.COOKED_MEAT)),
+            Map.entry(F2pRoute.questId(Quest.DRAGON_SLAYER_I), uses(ItemID.BOWL_UNFIRED, ItemID.WIZARDS_MIND_BOMB,
+                    ItemID.LOBSTER_POT, ItemID.SILK, ItemID.HAMMER, ItemID.WOODPLANK, ItemID.NAILS, ItemID.LOBSTER)),
             // The dye steps take their onions and redberries out of the bank: room for those too.
             Map.entry(F2pRoute.MAKE_YELLOW_DYE, gains(Set.of(ItemID.YELLOWDYE, ItemID.ONION), 4)),
             Map.entry(F2pRoute.MAKE_RED_DYE, gains(Set.of(ItemID.REDDYE, ItemID.REDBERRIES), 3)),
@@ -164,8 +168,14 @@ public final class Ledger {
             // The sandwich's meat plus food for the Ancient Guardian, and the price of Burntof's ale.
             Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), Map.of(ItemID.COOKED_MEAT, FoodEater.MEAT_RESERVE + 4,
                     ItemID.BREAD, 1, ItemID.KNIFE, 1, ItemID.COINS, 3)),
+            // Ice warriors (57) and ice giants (53) attack on the way to the blurite.
             Map.entry(F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), Map.of(ItemID.IRON_BAR, 2, ItemID.REDBERRY_PIE, 1,
-                    ItemID.BRONZE_PICKAXE, 1)),
+                    ItemID.BRONZE_PICKAXE, 1, ItemID.COOKED_MEAT, ICE_CAVE_FOOD)),
+            // Part of the lobsters: the inventory keeps room for the map pieces, a key and the shield.
+            Map.entry(F2pRoute.questId(Quest.DRAGON_SLAYER_I), Map.of(ItemID.BOWL_UNFIRED, 1, ItemID.WIZARDS_MIND_BOMB, 1,
+                    ItemID.LOBSTER_POT, 1, ItemID.SILK, 1, ItemID.HAMMER, 1, ItemID.WOODPLANK, F2pRoute.PLANKS,
+                    ItemID.NAILS, F2pRoute.STEEL_NAILS, ItemID.COINS, F2pRoute.DRAGON_SLAYER_COINS,
+                    ItemID.LOBSTER, MAZE_FOOD)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), F2pRoute.BEADS.stream()
                     .collect(Collectors.toUnmodifiableMap(id -> id, id -> 1))));
 

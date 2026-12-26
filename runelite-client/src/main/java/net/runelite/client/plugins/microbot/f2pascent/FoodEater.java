@@ -38,7 +38,8 @@ final class FoodEater implements Food {
     /** Food the route may eat, best first, with how many of each to leave uneaten. */
     static final List<Map.Entry<Integer, Integer>> FOOD = List.of(
             Map.entry(ItemID.COOKED_CHICKEN, 0),
-            Map.entry(ItemID.COOKED_MEAT, MEAT_RESERVE));
+            Map.entry(ItemID.COOKED_MEAT, MEAT_RESERVE),
+            Map.entry(ItemID.LOBSTER, 0));
 
     @Override
     public boolean due() {

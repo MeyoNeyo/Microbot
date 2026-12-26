@@ -127,4 +127,17 @@ public class FoodEaterTest {
         assertEquals("Could not eat at 3 hitpoints", eater.eat());
         assertEquals(5, (int) inventory.get(ItemID.COOKED_MEAT));
     }
+
+    /** Bought for Elvarg; before 2026-12-26 a player with only lobsters starved next to them. */
+    @Test
+    public void lobstersAreEatenDownToTheLast() {
+        inventory.put(ItemID.LOBSTER, 1);
+        hitpoints = 3;
+
+        assertTrue(eater.due());
+        eater.eat();
+
+        assertEquals(ItemID.LOBSTER, eatenId);
+        assertEquals(0, (int) inventory.get(ItemID.LOBSTER));
+    }
 }

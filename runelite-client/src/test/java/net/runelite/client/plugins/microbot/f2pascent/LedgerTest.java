@@ -137,4 +137,27 @@ public class LedgerTest {
         assertEquals(3, Ledger.slotsNeeded(F2pRoute.MELEE_30, id -> 0));
         assertFalse(Ledger.keep(route, F2pRoute.MELEE_20).contains(ItemID.UNCUT_RUBY));
     }
+
+    /** Its Quest Helper: bowl, mind bomb, lobster pot, silk, hammer, 3 planks, 90 nails, 10,000 for the map and 2,000 for the ship. */
+    @Test
+    public void dragonSlayersKitHoldsEverythingItsQuestHelperAsksForAndFood() {
+        Map<Integer, Integer> kit = Ledger.KITS.get("quest-dragon-slayer-i");
+
+        for (int id : new int[] {ItemID.BOWL_UNFIRED, ItemID.WIZARDS_MIND_BOMB, ItemID.LOBSTER_POT, ItemID.SILK, ItemID.HAMMER}) {
+            assertEquals(1, (int) kit.get(id));
+        }
+        assertEquals(3, (int) kit.get(ItemID.WOODPLANK));
+        assertEquals(90, (int) kit.get(ItemID.NAILS));
+        assertEquals(12_000, (int) kit.get(ItemID.COINS));
+        assertTrue(kit.get(ItemID.LOBSTER) > 0);
+        int slots = kit.entrySet().stream()
+                .mapToInt(e -> e.getKey() == ItemID.COINS || e.getKey() == ItemID.NAILS ? 1 : e.getValue()).sum();
+        assertTrue("room for the map pieces, a key and the shield: " + slots, slots <= 28 - 5);
+    }
+
+    /** Ice warriors (57) and ice giants (53) attack on the way to the blurite. */
+    @Test
+    public void theKnightsSwordTakesFoodAlong() {
+        assertTrue(Ledger.KITS.get("quest-the-knights-sword").getOrDefault(ItemID.COOKED_MEAT, 0) >= 10);
+    }
 }

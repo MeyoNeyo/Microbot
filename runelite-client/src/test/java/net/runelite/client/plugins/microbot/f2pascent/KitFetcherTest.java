@@ -40,7 +40,8 @@ public class KitFetcherTest {
         inventory = Mockito.mockStatic(Rs2Inventory.class);
         inventory.when(() -> Rs2Inventory.count(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
         // As the real one: a stack counts as one item.
-        inventory.when(() -> Rs2Inventory.itemQuantity(ItemID.COINS)).thenAnswer(i -> carried.getOrDefault(ItemID.COINS, 0));
+        inventory.when(() -> Rs2Inventory.itemQuantity(anyInt())).thenAnswer(i -> carried.getOrDefault(i.<Integer>getArgument(0), 0));
+        inventory.when(() -> Rs2Inventory.count(ItemID.NAILS)).thenAnswer(i -> carried.containsKey(ItemID.NAILS) ? 1 : 0);
         inventory.when(() -> Rs2Inventory.count(ItemID.COINS)).thenAnswer(i -> carried.containsKey(ItemID.COINS) ? 1 : 0);
         bank = Mockito.mockStatic(Rs2Bank.class);
         bank.when(() -> Rs2Bank.count(anyInt())).thenAnswer(i -> banked.getOrDefault(i.<Integer>getArgument(0), 0));
@@ -166,5 +167,20 @@ public class KitFetcherTest {
         carried.remove(ItemID.COINS);
 
         assertFalse(kit.due(quest, account));
+    }
+
+    /** Steel nails stack: 90 of them are one inventory slot. */
+    @Test
+    public void aStackIsCountedByItsQuantity() {
+        Step quest = F2pRoute.build().stream()
+                .filter(s -> s.getId().equals(F2pRoute.questId(net.runelite.api.Quest.DRAGON_SLAYER_I)))
+                .findFirst().orElseThrow();
+        carried.put(ItemID.NAILS, 30);
+        banked.put(ItemID.NAILS, 200);
+
+        fetchWhileDue(quest);
+
+        assertEquals(F2pRoute.STEEL_NAILS, (int) carried.get(ItemID.NAILS));
+        assertFalse(bankOpen);
     }
 }

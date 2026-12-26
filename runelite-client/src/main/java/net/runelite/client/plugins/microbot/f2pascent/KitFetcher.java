@@ -97,9 +97,9 @@ public class KitFetcher implements Prep {
                 .findFirst();
     }
 
-    /** Coins are one slot, however many there are. */
+    /** By quantity: coins and nails are one slot, however many there are. */
     private static int carried(int id) {
-        return id == ItemID.COINS ? Rs2Inventory.itemQuantity(id) : Rs2Inventory.count(id);
+        return Rs2Inventory.itemQuantity(id);
     }
 
     private String failed(Step step, String reason) {

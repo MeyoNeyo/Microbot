@@ -149,6 +149,8 @@ public final class F2pRoute {
     static final int MEAT_PRICE = 65;
     static final int STEEL_NAILS = 90;
     static final int PLANKS = 3;
+    /** 10,000 for Wormbrain's map piece and 2,000 for Klarense's ship. */
+    static final int DRAGON_SLAYER_COINS = 12_000;
     /** The most each kind costs together, well above the live prices of 2026-12-25: some hardly trade. */
     static final Map<Integer, Integer> DRAGON_SLAYER_PRICES = Map.of(ItemID.BOWL_UNFIRED, 500, ItemID.WIZARDS_MIND_BOMB, 200,
             ItemID.LOBSTER_POT, 450, ItemID.SILK, 40, ItemID.WOODPLANK, PLANKS * 200, ItemID.NAILS, STEEL_NAILS * 30);
