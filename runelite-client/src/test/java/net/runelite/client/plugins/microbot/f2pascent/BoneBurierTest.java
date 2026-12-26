@@ -123,7 +123,7 @@ public class BoneBurierTest {
 
         assertTrue(order.contains(BoneBurier.class));
         assertTrue(order.indexOf(BoneBurier.class) < order.indexOf(TrainingPacker.class));
-        assertTrue(order.indexOf(BoneBurier.class) < order.indexOf(RoomMaker.class));
+        assertTrue(order.indexOf(BoneBurier.class) < order.indexOf(NearBanks.class));
     }
 
     @Test

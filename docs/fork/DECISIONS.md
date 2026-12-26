@@ -690,3 +690,12 @@ options, so the upstream helper stays untouched.
 The quest helper only picks up drops a step asks for, and "Kill the marked zombie rat for a key" does not ask for the
 key (the maze's other kill steps do). The bot killed rat after rat with keys on the floor. F2P Ascent adds that
 requirement at run time (`QuestAnswers.FORGOTTEN_DROPS`).
+
+## 2026-12-26: Melzar's demon room, and no bank trips out of the maze
+
+Beside the lesser demon the quest helper said "Enter Melzar's Maze": its zone for the room's east part ran from x 2934
+to 2933, so the fight went on by itself and the key stayed on the floor. That is upstream data without a way in from
+outside, so this is the fork's one patch of an upstream file (one number, listed in `upstream-patches.txt`, guarded by
+`DragonSlayerDemonRoomTest`); drop it when upstream fixes it.
+`NearBanks` holds `RoomMaker` and `KitFetcher` back in the maze and on Crandor: a client restarted there would try to
+fetch the lobsters eaten and the coins paid from a bank that cannot be walked to.
