@@ -148,4 +148,23 @@ public class KitFetcherTest {
 
         assertFalse(kit.due(princeAli, account));
     }
+
+    /** Run of 2026-12-26: Burntof's ale costs 3 coins, all coins sat in the bank and the barmaid was asked forever. */
+    @Test
+    public void belowIceMountainTakesTheCoinsForTheAleAlong() {
+        Step quest = F2pRoute.build().stream()
+                .filter(s -> s.getId().equals(F2pRoute.questId(net.runelite.api.Quest.BELOW_ICE_MOUNTAIN)))
+                .findFirst().orElseThrow();
+        carried.put(ItemID.COINS, 1);
+        banked.put(ItemID.COINS, 250);
+
+        fetchWhileDue(quest);
+
+        assertEquals(3, (int) carried.get(ItemID.COINS));
+        assertFalse(bankOpen);
+
+        carried.remove(ItemID.COINS);
+
+        assertFalse(kit.due(quest, account));
+    }
 }

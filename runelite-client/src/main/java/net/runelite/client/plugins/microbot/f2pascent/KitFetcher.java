@@ -92,7 +92,7 @@ public class KitFetcher implements Prep {
             return Optional.of(Map.entry(ItemID.COINS, Integer.MAX_VALUE));
         }
         return Ledger.KITS.getOrDefault(step.getId(), Map.of()).entrySet().stream()
-                .filter(e -> Rs2Inventory.count(e.getKey()) < e.getValue() && Rs2Bank.count(e.getKey()) > 0)
+                .filter(e -> carried(e.getKey()) < e.getValue() && Rs2Bank.count(e.getKey()) > 0)
                 .sorted(Map.Entry.comparingByKey())
                 .findFirst();
     }

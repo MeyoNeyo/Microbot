@@ -161,9 +161,9 @@ public final class Ledger {
             Map.entry(F2pRoute.questId(Quest.THE_IDES_OF_MILK), Map.of(ItemID.COOKED_MEAT, F2pRoute.CORSAIR_FOOD)),
             Map.entry(F2pRoute.questId(Quest.THE_CORSAIR_CURSE), Map.of(ItemID.COOKED_MEAT, 10, ItemID.SPADE, 1,
                     ItemID.TINDERBOX, 1)),
-            // The sandwich's meat plus food for the Ancient Guardian.
+            // The sandwich's meat plus food for the Ancient Guardian, and the price of Burntof's ale.
             Map.entry(F2pRoute.questId(Quest.BELOW_ICE_MOUNTAIN), Map.of(ItemID.COOKED_MEAT, FoodEater.MEAT_RESERVE + 4,
-                    ItemID.BREAD, 1, ItemID.KNIFE, 1)),
+                    ItemID.BREAD, 1, ItemID.KNIFE, 1, ItemID.COINS, 3)),
             Map.entry(F2pRoute.questId(Quest.THE_KNIGHTS_SWORD), Map.of(ItemID.IRON_BAR, 2, ItemID.REDBERRY_PIE, 1,
                     ItemID.BRONZE_PICKAXE, 1)),
             Map.entry(F2pRoute.questId(Quest.IMP_CATCHER), F2pRoute.BEADS.stream()
