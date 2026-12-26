@@ -16,18 +16,17 @@ import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.microbot.khaldoyo.AuthorMark;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
-        name = F2pAscentPlugin.KHALDOYO + "F2P Ascent",
+        name = AuthorMark.KHALDOYO + "F2P Ascent",
         description = "Plans a free-to-play account's Lumbridge-to-max route and carries out the steps it can.",
         tags = {"f2p", "quest", "route", "planner", "microbot"},
         enabledByDefault = false
 )
 @Slf4j
 public class F2pAscentPlugin extends Plugin {
-    /** The author's mark in the plugin list, in a blue that no mark in {@link PluginDescriptor} has. */
-    static final String KHALDOYO = "<html>[<font color=#4D67FF><b>K</b></font>] ";
 
     @Inject
     private F2pAscentConfig config;

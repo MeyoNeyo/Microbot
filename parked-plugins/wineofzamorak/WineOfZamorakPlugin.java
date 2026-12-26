@@ -5,13 +5,14 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.microbot.khaldoyo.AuthorMark;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 import javax.inject.Inject;
 import java.awt.*;
 
 @PluginDescriptor(
-        name = "777 Wine of Zamorak",
+        name = AuthorMark.KHALDOYO + "777 Wine of Zamorak",
         description = "Automates collecting Wine of Zamorak using telekinetic grab",
         tags = {"microbot", "wine", "zamorak", "magic", "telekinetic grab"},
         enabledByDefault = false

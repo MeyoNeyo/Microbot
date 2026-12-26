@@ -5,13 +5,14 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.microbot.khaldoyo.AuthorMark;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 import javax.inject.Inject;
 import java.awt.*;
 
 @PluginDescriptor(
-        name = PluginDescriptor.Default + "Runite Miner",
+        name = AuthorMark.KHALDOYO + "Runite Miner",
         description = "Mines Runite ore in the wilderness, banks, and avoids other players.",
         tags = {"mining", "wilderness", "runite", "microbot"},
         enabledByDefault = false

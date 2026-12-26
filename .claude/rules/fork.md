@@ -5,7 +5,7 @@
 Private fork of [chsami/Microbot](https://github.com/chsami/Microbot) for one user. `AGENTS.md` (imported above)
 is upstream's and applies in full. This file adds the fork's own rules. Upstream owns everything
 it tracks, including `CLAUDE.MD`. The fork owns `.claude/rules/fork.md` (this file), `HUMAN_TODO.md`, `scripts/fork/`, `docs/fork/`,
-`.claude/fork/`, `.claude/verify-command`, `parked-plugins/` and its own plugin packages.
+`.claude/fork/`, `.claude/verify-command`, `parked-plugins/` and its own plugin packages. Own plugins carry the mark `AuthorMark.KHALDOYO` (a blue K) in their name.
 
 ## Goal of the fork
 
