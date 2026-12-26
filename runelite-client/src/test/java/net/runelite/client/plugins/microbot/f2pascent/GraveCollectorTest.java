@@ -460,6 +460,15 @@ public class GraveCollectorTest {
         death.verify(() -> Rs2Death.recoverItems(anyInt()), Mockito.never());
     }
 
+    /** Run 2026-12-26T18-12-07: 35 seconds went to a bank and the quest before the grave was looked at. */
+    @Test
+    public void aGraveFoundAtTheStartHoldsEverythingElseBackFromTheFirstLook() {
+        grave = true;
+
+        assertTrue(collector.due(step, account));
+        assertEquals("Seeing what became of the grave", collector.make(step, account));
+    }
+
     /** Run of 2026-12-24T22-26-29: the grave stood at the cows, the record of it was lost, and it went training. */
     @Test
     public void aGraveWithNoDeathOnRecordIsStillDealtWith() {

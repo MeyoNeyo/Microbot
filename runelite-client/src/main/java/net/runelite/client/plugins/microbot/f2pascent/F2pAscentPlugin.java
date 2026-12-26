@@ -85,6 +85,7 @@ public class F2pAscentPlugin extends Plugin {
     private void startRunner() {
         runner.leaveDomainWith(new LiveDomainExit());
         runner.waitForRespawn(respawn);
+        runner.stopSafelyWith(new SafeStop());
         runner.eatWith(new FoodEater());
         runner.useLamps(new LampUser(config::lampSkill));
         runner.prepare(preps(playtime, deaths));

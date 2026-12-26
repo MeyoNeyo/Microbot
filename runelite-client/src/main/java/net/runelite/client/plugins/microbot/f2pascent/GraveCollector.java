@@ -174,6 +174,11 @@ final class GraveCollector implements Prep {
         looks = false;
         if (last.isEmpty()) {
             death = null;
+            if (unrecordedTicks > 0) {
+                // A grave from before the client started: no bank and no quest until it is known what it is.
+                looks = true;
+                return true;
+            }
         } else if (graveDue(last.get(), step)) {
             return true;
         }

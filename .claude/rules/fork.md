@@ -19,6 +19,7 @@ Stay one command away from upstream, and carry a small set of own plugins on top
 | Verify my change | `node scripts/fork/verify-changed.mjs` | runs itself on every Stop (via `.claude/verify-command`) |
 | Full suite (~5000 tests, ~12 min) | `node scripts/fork/verify-full.mjs` | once after an upstream sync; run in the background |
 | Sync with upstream | `node scripts/fork/sync-upstream.mjs` | when the fork is behind; then verify-full |
+| Stop a running client | `node scripts/fork/f2pa-stop.mjs` | always; never kill the run: it leaves the player in the game |
 | Compile only | `./gradlew :client:compileJava` | quick inner loop |
 | Real-client test of F2P Ascent | `MICROBOT_USER_ASKED=1 node scripts/fork/f2pascent-run.mjs [--minutes N]` | only when the user asks for a real test; read `build/f2pascent-runs/<time>/summary.md`, then `events.log` |
 
@@ -67,6 +68,7 @@ Ask first, or put it in `HUMAN_TODO.md`:
 | Never discard uncommitted work (`reset --hard`, `checkout -- .`, `checkout -f`, `switch --discard-changes`, `stash drop`) | guard profile |
 | No secrets or account files staged | guard profile |
 | Claude starts the client (which then logs in and lets F2P Ascent act) only when the user asks for a real test | guard profile blocks `f2pascent-run` without the `MICROBOT_USER_ASKED=1` prefix; the harness refuses without it too (`scripts/fork/f2pa-events.test.mjs`) |
+| The player is logged out, out of combat, before the client closes | `SafeStop` + the harness, on every stop; `SafeStopTest`, `f2pa-events.test.mjs`. Killing the task from outside bypasses it: use `f2pa-stop.mjs` |
 | User is the sole author | `attribution` in `~/.claude/settings.json` + guard rule `claude-attribution` + `.git/hooks/commit-msg` (local, not versioned) |
 | Pushes default to the fork | `git config remote.pushDefault origin` |
 | Fork code stays out of upstream files | `verify-changed` (upstream drift) |

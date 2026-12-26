@@ -69,6 +69,17 @@ export function stopReason(line) {
   return fatalReason(line);
 }
 
+/** Name of the file in ~/.runelite that asks F2P Ascent to log out (SafeStop.java reads it). */
+export const SAFE_STOP_FILE = "f2pascent-stop-request";
+/** How long a stop waits for the logout: a fight to its end, and ten seconds after the last hit. */
+export const LOGOUT_WAIT_MS = 3 * 60_000;
+
+/** Whether F2P Ascent says that the player is out of the game, so the client may be killed. */
+export function isLoggedOut(line) {
+  const e = parseEvent(line);
+  return e?.event === "safestop" && e.fields.result === "loggedout";
+}
+
 /** How long a stop waits for the grave: the walk back and three tries take less. */
 export const GRAVE_WAIT_MS = 10 * 60_000;
 const GRAVE_SETTLED = ["emptied", "left", "none"];

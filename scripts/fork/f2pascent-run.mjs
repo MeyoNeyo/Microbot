@@ -12,11 +12,16 @@
 // FAILED event, a step without an executor (where the coded route ends), an [F2PA] error or a
 // fatal exception. After a death the stop waits (at most 10 minutes) until F2P Ascent has picked up
 // what was dropped; only a fatal exception, Ctrl+C or a client that exits by itself does not wait.
+// Before the client is killed F2P Ascent ends the fight and logs out (at most 3 minutes): a player whose
+// client is killed stays in the game for a while and can die there. To stop a run from outside, use
+//   node scripts/fork/f2pa-stop.mjs
+// and never kill this process.
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSummary, createStopGate, GRAVE_WAIT_MS, isProblemLine, parseArgs, parseEvent, refusal, runDirName } from "./f2pa-events.mjs";
+import { buildSummary, createStopGate, GRAVE_WAIT_MS, isLoggedOut, isProblemLine, LOGOUT_WAIT_MS, parseArgs, parseEvent, refusal, runDirName, SAFE_STOP_FILE } from "./f2pa-events.mjs";
 import { gradleCommand, repoRoot } from "./lib.mjs";
 
 const EXIT_WAIT_MS = 20_000;
@@ -47,6 +52,8 @@ function main() {
   const clientLog = createWriteStream(join(dir, "client.log"));
   const eventsLog = createWriteStream(join(dir, "events.log"));
   const lines = [];
+  const stopFile = join(homedir(), ".runelite", SAFE_STOP_FILE);
+  rmSync(stopFile, { force: true });
   const startedAt = new Date();
 
   // --no-daemon keeps the client JVM inside this process tree, so killing the tree stops it.
@@ -60,6 +67,8 @@ function main() {
   let graveTimer = null;
   const gate = createStopGate();
   let finished = false;
+  let logoutTimer = null;
+  /** Kills the client; only once the player is out of the game, or when it cannot log out any more. */
   const stop = (reason) => {
     if (stoppedBecause) return;
     stoppedBecause = reason;
@@ -72,6 +81,9 @@ function main() {
     finished = true;
     clearTimeout(timer);
     clearTimeout(graveTimer);
+    clearTimeout(logoutTimer);
+    clearInterval(stopWatch);
+    rmSync(stopFile, { force: true });
     const summary = buildSummary({ startedAt, endedAt: new Date(), stoppedBecause: `${stoppedBecause ?? "client exited"} (${exit})`, lines });
     writeFileSync(join(dir, "summary.md"), summary);
     clientLog.end();
@@ -80,13 +92,24 @@ function main() {
     process.exit(0);
   };
 
+  let leaving = null;
+  /** Has F2P Ascent log out, and stops when it has. */
+  const leave = (reason) => {
+    if (leaving || stoppedBecause) return;
+    leaving = reason;
+    console.log(`\nlogging out before stopping: ${reason}`);
+    if (!existsSync(stopFile)) writeFileSync(stopFile, reason);
+    logoutTimer = setTimeout(() => stop(`${reason} (NOT logged out after ${LOGOUT_WAIT_MS / 60_000} min)`), LOGOUT_WAIT_MS);
+  };
+  const stopWatch = setInterval(() => existsSync(stopFile) && leave("stop asked for"), 1000);
+
   /** Stops now, or holds the stop while a grave is still to be emptied. */
   const settle = (reason) => {
-    if (reason) return stop(reason);
+    if (reason) return /^(fatal|plugin did not start)/.test(reason) ? stop(reason) : leave(reason);
     if (!gate.held() || graveTimer || stoppedBecause) return;
     console.log(`\nwaiting for the grave before stopping: ${gate.held()}`);
     graveTimer = setTimeout(
-      () => stop(`${gate.held()} (grave not settled after ${GRAVE_WAIT_MS / 60_000} min)`),
+      () => leave(`${gate.held()} (grave not settled after ${GRAVE_WAIT_MS / 60_000} min)`),
       GRAVE_WAIT_MS,
     );
   };
@@ -97,6 +120,7 @@ function main() {
     const event = parseEvent(line);
     if (event || isProblemLine(line)) eventsLog.write(line + "\n");
     if (event) console.log(line.slice(line.indexOf("[F2PA]")));
+    if (leaving && isLoggedOut(line)) return stop(`${leaving} (logged out)`);
     settle(gate.onLine(line));
   };
   let buf = "";

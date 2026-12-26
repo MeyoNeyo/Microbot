@@ -78,6 +78,9 @@ public class F2pAscentRunner extends Script {
     /** Known from the game's death event; none until the plugin hands it over. */
     private volatile Respawn respawn;
 
+    /** Logs out when the client is about to be closed; none until the plugin hands it over. */
+    private volatile SafeStop safeStop;
+
     @Inject
     F2pAscentRunner(F2pAscentScript reader) {
         this(reader, StepExecutors::create);
@@ -102,6 +105,11 @@ public class F2pAscentRunner extends Script {
     /** Does nothing between a death and the respawn. */
     void waitForRespawn(Respawn respawn) {
         this.respawn = respawn;
+    }
+
+    /** Ends what is going on and logs out once the client is asked to close, also after a failed step. */
+    void stopSafelyWith(SafeStop safeStop) {
+        this.safeStop = safeStop;
     }
 
     /** Eats when health runs low, before anything else, even in the middle of a quest's fight. */
@@ -166,6 +174,13 @@ public class F2pAscentRunner extends Script {
         quick = false;
         Respawn back = respawn;
         if (back != null && back.pending()) {
+            return;
+        }
+        SafeStop closing = safeStop;
+        if (closing != null && closing.pending()) {
+            stopActive();
+            Food meal = food;
+            setStatus(new Status(State.WORKING, meal != null && meal.due() ? meal.eat() : closing.act()), null);
             return;
         }
         DomainExit exit = domainExit;

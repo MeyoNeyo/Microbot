@@ -1,7 +1,7 @@
 // node --test scripts/fork/f2pa-events.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSummary, createStopGate, isProblemLine, parseArgs, parseEvent, refusal, runDirName, stopReason } from "./f2pa-events.mjs";
+import { buildSummary, createStopGate, isLoggedOut, isProblemLine, parseArgs, parseEvent, refusal, runDirName, stopReason } from "./f2pa-events.mjs";
 
 const at = (time, rest) => `2026-12-15 ${time} CET [f2p-ascent-reader] INFO  n.r.c.p.m.f.F2pAscentScript - ${rest}`;
 
@@ -25,6 +25,12 @@ test("minutes default to 5 and anything unknown is rejected", () => {
   assert.deepEqual(parseArgs(["--minutes", "2"]), { minutes: 2 });
   assert.throws(() => parseArgs(["--minutes", "0"]), /unknown argument/);
   assert.throws(() => parseArgs(["--minuts", "2"]), /unknown argument/);
+});
+
+test("the client may be killed only once F2P Ascent says the player is out of the game", () => {
+  assert.equal(isLoggedOut(at("19:10:00", "[F2PA] event=safestop result=loggedout")), true);
+  assert.equal(isLoggedOut(at("19:10:00", "[F2PA] event=login loggedIn=false")), false);
+  assert.equal(isLoggedOut(at("19:10:00", "[F2PA] event=eat item=379")), false);
 });
 
 test("run folders sort by time and are valid Windows names", () => {

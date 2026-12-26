@@ -699,3 +699,12 @@ outside, so this is the fork's one patch of an upstream file (one number, listed
 `DragonSlayerDemonRoomTest`); drop it when upstream fixes it.
 `NearBanks` holds `RoomMaker` and `KitFetcher` back in the maze and on Crandor: a client restarted there would try to
 fetch the lobsters eaten and the coins paid from a bank that cannot be walked to.
+
+## 2026-12-26: a run is stopped by logging out, and a grave found at the start goes first
+
+The client was killed for a fix while the player stood beside the lesser demon, and the player died there without a
+client (the user pointed it out). Every stop now goes through `SafeStop`: F2P Ascent ends its step, fights and eats
+until ten seconds after the last hit, logs out, and only then the harness closes the client. `f2pa-stop.mjs` asks for
+it from outside. After three minutes without a logout the client is closed all the same, and the summary says so.
+The next start went to a bank and began the quest before it looked at the grave. `GraveCollector` now holds everything
+back from the first look at a grave it has no record of.
