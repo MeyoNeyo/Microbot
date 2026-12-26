@@ -159,7 +159,7 @@ public final class F2pRoute {
     static final int TRAINING_BONES = 5 * 28;
     /** Fewer than this is what the training is about to bury, no load to sell. */
     static final int LOAD = 28;
-    static final int LOBSTERS = 20;
+    static final int LOBSTERS = 40;
     static final int LOBSTER_PRICE = 95;
     /**
      * All that is needed up to Elvarg, bought in one visit and worn from the bank as the levels come (the user's plan):

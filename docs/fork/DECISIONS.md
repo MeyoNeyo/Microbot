@@ -711,6 +711,7 @@ back from the first look at a grave it has no record of.
 
 ## 2026-12-26: lobsters are bought again during Dragon Slayer I
 
-The kit's 13 lobsters and the bank's 7 are too few once a death lost some: the lesser demon takes about four and Elvarg
-comes after that. With fewer than 8 carried, outside the maze and Crandor, `ElvargFood` fills up to 15 on the Grand
+The user's wish: twice as many as the route's 20, so 40, as a reserve for a death or a mistake, and plenty for Elvarg.
+`ElvargFood` works outside the maze and Crandor: with fewer than 8 carried before the maze, 14 after it or 18 for the
+voyage it fills the inventory from the bank, and when the bank cannot, it buys the stock back up to 40 on the Grand
 Exchange (at most 95 coins each), keeping back what Wormbrain and Klarense still have to be paid.

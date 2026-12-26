@@ -25,16 +25,18 @@ public class ElvargFoodTest {
     private final Map<Integer, Integer> bank = new HashMap<>();
     private final AccountState account = AccountState.builder().build();
     private final Step quest = step(F2pRoute.questId(Quest.DRAGON_SLAYER_I));
-    private int stage = 7;
+    private int stage = 6;
+    /** Everything carried but the lobsters: maps, planks, nails, hammer, coins, key. */
+    private int otherSlots = 9;
     private int bought;
     private StepExecutor.Result result = StepExecutor.Result.WORKING;
     /** Hands over the missing lobsters as notes, as the exchange does. */
-    private final ElvargFood food = new ElvargFood(new StepExecutor() {
+    private final ElvargFood food = new ElvargFood(quantity -> new StepExecutor() {
         @Override
         public Result execute(Step step) {
             bought++;
             if (result == Result.WORKING) {
-                inventory.put(ItemID.Cert.LOBSTER, ElvargFood.STOCK - inventory.getOrDefault(ItemID.LOBSTER, 0));
+                inventory.put(ItemID.Cert.LOBSTER, quantity - inventory.getOrDefault(ItemID.LOBSTER, 0));
             }
             return result;
         }
@@ -54,6 +56,7 @@ public class ElvargFoodTest {
         inventory.putAll(Map.of(ItemID.LOBSTER, 3, ItemID.COINS, 9211, ItemID.MAPPART2, 1));
         carried = Mockito.mockStatic(Rs2Inventory.class);
         carried.when(() -> Rs2Inventory.itemQuantity(anyInt())).thenAnswer(i -> inventory.getOrDefault(i.<Integer>getArgument(0), 0));
+        carried.when(Rs2Inventory::emptySlotCount).thenAnswer(i -> 28 - otherSlots - inventory.getOrDefault(ItemID.LOBSTER, 0));
         banked = Mockito.mockStatic(Rs2Bank.class);
         banked.when(Rs2Bank::isOpen).thenAnswer(i -> bankOpen);
         banked.when(Rs2Bank::closeBank).thenAnswer(i -> !(bankOpen = false));
@@ -85,29 +88,49 @@ public class ElvargFoodTest {
         return F2pRoute.build().stream().filter(s -> s.getId().equals(id)).findFirst().orElseThrow();
     }
 
-    /** Run 2026-12-26T18-17-32: 7 lobsters before a demon that takes 4, and none left in the bank. */
-    @Test
-    public void theMissingLobstersAreBoughtOnceAndTakenOutOfTheirNotes() {
-        assertTrue(food.interruptsStep());
+    private void stockUp() {
         for (int tick = 0; tick < 20 && food.due(quest, account); tick++) {
             food.make(quest, account);
         }
-
-        assertEquals(ElvargFood.STOCK, (int) inventory.get(ItemID.LOBSTER));
-        assertEquals(1, bought);
+        assertFalse("settled", food.due(quest, account));
         assertFalse(bankOpen);
-        assertFalse(food.due(quest, account));
+    }
+
+    /** The user's wish: twice the route's twenty, as many carried as fit and the rest in the bank as a reserve. */
+    @Test
+    public void theStockIsBoughtOnceCarriedAsFarAsItFitsAndTheRestBanked() {
+        stockUp();
+
+        assertEquals(40, F2pRoute.LOBSTERS);
+        assertEquals(28 - otherSlots - ElvargFood.FREE_SLOTS, (int) inventory.get(ItemID.LOBSTER));
+        assertEquals(40 - 16, (int) bank.get(ItemID.LOBSTER));
+        assertEquals(1, bought);
+    }
+
+    /** The ship's planks, nails and hammer are gone by then: room for more, out of the bank. */
+    @Test
+    public void beforeTheVoyageTheInventoryIsFilledFromTheReserve() {
+        inventory.put(ItemID.DRAGONMAP, 1);
+        inventory.put(ItemID.LOBSTER, 12);
+        bank.put(ItemID.LOBSTER, 24);
+        otherSlots = 4;
+
+        stockUp();
+
+        assertEquals(21, (int) inventory.get(ItemID.LOBSTER));
+        assertEquals(0, bought);
     }
 
     @Test
     public void itOnlyActsWhileElvargLivesAndWhatTheQuestCostsCanStillBePaid() {
         inventory.remove(ItemID.MAPPART2);
         assertFalse("Wormbrain goes first", food.due(quest, account));
-        inventory.put(ItemID.DRAGONMAP, 1);
-        assertTrue("after a death on Crandor", food.due(quest, account));
-        inventory.put(ItemID.LOBSTER, ElvargFood.ENOUGH);
-        assertFalse("enough food", food.due(quest, account));
-        inventory.put(ItemID.LOBSTER, 3);
+        inventory.put(ItemID.MAPPART2, 1);
+        assertTrue(food.due(quest, account));
+        inventory.put(ItemID.LOBSTER, ElvargFood.FOR_THE_MAZE);
+        assertFalse("enough for the maze", food.due(quest, account));
+        inventory.put(ItemID.MAPPART1, 1);
+        assertTrue("not enough for what comes after it", food.due(quest, account));
         inventory.put(ItemID.COINS, ElvargFood.BOAT + 500);
         assertFalse("the boat goes first", food.due(quest, account));
         inventory.put(ItemID.COINS, 9211);
